@@ -1,24 +1,58 @@
 <script lang="ts">
-	import { getMessages, getIsLoading, models, type ModelId } from '$lib/state/chat.svelte';
+	import {
+		getMessages,
+		getIsLoading,
+		getSelectedModel,
+		setSelectedModel,
+		availableModels,
+		initializePane,
+		type PaneId
+	} from '$lib/state/chat.svelte';
 	import MessageBubble from './MessageBubble.svelte';
 
 	interface Props {
-		modelId: ModelId;
+		paneId: PaneId;
 	}
 
-	let { modelId }: Props = $props();
+	let { paneId }: Props = $props();
 
-	let messages = $derived(getMessages(modelId));
-	let isLoading = $derived(getIsLoading(modelId));
-	let model = $derived(models[modelId]);
+	$effect(() => {
+		initializePane(paneId);
+	});
+
+	let messages = $derived.by(() => getMessages(paneId));
+	let isLoading = $derived.by(() => getIsLoading(paneId));
+	let model = $derived.by(() => getSelectedModel(paneId));
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
+
+	function handleModelChange(e: Event) {
+		const select = e.target as HTMLSelectElement;
+		setSelectedModel(paneId, select.value);
+	}
 </script>
 
-<div class="flex h-full flex-col bg-zinc-950">
-	<header class="flex items-center gap-2 border-b border-zinc-800 px-4 py-3">
-		<div class="h-2 w-2 rounded-full bg-emerald-500"></div>
-		<h2 class="text-sm font-medium text-zinc-100">{model.name}</h2>
-	</header>
+<div class="relative flex h-full flex-col bg-zinc-950">
+	<div class="absolute left-3 top-3 z-10">
+		<div class="relative">
+			<select
+				value={model.id}
+				onchange={handleModelChange}
+				class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 outline-none transition-colors hover:bg-zinc-700 focus:border-zinc-600"
+			>
+				{#each availableModels as option}
+					<option value={option.id} class="bg-zinc-800">{option.name}</option>
+				{/each}
+			</select>
+			<svg
+				class="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+				fill="none"
+				stroke="currentColor"
+				viewBox="0 0 24 24"
+			>
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+			</svg>
+		</div>
+	</div>
 
 	{#if showEmptyState}
 		<div class="flex flex-1 flex-col items-center justify-center p-8">

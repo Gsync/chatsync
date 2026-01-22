@@ -42,7 +42,7 @@
 			</IconButton>
 		</div>
 		<p class="mt-2 text-center text-xs text-zinc-500">
-			ChatSync can make mistakes. Check important info.
+			AI models can make mistakes. Check important info.
 		</p>
 	</div>
 </div>

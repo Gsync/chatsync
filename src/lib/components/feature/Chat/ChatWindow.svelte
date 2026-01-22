@@ -24,10 +24,10 @@
 	<div class="flex-1 overflow-hidden">
 		<SplitView>
 			{#snippet left()}
-				<ChatPane modelId="left" />
+				<ChatPane paneId={1} />
 			{/snippet}
 			{#snippet right()}
-				<ChatPane modelId="right" />
+				<ChatPane paneId={2} />
 			{/snippet}
 		</SplitView>
 	</div>

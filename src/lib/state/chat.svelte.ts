@@ -5,26 +5,48 @@ export interface Message {
 	timestamp: Date;
 }
 
-export type ModelId = 'left' | 'right';
+export type PaneId = number;
 
-export interface ModelConfig {
-	id: ModelId;
+export interface ModelOption {
+	id: string;
 	name: string;
 }
 
-export const models: Record<ModelId, ModelConfig> = {
-	left: { id: 'left', name: 'GPT-4' },
-	right: { id: 'right', name: 'Claude' }
-};
+export const availableModels: ModelOption[] = [
+	{ id: 'gpt-4', name: 'GPT-4' },
+	{ id: 'gpt-4o', name: 'GPT-4o' },
+	{ id: 'claude-3-opus', name: 'Claude 3 Opus' },
+	{ id: 'claude-3-sonnet', name: 'Claude 3 Sonnet' },
+	{ id: 'gemini-pro', name: 'Gemini Pro' }
+];
 
-let messagesLeft = $state<Message[]>([]);
-let messagesRight = $state<Message[]>([]);
+let selectedModels = $state<Record<PaneId, string>>({});
+let messages = $state<Record<PaneId, Message[]>>({});
+let isLoading = $state<Record<PaneId, boolean>>({});
+
+export function initializePane(paneId: PaneId, modelId?: string) {
+	if (!(paneId in messages)) messages[paneId] = [];
+	if (!(paneId in isLoading)) isLoading[paneId] = false;
+	if (!(paneId in selectedModels)) selectedModels[paneId] = modelId ?? availableModels[0].id;
+}
+
+export function getActivePaneIds(): PaneId[] {
+	return Object.keys(messages).map(Number);
+}
+
+export function getSelectedModel(paneId: PaneId): ModelOption {
+	const modelId = selectedModels[paneId] ?? availableModels[0].id;
+	return availableModels.find((m) => m.id === modelId) ?? availableModels[0];
+}
+
+export function setSelectedModel(paneId: PaneId, modelId: string) {
+	selectedModels[paneId] = modelId;
+}
+
 let inputValue = $state('');
-let isLoadingLeft = $state(false);
-let isLoadingRight = $state(false);
 
-export function getMessages(modelId: ModelId) {
-	return modelId === 'left' ? messagesLeft : messagesRight;
+export function getMessages(paneId: PaneId) {
+	return messages[paneId] ?? [];
 }
 
 export function getInputValue() {
@@ -35,59 +57,55 @@ export function setInputValue(value: string) {
 	inputValue = value;
 }
 
-export function getIsLoading(modelId: ModelId) {
-	return modelId === 'left' ? isLoadingLeft : isLoadingRight;
+export function getIsLoading(paneId: PaneId) {
+	return isLoading[paneId] ?? false;
 }
 
 export function getIsAnyLoading() {
-	return isLoadingLeft || isLoadingRight;
+	return Object.values(isLoading).some(Boolean);
 }
 
-function addMessage(modelId: ModelId, message: Omit<Message, 'id' | 'timestamp'>) {
+function addMessage(paneId: PaneId, message: Omit<Message, 'id' | 'timestamp'>) {
 	const newMessage = {
 		...message,
 		id: crypto.randomUUID(),
 		timestamp: new Date()
 	};
-	if (modelId === 'left') {
-		messagesLeft.push(newMessage);
-	} else {
-		messagesRight.push(newMessage);
-	}
+	if (!messages[paneId]) messages[paneId] = [];
+	messages[paneId].push(newMessage);
 }
 
 export function clearMessages() {
-	messagesLeft = [];
-	messagesRight = [];
+	for (const paneId of Object.keys(messages)) {
+		messages[Number(paneId)] = [];
+	}
 }
 
 export async function sendMessage() {
-	if (!inputValue.trim() || isLoadingLeft || isLoadingRight) return;
+	if (!inputValue.trim() || getIsAnyLoading()) return;
 
 	const userMessage = inputValue.trim();
 	inputValue = '';
 
-	// Add user message to both
-	addMessage('left', { role: 'user', content: userMessage });
-	addMessage('right', { role: 'user', content: userMessage });
+	const paneIds = Object.keys(messages).map(Number);
 
-	isLoadingLeft = true;
-	isLoadingRight = true;
+	// Add user message to all panes
+	for (const paneId of paneIds) {
+		addMessage(paneId, { role: 'user', content: userMessage });
+		isLoading[paneId] = true;
+	}
 
 	// Simulate different response times for each model
-	setTimeout(() => {
-		addMessage('left', {
-			role: 'assistant',
-			content: `[${models.left.name}] Response to: "${userMessage}"`
-		});
-		isLoadingLeft = false;
-	}, 1500 + Math.random() * 1000);
+	for (const paneId of paneIds) {
+		const model = getSelectedModel(paneId);
+		const delay = 1500 + Math.random() * 1000 + paneId * 300;
 
-	setTimeout(() => {
-		addMessage('right', {
-			role: 'assistant',
-			content: `[${models.right.name}] Response to: "${userMessage}"`
-		});
-		isLoadingRight = false;
-	}, 1800 + Math.random() * 1200);
+		setTimeout(() => {
+			addMessage(paneId, {
+				role: 'assistant',
+				content: `[${model.name}] Response to: "${userMessage}"`
+			});
+			isLoading[paneId] = false;
+		}, delay);
+	}
 }
