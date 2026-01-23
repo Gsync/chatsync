@@ -185,6 +185,64 @@ export function prepareStreamingRequest(): { userMessage: string; paneIds: PaneI
 	return { userMessage, paneIds };
 }
 
+async function streamToPane(paneId: PaneId) {
+	const model = getSelectedModel(paneId);
+	if (!model) {
+		finishStreaming(paneId, '');
+		return;
+	}
+
+	const { messageId, abortController } = startStreaming(paneId);
+
+	const paneMessages = messages[paneId] ?? [];
+	const chatHistory = paneMessages
+		.filter((m) => m.id !== messageId)
+		.map((m) => ({ role: m.role, content: m.content }));
+
+	try {
+		const response = await fetch('/api/chat', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				modelId: model.id,
+				messages: chatHistory
+			}),
+			signal: abortController.signal
+		});
+
+		if (!response.ok) {
+			const errorText = await response.text();
+			appendStreamContent(paneId, messageId, `Error: ${errorText}`);
+			finishStreaming(paneId, messageId);
+			return;
+		}
+
+		const reader = response.body?.getReader();
+		if (!reader) {
+			appendStreamContent(paneId, messageId, 'Error: No response body');
+			finishStreaming(paneId, messageId);
+			return;
+		}
+
+		const decoder = new TextDecoder();
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			const chunk = decoder.decode(value, { stream: true });
+			appendStreamContent(paneId, messageId, chunk);
+		}
+
+		finishStreaming(paneId, messageId);
+	} catch (error) {
+		if (error instanceof Error && error.name === 'AbortError') {
+			finishStreaming(paneId, messageId);
+			return;
+		}
+		appendStreamContent(paneId, messageId, `Error: ${error}`);
+		finishStreaming(paneId, messageId);
+	}
+}
+
 export async function sendMessage() {
 	if (!inputValue.trim() || getIsAnyLoading()) return;
 
@@ -196,20 +254,8 @@ export async function sendMessage() {
 	// Add user message to all panes
 	for (const paneId of paneIds) {
 		addMessage(paneId, { role: 'user', content: userMessage });
-		isLoading[paneId] = true;
 	}
 
-	// Simulate different response times for each model
-	for (const paneId of paneIds) {
-		const model = getSelectedModel(paneId);
-		const delay = 1500 + Math.random() * 1000 + paneId * 300;
-
-		setTimeout(() => {
-			addMessage(paneId, {
-				role: 'assistant',
-				content: `[${model?.name ?? 'Unknown'}] Response to: "${userMessage}"`
-			});
-			isLoading[paneId] = false;
-		}, delay);
-	}
+	// Start concurrent streaming to all panes
+	await Promise.all(paneIds.map((paneId) => streamToPane(paneId)));
 }
