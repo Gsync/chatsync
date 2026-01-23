@@ -26,12 +26,16 @@ export function setAvailableModels(models: ModelOption[]): void {
 let selectedModels = $state<Record<PaneId, string>>({});
 let messages = $state<Record<PaneId, Message[]>>({});
 let isLoading = $state<Record<PaneId, boolean>>({});
+let modelError = $state<Record<PaneId, string | null>>({});
 
-export function initializePane(paneId: PaneId, modelId?: string) {
+export function initializePane(paneId: PaneId, models: ModelOption[] = availableModels) {
 	if (!(paneId in messages)) messages[paneId] = [];
 	if (!(paneId in isLoading)) isLoading[paneId] = false;
-	if (!(paneId in selectedModels))
-		selectedModels[paneId] = modelId ?? availableModels[0]?.id ?? '';
+
+	const defaultModel = models[paneId]?.id ?? models[0]?.id ?? '';
+	if (!selectedModels[paneId] || (selectedModels[paneId] === '' && defaultModel)) {
+		selectedModels[paneId] = defaultModel;
+	}
 }
 
 export function getActivePaneIds(): PaneId[] {
@@ -45,7 +49,21 @@ export function getSelectedModel(paneId: PaneId): ModelOption | null {
 }
 
 export function setSelectedModel(paneId: PaneId, modelId: string) {
+	const otherPaneId = Object.keys(selectedModels)
+		.map(Number)
+		.find((id) => id !== paneId);
+
+	if (otherPaneId !== undefined && selectedModels[otherPaneId] === modelId) {
+		modelError[paneId] = 'Cannot compare against the same model';
+		return;
+	}
+
+	modelError[paneId] = null;
 	selectedModels[paneId] = modelId;
+}
+
+export function getModelError(paneId: PaneId): string | null {
+	return modelError[paneId] ?? null;
 }
 
 let inputValue = $state('');
