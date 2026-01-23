@@ -4,7 +4,7 @@
 		getIsLoading,
 		getSelectedModel,
 		setSelectedModel,
-		availableModels,
+		getAvailableModels,
 		initializePane,
 		type PaneId
 	} from '$lib/state/chat.svelte';
@@ -23,6 +23,16 @@
 	let messages = $derived.by(() => getMessages(paneId));
 	let isLoading = $derived.by(() => getIsLoading(paneId));
 	let model = $derived.by(() => getSelectedModel(paneId));
+	let availableModels = $derived.by(() => getAvailableModels());
+	let modelsByProvider = $derived.by(() => {
+		const grouped = new Map<string, typeof availableModels>();
+		for (const model of availableModels) {
+			const provider = model.provider.charAt(0).toUpperCase() + model.provider.slice(1);
+			if (!grouped.has(provider)) grouped.set(provider, []);
+			grouped.get(provider)!.push(model);
+		}
+		return grouped;
+	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 
 	function handleModelChange(e: Event) {
@@ -34,23 +44,38 @@
 <div class="relative flex h-full flex-col bg-zinc-950">
 	<div class="absolute left-3 top-3 z-10">
 		<div class="relative">
-			<select
-				value={model.id}
-				onchange={handleModelChange}
-				class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 outline-none transition-colors hover:bg-zinc-700 focus:border-zinc-600"
-			>
-				{#each availableModels as option}
-					<option value={option.id} class="bg-zinc-800">{option.name}</option>
-				{/each}
-			</select>
-			<svg
-				class="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-			>
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-			</svg>
+			{#if availableModels.length === 0}
+				<span class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
+					>Loading models...</span
+				>
+			{:else}
+				<select
+					value={model?.id ?? ''}
+					onchange={handleModelChange}
+					class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 outline-none transition-colors hover:bg-zinc-700 focus:border-zinc-600"
+				>
+					{#each [...modelsByProvider] as [provider, models]}
+						<optgroup label={provider} class="bg-zinc-800 text-zinc-400">
+							{#each models as option}
+								<option value={option.id} class="bg-zinc-800 text-zinc-100">{option.name}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+				<svg
+					class="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M19 9l-7 7-7-7"
+					/>
+				</svg>
+			{/if}
 		</div>
 	</div>
 
@@ -62,7 +87,7 @@
 				</svg>
 			</div>
 			<p class="text-center text-sm text-zinc-400">
-				Start typing to compare responses from {model.name}
+				Start typing to compare responses{model ? ` from ${model.name}` : ''}
 			</p>
 		</div>
 	{:else}

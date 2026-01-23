@@ -1,6 +1,13 @@
 <script lang="ts">
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
+	import { setAvailableModels } from '$lib/state/chat.svelte';
+
+	let { data } = $props();
+
+	$effect(() => {
+		setAvailableModels(data.models);
+	});
 </script>
 
 <div class="flex h-screen bg-zinc-950">

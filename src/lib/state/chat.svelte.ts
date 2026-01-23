@@ -10,15 +10,18 @@ export type PaneId = number;
 export interface ModelOption {
 	id: string;
 	name: string;
+	provider: 'ollama' | 'deepseek';
 }
 
-export const availableModels: ModelOption[] = [
-	{ id: 'gpt-4', name: 'GPT-4' },
-	{ id: 'gpt-4o', name: 'GPT-4o' },
-	{ id: 'claude-3-opus', name: 'Claude 3 Opus' },
-	{ id: 'claude-3-sonnet', name: 'Claude 3 Sonnet' },
-	{ id: 'gemini-pro', name: 'Gemini Pro' }
-];
+let availableModels = $state<ModelOption[]>([]);
+
+export function getAvailableModels(): ModelOption[] {
+	return availableModels;
+}
+
+export function setAvailableModels(models: ModelOption[]): void {
+	availableModels = models;
+}
 
 let selectedModels = $state<Record<PaneId, string>>({});
 let messages = $state<Record<PaneId, Message[]>>({});
@@ -27,15 +30,17 @@ let isLoading = $state<Record<PaneId, boolean>>({});
 export function initializePane(paneId: PaneId, modelId?: string) {
 	if (!(paneId in messages)) messages[paneId] = [];
 	if (!(paneId in isLoading)) isLoading[paneId] = false;
-	if (!(paneId in selectedModels)) selectedModels[paneId] = modelId ?? availableModels[0].id;
+	if (!(paneId in selectedModels))
+		selectedModels[paneId] = modelId ?? availableModels[0]?.id ?? '';
 }
 
 export function getActivePaneIds(): PaneId[] {
 	return Object.keys(messages).map(Number);
 }
 
-export function getSelectedModel(paneId: PaneId): ModelOption {
-	const modelId = selectedModels[paneId] ?? availableModels[0].id;
+export function getSelectedModel(paneId: PaneId): ModelOption | null {
+	if (availableModels.length === 0) return null;
+	const modelId = selectedModels[paneId] ?? availableModels[0]?.id;
 	return availableModels.find((m) => m.id === modelId) ?? availableModels[0];
 }
 
@@ -103,7 +108,7 @@ export async function sendMessage() {
 		setTimeout(() => {
 			addMessage(paneId, {
 				role: 'assistant',
-				content: `[${model.name}] Response to: "${userMessage}"`
+				content: `[${model?.name ?? 'Unknown'}] Response to: "${userMessage}"`
 			});
 			isLoading[paneId] = false;
 		}, delay);
