@@ -3,6 +3,7 @@ export interface Message {
 	role: 'user' | 'assistant';
 	content: string;
 	timestamp: Date;
+	isStreaming?: boolean;
 }
 
 export type PaneId = number;
@@ -23,10 +24,11 @@ export function setAvailableModels(models: ModelOption[]): void {
 	availableModels = models;
 }
 
-let selectedModels = $state<Record<PaneId, string>>({});
-let messages = $state<Record<PaneId, Message[]>>({});
-let isLoading = $state<Record<PaneId, boolean>>({});
-let modelError = $state<Record<PaneId, string | null>>({});
+const selectedModels = $state<Record<PaneId, string>>({});
+const messages = $state<Record<PaneId, Message[]>>({});
+const isLoading = $state<Record<PaneId, boolean>>({});
+const modelError = $state<Record<PaneId, string | null>>({});
+const abortControllers: Record<PaneId, AbortController | null> = {};
 
 export function initializePane(paneId: PaneId, models: ModelOption[] = availableModels) {
 	if (!(paneId in messages)) messages[paneId] = [];
@@ -105,6 +107,82 @@ export function clearMessages() {
 	for (const paneId of Object.keys(messages)) {
 		messages[Number(paneId)] = [];
 	}
+}
+
+// Streaming support functions
+export function startStreaming(paneId: PaneId): { messageId: string; abortController: AbortController } {
+	const abortController = new AbortController();
+	abortControllers[paneId] = abortController;
+	isLoading[paneId] = true;
+
+	const messageId = crypto.randomUUID();
+	if (!messages[paneId]) messages[paneId] = [];
+	messages[paneId].push({
+		id: messageId,
+		role: 'assistant',
+		content: '',
+		timestamp: new Date(),
+		isStreaming: true
+	});
+
+	return { messageId, abortController };
+}
+
+export function appendStreamContent(paneId: PaneId, messageId: string, chunk: string) {
+	const paneMessages = messages[paneId];
+	if (!paneMessages) return;
+
+	const message = paneMessages.find((m) => m.id === messageId);
+	if (message) {
+		message.content += chunk;
+	}
+}
+
+export function finishStreaming(paneId: PaneId, messageId: string) {
+	const paneMessages = messages[paneId];
+	if (paneMessages) {
+		const message = paneMessages.find((m) => m.id === messageId);
+		if (message) {
+			message.isStreaming = false;
+		}
+	}
+	isLoading[paneId] = false;
+	abortControllers[paneId] = null;
+}
+
+export function abortStream(paneId: PaneId) {
+	const controller = abortControllers[paneId];
+	if (controller) {
+		controller.abort();
+		abortControllers[paneId] = null;
+	}
+	isLoading[paneId] = false;
+}
+
+export function abortAllStreams() {
+	for (const paneId of Object.keys(abortControllers).map(Number)) {
+		abortStream(paneId);
+	}
+}
+
+export function getAbortController(paneId: PaneId): AbortController | null {
+	return abortControllers[paneId] ?? null;
+}
+
+// Prepares panes for concurrent streaming: adds user message to all panes, clears input
+export function prepareStreamingRequest(): { userMessage: string; paneIds: PaneId[] } | null {
+	if (!inputValue.trim() || getIsAnyLoading()) return null;
+
+	const userMessage = inputValue.trim();
+	inputValue = '';
+
+	const paneIds = getActivePaneIds();
+
+	for (const paneId of paneIds) {
+		addMessage(paneId, { role: 'user', content: userMessage });
+	}
+
+	return { userMessage, paneIds };
 }
 
 export async function sendMessage() {

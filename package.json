@@ -44,5 +44,10 @@
 		"vite": "^7.2.6",
 		"vitest": "^4.0.15",
 		"vitest-browser-svelte": "^2.0.1"
+	},
+	"dependencies": {
+		"@ai-sdk/deepseek": "^2.0.11",
+		"ai": "^6.0.49",
+		"ai-sdk-ollama": "^3.3.0"
 	}
 }

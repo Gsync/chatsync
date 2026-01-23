@@ -28,7 +28,7 @@
 				? 'bg-emerald-600 text-white'
 				: 'bg-zinc-800 text-zinc-100'}"
 		>
-			{message.content}
+			{message.content}{#if message.isStreaming}<span class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current"></span>{/if}
 		</div>
 	</div>
 </div>

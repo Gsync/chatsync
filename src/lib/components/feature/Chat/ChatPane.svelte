@@ -37,6 +37,8 @@
 	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 	let error = $derived.by(() => getModelError(paneId));
+	let hasStreamingMessage = $derived(messages.some((m) => m.isStreaming));
+	let showLoadingDots = $derived(isLoading && !hasStreamingMessage);
 
 	function handleModelChange(e: Event) {
 		const select = e.target as HTMLSelectElement;
@@ -105,7 +107,7 @@
 				{#each messages as message (message.id)}
 					<MessageBubble {message} />
 				{/each}
-				{#if isLoading}
+				{#if showLoadingDots}
 					<div class="flex gap-3">
 						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700">
 							<svg class="h-5 w-5 text-emerald-500" fill="currentColor" viewBox="0 0 24 24">
