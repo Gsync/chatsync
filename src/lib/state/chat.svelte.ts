@@ -59,6 +59,9 @@ export function setSelectedModel(paneId: PaneId, modelId: string) {
 	}
 
 	modelError[paneId] = null;
+	if (otherPaneId !== undefined) {
+		modelError[otherPaneId] = null;
+	}
 	selectedModels[paneId] = modelId;
 }
 

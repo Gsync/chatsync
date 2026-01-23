@@ -1,4 +1,5 @@
 import { OLLAMA_BASE_URL, DEEPSEEK_API_KEY } from '$env/static/private';
+import type { PageServerLoad } from './$types';
 
 interface ModelOption {
 	id: string;
@@ -32,7 +33,7 @@ async function fetchDeepseekModels(fetch: typeof globalThis.fetch): Promise<Mode
 	}));
 }
 
-export async function load({ fetch }: { fetch: typeof globalThis.fetch }) {
+export const load: PageServerLoad = async ({ fetch }) => {
 	const results = await Promise.allSettled([fetchOllamaModels(fetch), fetchDeepseekModels(fetch)]);
 	const models: ModelOption[] = [];
 	for (const result of results) {
@@ -41,4 +42,4 @@ export async function load({ fetch }: { fetch: typeof globalThis.fetch }) {
 		}
 	}
 	return { models };
-}
+};
