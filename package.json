@@ -48,6 +48,7 @@
 	"dependencies": {
 		"@ai-sdk/deepseek": "^2.0.11",
 		"ai": "^6.0.49",
-		"ai-sdk-ollama": "^3.3.0"
+		"ai-sdk-ollama": "^3.3.0",
+		"svelte-exmarkdown": "^5.0.2"
 	}
 }
