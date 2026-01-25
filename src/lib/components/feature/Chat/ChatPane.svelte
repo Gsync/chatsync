@@ -37,8 +37,10 @@
 	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 	let error = $derived.by(() => getModelError(paneId));
-	let hasStreamingMessage = $derived(messages.some((m) => m.isStreaming));
-	let showLoadingDots = $derived(isLoading && !hasStreamingMessage);
+	let streamingMessageWithNoContent = $derived(
+		messages.some((m) => m.isStreaming && m.content === '')
+	);
+	let showLoadingDots = $derived(isLoading && streamingMessageWithNoContent);
 
 	function handleModelChange(e: Event) {
 		const select = e.target as HTMLSelectElement;
