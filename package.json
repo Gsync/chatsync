@@ -14,7 +14,11 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "pnpm run test:unit -- --run && pnpm run test:e2e",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate": "drizzle-kit migrate",
+		"db:push": "drizzle-kit push",
+		"db:studio": "drizzle-kit studio"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^1.4.0",
@@ -28,6 +32,7 @@
 		"@types/node": "^20",
 		"@vitest/browser-playwright": "^4.0.15",
 		"dotenv": "^17.2.3",
+		"drizzle-kit": "^0.31.8",
 		"eslint": "^9.39.1",
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.13.1",
@@ -49,6 +54,8 @@
 		"@ai-sdk/deepseek": "^2.0.11",
 		"ai": "^6.0.49",
 		"ai-sdk-ollama": "^3.3.0",
+		"drizzle-orm": "^0.45.1",
+		"postgres": "^3.4.8",
 		"svelte-exmarkdown": "^5.0.2"
 	}
 }
