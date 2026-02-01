@@ -8,6 +8,11 @@
 
 	let { message }: Props = $props();
 	let isUser = $derived(message.role === 'user');
+
+	function formatLatency(ms: number): string {
+		if (ms < 1000) return `${ms}ms`;
+		return `${(ms / 1000).toFixed(2)}s`;
+	}
 </script>
 
 {#if isUser}
@@ -19,8 +24,46 @@
 		</div>
 	</div>
 {:else}
-	<div class="prose prose-sm prose-invert max-w-none">
-		<Markdown md={message.content} />
-		{#if message.isStreaming}<span class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"></span>{/if}
+	<div>
+		<div class="prose prose-base prose-invert max-w-none">
+			<Markdown md={message.content} />
+			{#if message.isStreaming}<span class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"></span>{/if}
+		</div>
+		{#if !message.isStreaming && message.metadata}
+			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
+				{#if message.metadata.ttftMs !== undefined}
+					<span class="flex items-center gap-1">
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+						</svg>
+						TTFT: {formatLatency(message.metadata.ttftMs)}
+					</span>
+				{/if}
+				{#if message.metadata.totalLatencyMs !== undefined}
+					<span class="flex items-center gap-1">
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+						</svg>
+						Total: {formatLatency(message.metadata.totalLatencyMs)}
+					</span>
+				{/if}
+				{#if message.metadata.inputTokens !== undefined}
+					<span class="flex items-center gap-1">
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16l-4-4m0 0l4-4m-4 4h18" />
+						</svg>
+						In: {message.metadata.inputTokens.toLocaleString()}
+					</span>
+				{/if}
+				{#if message.metadata.outputTokens !== undefined}
+					<span class="flex items-center gap-1">
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" />
+						</svg>
+						Out: {message.metadata.outputTokens.toLocaleString()}
+					</span>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}

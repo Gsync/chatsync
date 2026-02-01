@@ -1,9 +1,19 @@
+import type { Conversation, ConversationWithMessages } from '$lib/types/database';
+
+export interface MessageMetadata {
+	inputTokens?: number;
+	outputTokens?: number;
+	ttftMs?: number;
+	totalLatencyMs?: number;
+}
+
 export interface Message {
 	id: string;
 	role: 'user' | 'assistant';
 	content: string;
 	timestamp: Date;
 	isStreaming?: boolean;
+	metadata?: MessageMetadata;
 }
 
 export type PaneId = number;
@@ -29,6 +39,120 @@ const messages = $state<Record<PaneId, Message[]>>({});
 const isLoading = $state<Record<PaneId, boolean>>({});
 const modelError = $state<Record<PaneId, string | null>>({});
 const abortControllers: Record<PaneId, AbortController | null> = {};
+
+// Conversation state
+let currentConversationId = $state<string | null>(null);
+let conversations = $state<Conversation[]>([]);
+let lastUserMessageId = $state<string | null>(null);
+
+export function getCurrentConversationId(): string | null {
+	return currentConversationId;
+}
+
+export function getConversations(): Conversation[] {
+	return conversations;
+}
+
+export function setConversations(convs: Conversation[]): void {
+	conversations = convs;
+}
+
+export async function fetchConversations(): Promise<void> {
+	try {
+		const response = await fetch('/api/conversations');
+		if (response.ok) {
+			const data = await response.json();
+			if (Array.isArray(data)) {
+				conversations = data.filter((c) => c && c.id);
+			}
+		}
+	} catch {
+		// Silently fail - conversations will remain empty
+	}
+}
+
+export async function createConversation(): Promise<string> {
+	const response = await fetch('/api/conversations', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({})
+	});
+	const conversation = await response.json();
+	currentConversationId = conversation.id;
+	conversations = [conversation, ...conversations];
+	return conversation.id;
+}
+
+export async function loadConversation(id: string): Promise<void> {
+	const response = await fetch(`/api/conversations/${id}`);
+	if (!response.ok) return;
+
+	const conversation: ConversationWithMessages = await response.json();
+	currentConversationId = id;
+
+	// Clear all pane messages
+	for (const paneId of Object.keys(messages).map(Number)) {
+		messages[paneId] = [];
+	}
+
+	// Hydrate messages from conversation
+	for (const msg of conversation.messages) {
+		const content = msg.content
+			.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+			.map((block) => block.text)
+			.join('\n');
+
+		// Add user message to all panes
+		for (const paneId of Object.keys(messages).map(Number)) {
+			messages[paneId].push({
+				id: msg.id,
+				role: 'user',
+				content,
+				timestamp: new Date(msg.createdAt)
+			});
+		}
+
+		// Add assistant responses - match by model to pane
+		for (const assistantResponse of msg.assistantResponses) {
+			const responseContent = assistantResponse.content
+				.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+				.map((block) => block.text)
+				.join('\n');
+
+			// Find the pane with matching model
+			for (const paneId of Object.keys(messages).map(Number)) {
+				const paneModelId = selectedModels[paneId];
+				if (paneModelId === assistantResponse.modelId) {
+					messages[paneId].push({
+						id: assistantResponse.id,
+						role: 'assistant',
+						content: responseContent,
+						timestamp: new Date(assistantResponse.createdAt)
+					});
+				}
+			}
+		}
+	}
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+	await fetch(`/api/conversations/${id}`, { method: 'DELETE' });
+	conversations = conversations.filter((c) => c.id !== id);
+	if (currentConversationId === id) {
+		currentConversationId = null;
+		for (const paneId of Object.keys(messages).map(Number)) {
+			messages[paneId] = [];
+		}
+	}
+}
+
+export function startNewChat(): void {
+	currentConversationId = null;
+	lastUserMessageId = null;
+	for (const paneId of Object.keys(messages).map(Number)) {
+		messages[paneId] = [];
+	}
+}
 
 export function initializePane(paneId: PaneId, models: ModelOption[] = availableModels) {
 	if (!(paneId in messages)) messages[paneId] = [];
@@ -138,6 +262,16 @@ export function appendStreamContent(paneId: PaneId, messageId: string, chunk: st
 	}
 }
 
+export function setMessageMetadata(paneId: PaneId, messageId: string, metadata: MessageMetadata) {
+	const paneMessages = messages[paneId];
+	if (!paneMessages) return;
+
+	const message = paneMessages.find((m) => m.id === messageId);
+	if (message) {
+		message.metadata = { ...message.metadata, ...metadata };
+	}
+}
+
 export function finishStreaming(paneId: PaneId, messageId: string) {
 	const paneMessages = messages[paneId];
 	if (paneMessages) {
@@ -185,7 +319,7 @@ export function prepareStreamingRequest(): { userMessage: string; paneIds: PaneI
 	return { userMessage, paneIds };
 }
 
-async function streamToPane(paneId: PaneId) {
+async function streamToPane(paneId: PaneId, userMessageId: string | null) {
 	const model = getSelectedModel(paneId);
 	if (!model) {
 		finishStreaming(paneId, '');
@@ -199,13 +333,18 @@ async function streamToPane(paneId: PaneId) {
 		.filter((m) => m.id !== messageId)
 		.map((m) => ({ role: m.role, content: m.content }));
 
+	const startTime = Date.now();
+	let ttftMs: number | null = null;
+
 	try {
 		const response = await fetch('/api/chat', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				modelId: model.id,
-				messages: chatHistory
+				messages: chatHistory,
+				conversationId: currentConversationId,
+				messageId: userMessageId
 			}),
 			signal: abortController.signal
 		});
@@ -228,9 +367,22 @@ async function streamToPane(paneId: PaneId) {
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) break;
+
+			// Capture time to first token
+			if (ttftMs === null) {
+				ttftMs = Date.now() - startTime;
+			}
+
 			const chunk = decoder.decode(value, { stream: true });
 			appendStreamContent(paneId, messageId, chunk);
 		}
+
+		const totalLatencyMs = Date.now() - startTime;
+
+		setMessageMetadata(paneId, messageId, {
+			ttftMs: ttftMs ?? undefined,
+			totalLatencyMs
+		});
 
 		finishStreaming(paneId, messageId);
 	} catch (error) {
@@ -251,11 +403,37 @@ export async function sendMessage() {
 
 	const paneIds = Object.keys(messages).map(Number);
 
+	// Create conversation if none exists
+	if (!currentConversationId) {
+		await createConversation();
+	}
+
+	// Save user message to DB and get messageId
+	let userMessageId: string | null = null;
+	if (currentConversationId) {
+		try {
+			const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ content: userMessage })
+			});
+			if (response.ok) {
+				const savedMessage = await response.json();
+				userMessageId = savedMessage.id;
+				lastUserMessageId = userMessageId;
+				// Refresh conversations to get updated title
+				await fetchConversations();
+			}
+		} catch {
+			// Continue even if DB save fails
+		}
+	}
+
 	// Add user message to all panes
 	for (const paneId of paneIds) {
 		addMessage(paneId, { role: 'user', content: userMessage });
 	}
 
 	// Start concurrent streaming to all panes
-	await Promise.all(paneIds.map((paneId) => streamToPane(paneId)));
+	await Promise.all(paneIds.map((paneId) => streamToPane(paneId, userMessageId)));
 }
