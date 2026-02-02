@@ -1,12 +1,17 @@
 import { OLLAMA_BASE_URL, DEEPSEEK_API_KEY } from '$env/static/private';
-import { streamText } from 'ai';
+import { streamText, convertToModelMessages, type UIMessage } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { addAssistantResponse } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
-	const { modelId, messages, conversationId, messageId } = await request.json();
+	const { modelId, messages, conversationId, messageId } = (await request.json()) as {
+		modelId: string;
+		messages: UIMessage[];
+		conversationId?: string;
+		messageId?: string;
+	};
 
 	if (!modelId || !messages) {
 		return new Response('Missing modelId or messages', { status: 400 });
@@ -37,10 +42,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const result = streamText({
 		model,
 		system: 'You are a helpful assistant. Always respond in English.',
-		messages: messages.map((m: { role: string; content: string }) => ({
-			role: m.role as 'user' | 'assistant',
-			content: m.content
-		})),
+		messages: await convertToModelMessages(messages),
 		onChunk: () => {
 			if (ttftMs === null) {
 				ttftMs = Date.now() - startTime;
@@ -69,5 +71,19 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 	});
 
-	return result.toTextStreamResponse();
+	return result.toUIMessageStreamResponse({
+		messageMetadata: ({ part }) => {
+			if (part.type === 'start') {
+				return { startTime };
+			}
+			if (part.type === 'finish') {
+				return {
+					inputTokens: part.totalUsage.inputTokens,
+					outputTokens: part.totalUsage.outputTokens,
+					ttftMs,
+					totalLatencyMs: Date.now() - startTime
+				};
+			}
+		}
+	});
 };

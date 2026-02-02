@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getConversations, fetchConversations } from '$lib/state/chat.svelte';
+	import { getConversations, fetchConversations } from '$lib/state/chatStore.svelte';
 	import ChatListItem from './ChatListItem.svelte';
 
 	let conversations = $derived(getConversations());

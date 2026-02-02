@@ -9,7 +9,7 @@
 		getModelError,
 		initializePane,
 		type PaneId
-	} from '$lib/state/chat.svelte';
+	} from '$lib/state/chatStore.svelte';
 	import MessageBubble from './MessageBubble.svelte';
 
 	interface Props {
@@ -37,10 +37,9 @@
 	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 	let error = $derived.by(() => getModelError(paneId));
-	let streamingMessageWithNoContent = $derived(
-		messages.some((m) => m.isStreaming && m.content === '')
-	);
-	let showLoadingDots = $derived(isLoading && streamingMessageWithNoContent);
+	let hasStreamingMessage = $derived(messages.some((m) => m.role === 'assistant' && messages.indexOf(m) === messages.length - 1));
+	let lastMessageEmpty = $derived(messages.length > 0 && messages[messages.length - 1]?.parts?.every(p => p.type !== 'text' || !p.text));
+	let showLoadingDots = $derived(isLoading && lastMessageEmpty);
 
 	function handleModelChange(e: Event) {
 		const select = e.target as HTMLSelectElement;

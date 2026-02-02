@@ -1,13 +1,25 @@
 <script lang="ts">
 	import Markdown from 'svelte-exmarkdown';
-	import type { Message } from '$lib/state/chat.svelte';
+	import type { UIMessage } from 'ai';
+	import type { MessageMetadata } from '$lib/state/chatStore.svelte';
 
 	interface Props {
-		message: Message;
+		message: UIMessage<MessageMetadata>;
 	}
 
 	let { message }: Props = $props();
 	let isUser = $derived(message.role === 'user');
+
+	// Extract text content from parts
+	let content = $derived(
+		message.parts
+			?.filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+			.map((p) => p.text)
+			.join('') ?? ''
+	);
+
+	// Check if still streaming (no finish metadata yet for assistant)
+	let isStreaming = $derived(message.role === 'assistant' && !message.metadata?.totalLatencyMs);
 
 	function formatLatency(ms: number): string {
 		if (ms < 1000) return `${ms}ms`;
@@ -19,17 +31,17 @@
 	<div class="flex justify-end">
 		<div class="max-w-[85%]">
 			<div class="inline-block rounded-2xl bg-emerald-600 px-4 py-2 text-white">
-				{message.content}
+				{content}
 			</div>
 		</div>
 	</div>
 {:else}
 	<div>
-		<div class="prose prose-base prose-invert max-w-none">
-			<Markdown md={message.content} />
-			{#if message.isStreaming}<span class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"></span>{/if}
+		<div class="prose prose-base prose-invert max-w-none text-zinc-400">
+			<Markdown md={content} />
+			{#if isStreaming}<span class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"></span>{/if}
 		</div>
-		{#if !message.isStreaming && message.metadata}
+		{#if !isStreaming && message.metadata}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
 				{#if message.metadata.ttftMs !== undefined}
 					<span class="flex items-center gap-1">

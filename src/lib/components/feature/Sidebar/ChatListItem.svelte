@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Conversation } from '$lib/types/database';
-	import { loadConversation, deleteConversation, getCurrentConversationId } from '$lib/state/chat.svelte';
+	import { loadConversation, deleteConversation, getCurrentConversationId } from '$lib/state/chatStore.svelte';
 
 	interface Props {
 		conversation: Conversation;

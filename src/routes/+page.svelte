@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
-	import { setAvailableModels } from '$lib/state/chat.svelte';
+	import { setAvailableModels } from '$lib/state/chatStore.svelte';
 
 	let { data } = $props();
 

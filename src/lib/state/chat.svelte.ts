@@ -364,24 +364,57 @@ async function streamToPane(paneId: PaneId, userMessageId: string | null) {
 		}
 
 		const decoder = new TextDecoder();
+		let buffer = '';
+		let inputTokens: number | undefined;
+		let outputTokens: number | undefined;
+
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) break;
 
-			// Capture time to first token
-			if (ttftMs === null) {
-				ttftMs = Date.now() - startTime;
-			}
+			buffer += decoder.decode(value, { stream: true });
 
-			const chunk = decoder.decode(value, { stream: true });
-			appendStreamContent(paneId, messageId, chunk);
+			// Process complete SSE lines
+			const lines = buffer.split('\n');
+			buffer = lines.pop() ?? '';
+
+			for (const line of lines) {
+				if (!line.startsWith('data: ')) continue;
+				const jsonStr = line.slice(6);
+				if (jsonStr === '[DONE]') continue;
+
+				try {
+					const event = JSON.parse(jsonStr);
+
+					if (event.type === 'text-delta') {
+						// Capture time to first token
+						if (ttftMs === null) {
+							ttftMs = Date.now() - startTime;
+						}
+						appendStreamContent(paneId, messageId, event.delta);
+					} else if (event.type === 'finish' || event.type === 'message-metadata') {
+						// Metadata contains token usage
+						const meta = event.messageMetadata;
+						if (meta?.inputTokens !== undefined) {
+							inputTokens = meta.inputTokens;
+						}
+						if (meta?.outputTokens !== undefined) {
+							outputTokens = meta.outputTokens;
+						}
+					}
+				} catch {
+					// Skip malformed lines
+				}
+			}
 		}
 
 		const totalLatencyMs = Date.now() - startTime;
 
 		setMessageMetadata(paneId, messageId, {
 			ttftMs: ttftMs ?? undefined,
-			totalLatencyMs
+			totalLatencyMs,
+			inputTokens,
+			outputTokens
 		});
 
 		finishStreaming(paneId, messageId);

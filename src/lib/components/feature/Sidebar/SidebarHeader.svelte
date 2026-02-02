@@ -1,7 +1,7 @@
 <script lang="ts">
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { toggleSidebar } from '$lib/state/sidebar.svelte';
-	import { startNewChat } from '$lib/state/chat.svelte';
+	import { startNewChat } from '$lib/state/chatStore.svelte';
 
 	function handleNewChat() {
 		startNewChat();
