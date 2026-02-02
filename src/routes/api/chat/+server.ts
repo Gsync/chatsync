@@ -6,11 +6,13 @@ import { addAssistantResponse } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
-	const { modelId, messages, conversationId, messageId } = (await request.json()) as {
+	const body = await request.json();
+
+	const { modelId, messages, conversationId, userMessageId } = body as {
 		modelId: string;
 		messages: UIMessage[];
 		conversationId?: string;
-		messageId?: string;
+		userMessageId?: string;
 	};
 
 	if (!modelId || !messages) {
@@ -49,12 +51,12 @@ export const POST: RequestHandler = async ({ request }) => {
 			}
 		},
 		onFinish: async ({ usage, finishReason, text }) => {
-			// Only save if we have conversation context
-			if (conversationId && messageId) {
+			// Only save if we have conversation context (check for non-empty strings)
+			if (conversationId && conversationId !== '' && userMessageId && userMessageId !== '') {
 				const inputTokens = usage?.inputTokens ?? null;
 				const outputTokens = usage?.outputTokens ?? null;
 				await addAssistantResponse({
-					messageId,
+					messageId: userMessageId,
 					conversationId,
 					content: [{ type: 'text', text }],
 					modelId,
@@ -62,7 +64,8 @@ export const POST: RequestHandler = async ({ request }) => {
 					modelName,
 					inputTokens,
 					outputTokens,
-					totalTokens: inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
+					totalTokens:
+						inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
 					ttftMs,
 					totalLatencyMs: Date.now() - startTime,
 					finishReason: finishReason ?? null

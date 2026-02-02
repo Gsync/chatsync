@@ -1,6 +1,6 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import type { Conversation } from '$lib/types/database';
+import type { Conversation, ConversationWithMessages } from '$lib/types/database';
 
 export type PaneId = 1 | 2;
 
@@ -99,7 +99,9 @@ export function getMessages(paneId: PaneId): ChatMessage[] {
 }
 
 export function getIsLoading(paneId: PaneId): boolean {
-	return chatInstances[paneId]?.status === 'streaming' || chatInstances[paneId]?.status === 'submitted';
+	return (
+		chatInstances[paneId]?.status === 'streaming' || chatInstances[paneId]?.status === 'submitted'
+	);
 }
 
 export function getIsAnyLoading(): boolean {
@@ -112,14 +114,68 @@ export async function sendMessage(): Promise<void> {
 
 	inputValue = '';
 
+	// Create conversation if none exists
+	if (!currentConversationId) {
+		try {
+			const response = await fetch('/api/conversations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({})
+			});
+			if (response.ok) {
+				const conversation = await response.json();
+				currentConversationId = conversation.id;
+				conversations = [conversation, ...conversations];
+			}
+		} catch {
+			// Continue without persistence
+		}
+	}
+
+	// Save user message to DB
+	let userMessageId: string | null = null;
+	if (currentConversationId) {
+		try {
+			const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ content: text })
+			});
+			if (response.ok) {
+				const savedMessage = await response.json();
+				userMessageId = savedMessage.id;
+				// Refresh conversations to get updated title
+				fetchConversations();
+			} else {
+				console.error('[sendMessage] Failed to save message:', await response.text());
+			}
+		} catch (e) {
+			console.error('[sendMessage] Error saving message:', e);
+		}
+	}
+
 	// Send to both panes simultaneously
 	const promises: Promise<void>[] = [];
 
 	for (const paneId of [1, 2] as PaneId[]) {
-		const chat = chatInstances[paneId];
-		if (chat) {
-			promises.push(chat.sendMessage({ text }));
-		}
+		const modelId = selectedModels[paneId];
+		if (!modelId) continue;
+
+		// Recreate chat instance with conversation context
+		const existingMessages = chatInstances[paneId]?.messages ?? [];
+		chatInstances[paneId] = new Chat<ChatMessage>({
+			transport: new DefaultChatTransport({
+				api: '/api/chat',
+				body: {
+					modelId,
+					conversationId: currentConversationId ?? '',
+					userMessageId: userMessageId ?? ''
+				}
+			}),
+			messages: existingMessages
+		});
+
+		promises.push(chatInstances[paneId]!.sendMessage({ text }));
 	}
 
 	await Promise.all(promises);
@@ -175,8 +231,77 @@ export async function fetchConversations(): Promise<void> {
 }
 
 export async function loadConversation(id: string): Promise<void> {
-	// TODO: Implement conversation loading with Chat class
-	currentConversationId = id;
+	try {
+		const response = await fetch(`/api/conversations/${id}`);
+		if (!response.ok) return;
+
+		const conversation: ConversationWithMessages = await response.json();
+		currentConversationId = id;
+
+		// Hydrate messages into chat instances for each pane
+		for (const paneId of [1, 2] as PaneId[]) {
+			const modelId = selectedModels[paneId];
+			if (!modelId) continue;
+
+			const hydratedMessages: ChatMessage[] = [];
+
+			for (const msg of conversation.messages) {
+				// Extract text from content blocks
+				const textContent = msg.content
+					.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+					.map((block) => block.text)
+					.join('\n');
+
+				// Add user message
+				hydratedMessages.push({
+					id: msg.id,
+					role: 'user',
+					parts: [{ type: 'text', text: textContent }]
+				});
+
+				// Find assistant response - prefer matching model, fall back to index-based
+				let assistantResponse = msg.assistantResponses.find((r) => r.modelId === modelId);
+				if (!assistantResponse && msg.assistantResponses.length > 0) {
+					// Fall back: pane 1 gets first response, pane 2 gets second (or first if only one)
+					const idx = paneId === 1 ? 0 : Math.min(1, msg.assistantResponses.length - 1);
+					assistantResponse = msg.assistantResponses[idx];
+				}
+
+				if (assistantResponse) {
+					const responseText = assistantResponse.content
+						.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+						.map((block) => block.text)
+						.join('\n');
+
+					hydratedMessages.push({
+						id: assistantResponse.id,
+						role: 'assistant',
+						parts: [{ type: 'text', text: responseText }],
+						metadata: {
+							inputTokens: assistantResponse.inputTokens ?? undefined,
+							outputTokens: assistantResponse.outputTokens ?? undefined,
+							ttftMs: assistantResponse.ttftMs ?? undefined,
+							totalLatencyMs: assistantResponse.totalLatencyMs ?? undefined
+						}
+					});
+				}
+			}
+
+			// Create new chat instance with hydrated messages
+			chatInstances[paneId] = new Chat<ChatMessage>({
+				transport: new DefaultChatTransport({
+					api: '/api/chat',
+					body: {
+						modelId,
+						conversationId: id
+					}
+				}),
+				messages: hydratedMessages
+			});
+		}
+	} catch {
+		// Silently fail
+	}
 }
 
 export async function deleteConversation(id: string): Promise<void> {
