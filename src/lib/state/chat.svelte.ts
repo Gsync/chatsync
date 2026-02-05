@@ -1,4 +1,5 @@
 import type { Conversation, ConversationWithMessages } from '$lib/types/database';
+import type { ModelOption } from '$lib/types/models';
 
 export interface MessageMetadata {
 	inputTokens?: number;
@@ -17,12 +18,6 @@ export interface Message {
 }
 
 export type PaneId = number;
-
-export interface ModelOption {
-	id: string;
-	name: string;
-	provider: 'ollama' | 'deepseek';
-}
 
 let availableModels = $state<ModelOption[]>([]);
 
@@ -234,7 +229,10 @@ export function clearMessages() {
 }
 
 // Streaming support functions
-export function startStreaming(paneId: PaneId): { messageId: string; abortController: AbortController } {
+export function startStreaming(paneId: PaneId): {
+	messageId: string;
+	abortController: AbortController;
+} {
 	const abortController = new AbortController();
 	abortControllers[paneId] = abortController;
 	isLoading[paneId] = true;

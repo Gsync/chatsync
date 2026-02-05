@@ -1,12 +1,8 @@
 <script lang="ts">
-	import { getConversations, fetchConversations } from '$lib/state/chatStore.svelte';
+	import { getConversations } from '$lib/state/chatStore.svelte';
 	import ChatListItem from './ChatListItem.svelte';
 
 	let conversations = $derived(getConversations());
-
-	$effect(() => {
-		fetchConversations();
-	});
 </script>
 
 <div class="flex-1 overflow-y-auto px-3 py-2">

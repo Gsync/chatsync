@@ -1,14 +1,9 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
 import type { Conversation, ConversationWithMessages } from '$lib/types/database';
+import type { ModelOption } from '$lib/types/models';
 
 export type PaneId = 1 | 2;
-
-export interface ModelOption {
-	id: string;
-	name: string;
-	provider: 'ollama' | 'deepseek';
-}
 
 export interface MessageMetadata {
 	inputTokens?: number;
