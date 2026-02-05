@@ -17,7 +17,6 @@ type ChatMessage = UIMessage<MessageMetadata>;
 
 let availableModels = $state<ModelOption[]>([]);
 const selectedModels = $state<Record<PaneId, string>>({ 1: '', 2: '' });
-const modelError = $state<Record<PaneId, string | null>>({ 1: null, 2: null });
 let inputValue = $state('');
 
 // Chat instances for each pane
@@ -38,15 +37,6 @@ export function getSelectedModel(paneId: PaneId): ModelOption | null {
 }
 
 export function setSelectedModel(paneId: PaneId, modelId: string): void {
-	const otherPaneId: PaneId = paneId === 1 ? 2 : 1;
-
-	if (selectedModels[otherPaneId] === modelId) {
-		modelError[paneId] = 'Cannot compare against the same model';
-		return;
-	}
-
-	modelError[paneId] = null;
-	modelError[otherPaneId] = null;
 	selectedModels[paneId] = modelId;
 
 	// Recreate chat instance with new model
@@ -54,7 +44,14 @@ export function setSelectedModel(paneId: PaneId, modelId: string): void {
 }
 
 export function getModelError(paneId: PaneId): string | null {
-	return modelError[paneId];
+	const otherPaneId: PaneId = paneId === 1 ? 2 : 1;
+	const currentModel = selectedModels[paneId];
+	const otherModel = selectedModels[otherPaneId];
+
+	if (!currentModel || !otherModel) return null;
+	if (currentModel !== otherModel) return null;
+
+	return 'Cannot compare against the same model';
 }
 
 export function getInputValue(): string {
