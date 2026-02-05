@@ -64,7 +64,7 @@
 				<select
 					value={model?.id ?? ''}
 					onchange={handleModelChange}
-					class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
+					class="max-w-40 cursor-pointer appearance-none truncate rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
 				>
 					{#each [...modelsByProvider] as [provider, models] (provider)}
 						<optgroup label={provider} class="bg-zinc-800 text-zinc-400">
