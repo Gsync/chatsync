@@ -420,6 +420,7 @@ export async function deleteConversation(id: string): Promise<void> {
 	}
 	conversations = conversations.filter((c) => c.id !== id);
 	if (currentConversationId === id) {
+		stopAllStreaming();
 		startNewChat();
 	}
 }
