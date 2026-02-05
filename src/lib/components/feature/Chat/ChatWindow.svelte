@@ -12,7 +12,11 @@
 
 <div class="flex h-full flex-1 flex-col bg-zinc-950">
 	<header class="flex items-center gap-3 border-b border-zinc-800 px-4 py-3">
-		{#if !sidebarOpen}
+		<div
+			class="overflow-hidden transition-all duration-300 {sidebarOpen
+				? '-ml-3 w-0 opacity-0'
+				: 'ml-0 w-8 opacity-100'}"
+		>
 			<IconButton onclick={toggleSidebar} aria-label="Open sidebar">
 				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path
@@ -23,7 +27,7 @@
 					/>
 				</svg>
 			</IconButton>
-		{/if}
+		</div>
 		<h1 class="text-lg font-medium text-zinc-100">ChatSync</h1>
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
 	</header>
