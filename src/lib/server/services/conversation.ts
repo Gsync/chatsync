@@ -5,17 +5,12 @@ import type {
 	Conversation,
 	Message,
 	AssistantResponse,
-	NewConversation,
-	NewMessage,
 	NewAssistantResponse,
 	ConversationWithMessages
 } from '$lib/types/database';
 
 export async function createConversation(title?: string): Promise<Conversation> {
-	const [conversation] = await db
-		.insert(conversations)
-		.values({ title })
-		.returning();
+	const [conversation] = await db.insert(conversations).values({ title }).returning();
 	return conversation;
 }
 
@@ -36,10 +31,7 @@ export async function getConversation(id: string): Promise<ConversationWithMessa
 	return result ?? null;
 }
 
-export async function addUserMessage(
-	conversationId: string,
-	content: string
-): Promise<Message> {
+export async function addUserMessage(conversationId: string, content: string): Promise<Message> {
 	const [message] = await db
 		.insert(messages)
 		.values({
@@ -61,10 +53,7 @@ export async function addUserMessage(
 export async function addAssistantResponse(
 	data: Omit<NewAssistantResponse, 'id' | 'createdAt'>
 ): Promise<AssistantResponse> {
-	const [response] = await db
-		.insert(assistantResponses)
-		.values(data)
-		.returning();
+	const [response] = await db.insert(assistantResponses).values(data).returning();
 
 	// Update conversation's updatedAt
 	await db
@@ -110,8 +99,5 @@ export async function generateTitle(conversationId: string): Promise<void> {
 	// Truncate to 50 characters
 	const title = textContent.length > 50 ? textContent.slice(0, 47) + '...' : textContent;
 
-	await db
-		.update(conversations)
-		.set({ title })
-		.where(eq(conversations.id, conversationId));
+	await db.update(conversations).set({ title }).where(eq(conversations.id, conversationId));
 }

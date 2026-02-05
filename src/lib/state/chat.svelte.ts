@@ -1,5 +1,6 @@
 import type { Conversation, ConversationWithMessages } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
+import { SvelteDate } from 'svelte/reactivity';
 
 export interface MessageMetadata {
 	inputTokens?: number;
@@ -38,7 +39,6 @@ const abortControllers: Record<PaneId, AbortController | null> = {};
 // Conversation state
 let currentConversationId = $state<string | null>(null);
 let conversations = $state<Conversation[]>([]);
-let lastUserMessageId = $state<string | null>(null);
 
 export function getCurrentConversationId(): string | null {
 	return currentConversationId;
@@ -103,7 +103,7 @@ export async function loadConversation(id: string): Promise<void> {
 				id: msg.id,
 				role: 'user',
 				content,
-				timestamp: new Date(msg.createdAt)
+				timestamp: new SvelteDate(msg.createdAt)
 			});
 		}
 
@@ -122,7 +122,7 @@ export async function loadConversation(id: string): Promise<void> {
 						id: assistantResponse.id,
 						role: 'assistant',
 						content: responseContent,
-						timestamp: new Date(assistantResponse.createdAt)
+						timestamp: new SvelteDate(assistantResponse.createdAt)
 					});
 				}
 			}
@@ -143,7 +143,6 @@ export async function deleteConversation(id: string): Promise<void> {
 
 export function startNewChat(): void {
 	currentConversationId = null;
-	lastUserMessageId = null;
 	for (const paneId of Object.keys(messages).map(Number)) {
 		messages[paneId] = [];
 	}
@@ -216,7 +215,7 @@ function addMessage(paneId: PaneId, message: Omit<Message, 'id' | 'timestamp'>) 
 	const newMessage = {
 		...message,
 		id: crypto.randomUUID(),
-		timestamp: new Date()
+		timestamp: new SvelteDate()
 	};
 	if (!messages[paneId]) messages[paneId] = [];
 	messages[paneId].push(newMessage);
@@ -243,7 +242,7 @@ export function startStreaming(paneId: PaneId): {
 		id: messageId,
 		role: 'assistant',
 		content: '',
-		timestamp: new Date(),
+		timestamp: new SvelteDate(),
 		isStreaming: true
 	});
 
@@ -451,7 +450,6 @@ export async function sendMessage() {
 			if (response.ok) {
 				const savedMessage = await response.json();
 				userMessageId = savedMessage.id;
-				lastUserMessageId = userMessageId;
 				// Refresh conversations to get updated title
 				await fetchConversations();
 			}

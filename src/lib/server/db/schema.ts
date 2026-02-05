@@ -78,4 +78,6 @@ export const assistantResponsesRelations = relations(assistantResponses, ({ one 
 }));
 
 // Content block type
-export type ContentBlock = { type: 'text'; text: string } | { type: 'code'; text: string; language?: string };
+export type ContentBlock =
+	| { type: 'text'; text: string }
+	| { type: 'code'; text: string; language?: string };

@@ -37,8 +37,10 @@
 	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 	let error = $derived.by(() => getModelError(paneId));
-	let hasStreamingMessage = $derived(messages.some((m) => m.role === 'assistant' && messages.indexOf(m) === messages.length - 1));
-	let lastMessageEmpty = $derived(messages.length > 0 && messages[messages.length - 1]?.parts?.every(p => p.type !== 'text' || !p.text));
+	let lastMessageEmpty = $derived(
+		messages.length > 0 &&
+			messages[messages.length - 1]?.parts?.every((p) => p.type !== 'text' || !p.text)
+	);
 	let showLoadingDots = $derived(isLoading && lastMessageEmpty);
 
 	function handleModelChange(e: Event) {
@@ -48,17 +50,18 @@
 </script>
 
 <div class="relative flex h-full flex-col bg-zinc-950">
-	<div class="absolute left-3 top-3 z-10">
+	<div class="absolute top-3 left-3 z-10">
 		<div class="relative">
 			{#if availableModels.length === 0}
-				<span class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
+				<span
+					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
 					>Loading models...</span
 				>
 			{:else}
 				<select
 					value={model?.id ?? ''}
 					onchange={handleModelChange}
-					class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 outline-none transition-colors hover:bg-zinc-700 focus:border-zinc-600"
+					class="cursor-pointer appearance-none rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
 				>
 					{#each [...modelsByProvider] as [provider, models] (provider)}
 						<optgroup label={provider} class="bg-zinc-800 text-zinc-400">
@@ -69,7 +72,7 @@
 					{/each}
 				</select>
 				<svg
-					class="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+					class="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-zinc-400"
 					fill="none"
 					stroke="currentColor"
 					viewBox="0 0 24 24"
@@ -89,7 +92,9 @@
 		<div class="flex flex-1 flex-col items-center justify-center p-8">
 			<div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800">
 				<svg class="h-6 w-6 text-emerald-500" fill="currentColor" viewBox="0 0 24 24">
-					<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+					<path
+						d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+					/>
 				</svg>
 			</div>
 			{#if error}
@@ -112,12 +117,16 @@
 					<div class="flex gap-3">
 						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700">
 							<svg class="h-5 w-5 text-emerald-500" fill="currentColor" viewBox="0 0 24 24">
-								<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+								<path
+									d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+								/>
 							</svg>
 						</div>
 						<div class="flex items-center gap-1">
-							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.3s]"></span>
-							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.15s]"></span>
+							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.3s]"
+							></span>
+							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.15s]"
+							></span>
 							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500"></span>
 						</div>
 					</div>

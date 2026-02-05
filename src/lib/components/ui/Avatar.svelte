@@ -19,7 +19,9 @@
 	<img {src} {alt} class="rounded-full object-cover {sizes[size]}" />
 {:else}
 	<div
-		class="flex items-center justify-center rounded-full bg-emerald-600 font-medium text-white {sizes[size]}"
+		class="flex items-center justify-center rounded-full bg-emerald-600 font-medium text-white {sizes[
+			size
+		]}"
 	>
 		{initials}
 	</div>

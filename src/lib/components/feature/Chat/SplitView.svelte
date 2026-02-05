@@ -31,11 +31,7 @@
 
 <svelte:window onmousemove={handleMouseMove} onmouseup={handleMouseUp} />
 
-<div
-	bind:this={containerEl}
-	class="flex h-full select-none"
-	class:cursor-col-resize={isDragging}
->
+<div bind:this={containerEl} class="flex h-full select-none" class:cursor-col-resize={isDragging}>
 	<div class="overflow-hidden" style="width: {splitPosition}%">
 		{@render left()}
 	</div>

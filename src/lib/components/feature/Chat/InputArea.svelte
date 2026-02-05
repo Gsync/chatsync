@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { getInputValue, setInputValue, sendMessage, getIsAnyLoading } from '$lib/state/chatStore.svelte';
+	import {
+		getInputValue,
+		setInputValue,
+		sendMessage,
+		getIsAnyLoading
+	} from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 
 	let inputValue = $derived(getInputValue());

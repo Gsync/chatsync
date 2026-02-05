@@ -1,4 +1,9 @@
-import type { conversations, messages, assistantResponses, ContentBlock } from '$lib/server/db/schema';
+import type {
+	conversations,
+	messages,
+	assistantResponses,
+	ContentBlock
+} from '$lib/server/db/schema';
 
 // Inferred types from schema
 export type Conversation = typeof conversations.$inferSelect;
