@@ -12,6 +12,7 @@ export interface MessageMetadata {
 	ttftMs?: number;
 	totalLatencyMs?: number;
 	startTime?: number;
+	isError?: boolean;
 }
 
 type ChatMessage = UIMessage<MessageMetadata>;
@@ -25,6 +26,91 @@ const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({ 1: null
 
 const paneErrors = $state<Record<PaneId, string | null>>({ 1: null, 2: null });
 let globalError = $state<string | null>(null);
+
+function generateLocalId(): string {
+	try {
+		return crypto.randomUUID();
+	} catch {
+		return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+	}
+}
+
+function extractTextFromMessage(message: ChatMessage): string {
+	return (
+		message.parts
+			?.filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+			.map((p) => p.text)
+			.join('') ?? ''
+	);
+}
+
+function extractApiErrorMessage(raw: string): string | null {
+	const trimmed = raw.trim();
+	const candidates: string[] = [trimmed];
+
+	const start = trimmed.indexOf('{');
+	const end = trimmed.lastIndexOf('}');
+	if (start !== -1 && end !== -1 && end > start) {
+		candidates.push(trimmed.slice(start, end + 1));
+	}
+
+	for (const candidate of candidates) {
+		try {
+			const parsed: unknown = JSON.parse(candidate);
+			if (!parsed || typeof parsed !== 'object') continue;
+			const asAny = parsed as { ok?: unknown; error?: unknown; message?: unknown };
+			if (asAny.ok === false && asAny.error && typeof asAny.error === 'object') {
+				const err = asAny.error as { message?: unknown };
+				if (typeof err.message === 'string' && err.message.trim()) return err.message;
+			}
+			if (typeof asAny.message === 'string' && asAny.message.trim()) return asAny.message;
+		} catch {
+			// ignore
+		}
+	}
+
+	return null;
+}
+
+function formatModelErrorForUi(modelId: string, error: unknown): string {
+	const raw = formatErrorForUi(error);
+	const extracted = extractApiErrorMessage(raw);
+	const base = extracted ?? raw;
+
+	if (
+		modelId.startsWith('ollama:') &&
+		(/fetch failed/i.test(base) || /ECONNREFUSED/i.test(base) || /network error/i.test(base))
+	) {
+		return 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.';
+	}
+
+	return base;
+}
+
+function showPaneErrorAsMessage(paneId: PaneId, text: string): void {
+	const chat = chatInstances[paneId];
+	if (!chat) return;
+
+	const next: ChatMessage = {
+		id: generateLocalId(),
+		role: 'assistant',
+		parts: [{ type: 'text', text }],
+		metadata: { isError: true, totalLatencyMs: 0 }
+	};
+
+	const existing = chat.messages;
+	const last = existing[existing.length - 1];
+
+	if (last && last.role === 'assistant') {
+		const lastText = extractTextFromMessage(last).trim();
+		if (!lastText) {
+			chat.messages = [...existing.slice(0, -1), { ...next, id: last.id }];
+			return;
+		}
+	}
+
+	chat.messages = [...existing, next];
+}
 
 export function getPaneError(paneId: PaneId): string | null {
 	return paneErrors[paneId] ?? null;
@@ -98,7 +184,12 @@ function createChatInstance(paneId: PaneId): void {
 		transport: new DefaultChatTransport({
 			api: '/api/chat',
 			body: { modelId }
-		})
+		}),
+		onError: (e) => {
+			const text = formatModelErrorForUi(modelId, e);
+			paneErrors[paneId] = null;
+			showPaneErrorAsMessage(paneId, text);
+		}
 	});
 }
 
@@ -179,14 +270,15 @@ export async function sendMessage(): Promise<void> {
 					userMessageId: userMessageId ?? ''
 				}
 			}),
-			messages: existingMessages
+			messages: existingMessages,
+			onError: (e) => {
+				const text = formatModelErrorForUi(modelId, e);
+				paneErrors[paneId] = null;
+				showPaneErrorAsMessage(paneId, text);
+			}
 		});
 
-		promises.push(
-			chatInstances[paneId]!.sendMessage({ text }).catch((e) => {
-				paneErrors[paneId] = formatErrorForUi(e);
-			})
-		);
+		promises.push(chatInstances[paneId]!.sendMessage({ text }));
 	}
 
 	await Promise.all(promises);
@@ -306,7 +398,12 @@ export async function loadConversation(id: string): Promise<void> {
 						conversationId: id
 					}
 				}),
-				messages: hydratedMessages
+				messages: hydratedMessages,
+				onError: (e) => {
+					const text = formatModelErrorForUi(modelId, e);
+					paneErrors[paneId] = null;
+					showPaneErrorAsMessage(paneId, text);
+				}
 			});
 		}
 	} catch (e) {

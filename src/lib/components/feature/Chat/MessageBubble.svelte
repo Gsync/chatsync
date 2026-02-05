@@ -9,6 +9,7 @@
 
 	let { message }: Props = $props();
 	let isUser = $derived(message.role === 'user');
+	let isError = $derived(!!message.metadata?.isError);
 
 	// Extract text content from parts
 	let content = $derived(
@@ -19,7 +20,9 @@
 	);
 
 	// Check if still streaming (no finish metadata yet for assistant)
-	let isStreaming = $derived(message.role === 'assistant' && !message.metadata?.totalLatencyMs);
+	let isStreaming = $derived(
+		message.role === 'assistant' && !message.metadata?.totalLatencyMs && !message.metadata?.isError
+	);
 
 	function formatLatency(ms: number): string {
 		if (ms < 1000) return `${ms}ms`;
@@ -35,6 +38,14 @@
 			</div>
 		</div>
 	</div>
+{:else if isError}
+	<div class="flex justify-center">
+		<div
+			class="max-w-[85%] rounded-lg border border-red-900/40 bg-red-950/40 px-3 py-2 text-center text-sm text-red-200"
+		>
+			{content}
+		</div>
+	</div>
 {:else}
 	<div>
 		<div class="prose prose-base max-w-none text-zinc-400 prose-invert">
@@ -43,7 +54,7 @@
 					class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"
 				></span>{/if}
 		</div>
-		{#if !isStreaming && message.metadata}
+		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
 				{#if message.metadata.ttftMs !== undefined}
 					<span class="flex items-center gap-1">

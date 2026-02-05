@@ -6,6 +6,49 @@ import { addAssistantResponse } from '$lib/server/services/conversation';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
 
+function getErrorCode(value: unknown): string | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	if (!('code' in value)) return undefined;
+	const code = (value as { code?: unknown }).code;
+	return typeof code === 'string' ? code : undefined;
+}
+
+function isOllamaConnectionError(error: unknown): boolean {
+	if (!error || typeof error !== 'object') return false;
+
+	const message =
+		error instanceof Error
+			? error.message
+			: 'message' in error
+				? String((error as { message?: unknown }).message)
+				: '';
+
+	const code = getErrorCode(error);
+	const cause = 'cause' in error ? (error as { cause?: unknown }).cause : undefined;
+	const causeCode = getErrorCode(cause);
+
+	return (
+		code === 'ECONNREFUSED' ||
+		causeCode === 'ECONNREFUSED' ||
+		/fetch failed/i.test(message) ||
+		/ECONNREFUSED/i.test(message)
+	);
+}
+
+async function checkOllamaReachable(baseUrl: string): Promise<void> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 800);
+	try {
+		const resp = await fetch(`${baseUrl}/api/tags`, {
+			method: 'GET',
+			signal: controller.signal
+		});
+		if (!resp.ok) throw new Error(`Ollama returned ${resp.status}`);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 export const POST: RequestHandler = async ({ request }) => {
 	const requestId = getRequestId({ request });
 	const body = await request.json().catch(() => null);
@@ -46,6 +89,21 @@ export const POST: RequestHandler = async ({ request }) => {
 				requestId
 			});
 		}
+
+		try {
+			await checkOllamaReachable(OLLAMA_BASE_URL);
+		} catch (e) {
+			const friendly = 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.';
+			return apiFail('UPSTREAM', friendly, {
+				status: 503,
+				headers: { 'x-request-id': requestId },
+				requestId,
+				details: isOllamaConnectionError(e)
+					? { provider: 'ollama', baseUrl: OLLAMA_BASE_URL }
+					: undefined
+			});
+		}
+
 		const ollama = createOllama({ baseURL: OLLAMA_BASE_URL });
 		model = ollama(modelName);
 	} else if (provider === 'deepseek') {
@@ -69,59 +127,71 @@ export const POST: RequestHandler = async ({ request }) => {
 	const startTime = Date.now();
 	let ttftMs: number | null = null;
 
-	const result = streamText({
-		model,
-		system: 'You are a helpful assistant. Always respond in English.',
-		messages: await convertToModelMessages(messages),
-		onChunk: () => {
-			if (ttftMs === null) {
-				ttftMs = Date.now() - startTime;
+	try {
+		const result = streamText({
+			model,
+			system: 'You are a helpful assistant. Always respond in English.',
+			messages: await convertToModelMessages(messages),
+			onChunk: () => {
+				if (ttftMs === null) {
+					ttftMs = Date.now() - startTime;
+				}
+			},
+			onFinish: async ({ usage, finishReason, text }) => {
+				// Only save if we have conversation context (check for non-empty strings)
+				if (
+					conversationId &&
+					conversationId !== '' &&
+					resolvedUserMessageId &&
+					resolvedUserMessageId !== ''
+				) {
+					const inputTokens = usage?.inputTokens ?? null;
+					const outputTokens = usage?.outputTokens ?? null;
+					await addAssistantResponse({
+						messageId: resolvedUserMessageId,
+						conversationId,
+						content: [{ type: 'text', text }],
+						modelId,
+						provider,
+						modelName,
+						inputTokens,
+						outputTokens,
+						totalTokens:
+							inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
+						ttftMs,
+						totalLatencyMs: Date.now() - startTime,
+						finishReason: finishReason ?? null
+					});
+				}
 			}
-		},
-		onFinish: async ({ usage, finishReason, text }) => {
-			// Only save if we have conversation context (check for non-empty strings)
-			if (
-				conversationId &&
-				conversationId !== '' &&
-				resolvedUserMessageId &&
-				resolvedUserMessageId !== ''
-			) {
-				const inputTokens = usage?.inputTokens ?? null;
-				const outputTokens = usage?.outputTokens ?? null;
-				await addAssistantResponse({
-					messageId: resolvedUserMessageId,
-					conversationId,
-					content: [{ type: 'text', text }],
-					modelId,
-					provider,
-					modelName,
-					inputTokens,
-					outputTokens,
-					totalTokens:
-						inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
-					ttftMs,
-					totalLatencyMs: Date.now() - startTime,
-					finishReason: finishReason ?? null
-				});
-			}
-		}
-	});
+		});
 
-	const response = result.toUIMessageStreamResponse({
-		messageMetadata: ({ part }) => {
-			if (part.type === 'start') {
-				return { startTime };
+		const response = result.toUIMessageStreamResponse({
+			messageMetadata: ({ part }) => {
+				if (part.type === 'start') {
+					return { startTime };
+				}
+				if (part.type === 'finish') {
+					return {
+						inputTokens: part.totalUsage.inputTokens,
+						outputTokens: part.totalUsage.outputTokens,
+						ttftMs,
+						totalLatencyMs: Date.now() - startTime
+					};
+				}
 			}
-			if (part.type === 'finish') {
-				return {
-					inputTokens: part.totalUsage.inputTokens,
-					outputTokens: part.totalUsage.outputTokens,
-					ttftMs,
-					totalLatencyMs: Date.now() - startTime
-				};
-			}
-		}
-	});
-	response.headers.set('x-request-id', requestId);
-	return response;
+		});
+		response.headers.set('x-request-id', requestId);
+		return response;
+	} catch (e) {
+		const friendly =
+			provider === 'ollama' && isOllamaConnectionError(e)
+				? 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.'
+				: 'The model request failed. Please try again.';
+		return apiFail('UPSTREAM', friendly, {
+			status: 502,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
+	}
 };
