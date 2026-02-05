@@ -1,9 +1,10 @@
-export type ProviderType = 'ollama' | 'deepseek';
+export type ProviderType = 'ollama' | 'deepseek' | 'openrouter';
 
 export interface ModelOption {
 	id: string;
 	name: string;
 	provider: ProviderType;
+	group?: string;
 }
 
 export interface ProviderError {

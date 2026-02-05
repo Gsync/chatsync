@@ -1,7 +1,8 @@
-import { OLLAMA_BASE_URL, DEEPSEEK_API_KEY } from '$env/static/private';
+import { OLLAMA_BASE_URL, DEEPSEEK_API_KEY, OPENROUTER_API_KEY } from '$env/static/private';
 import { streamText, convertToModelMessages, type UIMessage } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { addAssistantResponse } from '$lib/server/services/conversation';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
@@ -116,6 +117,16 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 		const deepseek = createDeepSeek({ apiKey: DEEPSEEK_API_KEY });
 		model = deepseek(modelName);
+	} else if (provider === 'openrouter') {
+		if (!OPENROUTER_API_KEY) {
+			return apiFail('INTERNAL', 'OpenRouter not configured', {
+				status: 500,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+		const openrouter = createOpenRouter({ apiKey: OPENROUTER_API_KEY });
+		model = openrouter(modelName);
 	} else {
 		return apiFail('BAD_REQUEST', `Unknown provider: ${provider}`, {
 			status: 400,

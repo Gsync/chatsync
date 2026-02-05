@@ -24,10 +24,16 @@
 	let availableModels = $derived.by(() => getAvailableModels());
 	let modelsByProvider = $derived.by(() => {
 		const grouped = new SvelteMap<string, typeof availableModels>();
-		for (const model of availableModels) {
-			const provider = model.provider.charAt(0).toUpperCase() + model.provider.slice(1);
-			if (!grouped.has(provider)) grouped.set(provider, []);
-			grouped.get(provider)!.push(model);
+		for (const m of availableModels) {
+			let label: string;
+			if (m.provider === 'openrouter' && m.group) {
+				const vendor = m.group.charAt(0).toUpperCase() + m.group.slice(1);
+				label = `Openrouter / ${vendor}`;
+			} else {
+				label = m.provider.charAt(0).toUpperCase() + m.provider.slice(1);
+			}
+			if (!grouped.has(label)) grouped.set(label, []);
+			grouped.get(label)!.push(m);
 		}
 		return grouped;
 	});
