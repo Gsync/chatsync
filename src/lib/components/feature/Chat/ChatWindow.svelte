@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { getSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
+	import { getGlobalError } from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import SplitView from './SplitView.svelte';
 	import ChatPane from './ChatPane.svelte';
 	import InputArea from './InputArea.svelte';
 
 	let sidebarOpen = $derived(getSidebarOpen());
+	let globalError = $derived(getGlobalError());
 </script>
 
 <div class="flex h-full flex-1 flex-col bg-zinc-950">
@@ -25,6 +27,12 @@
 		<h1 class="text-lg font-medium text-zinc-100">ChatSync</h1>
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
 	</header>
+
+	{#if globalError}
+		<div class="border-b border-red-900/40 bg-red-950/30 px-4 py-2 text-sm text-red-200">
+			{globalError}
+		</div>
+	{/if}
 
 	<div class="flex-1 overflow-hidden">
 		<SplitView>

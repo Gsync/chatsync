@@ -7,7 +7,7 @@
 		setSelectedModel,
 		getAvailableModels,
 		getModelError,
-		initializePane,
+		getPaneError,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import MessageBubble from './MessageBubble.svelte';
@@ -17,10 +17,6 @@
 	}
 
 	let { paneId }: Props = $props();
-
-	$effect(() => {
-		initializePane(paneId, availableModels);
-	});
 
 	let messages = $derived.by(() => getMessages(paneId));
 	let isLoading = $derived.by(() => getIsLoading(paneId));
@@ -37,6 +33,7 @@
 	});
 	let showEmptyState = $derived(messages.length === 0 && !isLoading);
 	let error = $derived.by(() => getModelError(paneId));
+	let paneError = $derived.by(() => getPaneError(paneId));
 	let lastMessageEmpty = $derived(
 		messages.length > 0 &&
 			messages[messages.length - 1]?.parts?.every((p) => p.type !== 'text' || !p.text)
@@ -101,6 +98,10 @@
 				<p class="text-center text-sm text-red-400">
 					{error}
 				</p>
+			{:else if paneError}
+				<p class="text-center text-sm text-red-400">
+					{paneError}
+				</p>
 			{:else}
 				<p class="text-center text-sm text-zinc-400">
 					Start typing to compare responses{model ? ` from ${model.name}` : ''}
@@ -109,6 +110,13 @@
 		</div>
 	{:else}
 		<div class="flex-1 overflow-y-auto p-4">
+			{#if paneError}
+				<div
+					class="mb-3 rounded-lg border border-red-900/40 bg-red-950/40 px-3 py-2 text-sm text-red-200"
+				>
+					{paneError}
+				</div>
+			{/if}
 			<div class="space-y-4">
 				{#each messages as message (message.id)}
 					<MessageBubble {message} />

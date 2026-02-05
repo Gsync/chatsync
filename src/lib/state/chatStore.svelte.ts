@@ -1,7 +1,8 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import type { Conversation, ConversationWithMessages } from '$lib/types/database';
+import type { Conversation, ConversationWithMessages, Message } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
+import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 
 export type PaneId = 1 | 2;
 
@@ -22,12 +23,31 @@ let inputValue = $state('');
 // Chat instances for each pane
 const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({ 1: null, 2: null });
 
+const paneErrors = $state<Record<PaneId, string | null>>({ 1: null, 2: null });
+let globalError = $state<string | null>(null);
+
+export function getPaneError(paneId: PaneId): string | null {
+	return paneErrors[paneId] ?? null;
+}
+
+export function getGlobalError(): string | null {
+	return globalError;
+}
+
+function clearErrors(): void {
+	paneErrors[1] = null;
+	paneErrors[2] = null;
+	globalError = null;
+}
+
 export function getAvailableModels(): ModelOption[] {
 	return availableModels;
 }
 
 export function setAvailableModels(models: ModelOption[]): void {
 	availableModels = models;
+	initializePane(1, models);
+	initializePane(2, models);
 }
 
 export function getSelectedModel(paneId: PaneId): ModelOption | null {
@@ -103,46 +123,41 @@ export function getIsAnyLoading(): boolean {
 export async function sendMessage(): Promise<void> {
 	const text = inputValue.trim();
 	if (!text || getIsAnyLoading()) return;
+	clearErrors();
 
 	inputValue = '';
 
 	// Create conversation if none exists
 	if (!currentConversationId) {
-		try {
-			const response = await fetch('/api/conversations', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({})
-			});
-			if (response.ok) {
-				const conversation = await response.json();
-				currentConversationId = conversation.id;
-				conversations = [conversation, ...conversations];
-			}
-		} catch {
-			// Continue without persistence
+		const created = await safeRequestJson<Conversation>('/api/conversations', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({})
+		});
+		if (created.ok) {
+			currentConversationId = created.data.id;
+			conversations = [created.data, ...conversations];
+		} else {
+			globalError = `Conversation not saved: ${formatErrorForUi(created.error)}`;
 		}
 	}
 
 	// Save user message to DB
 	let userMessageId: string | null = null;
 	if (currentConversationId) {
-		try {
-			const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
+		const saved = await safeRequestJson<Message>(
+			`/api/conversations/${currentConversationId}/messages`,
+			{
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ content: text })
-			});
-			if (response.ok) {
-				const savedMessage = await response.json();
-				userMessageId = savedMessage.id;
-				// Refresh conversations to get updated title
-				fetchConversations();
-			} else {
-				console.error('[sendMessage] Failed to save message:', await response.text());
 			}
-		} catch (e) {
-			console.error('[sendMessage] Error saving message:', e);
+		);
+		if (saved.ok) {
+			userMessageId = saved.data.id;
+			fetchConversations();
+		} else {
+			globalError = `Message not saved: ${formatErrorForUi(saved.error)}`;
 		}
 	}
 
@@ -167,7 +182,11 @@ export async function sendMessage(): Promise<void> {
 			messages: existingMessages
 		});
 
-		promises.push(chatInstances[paneId]!.sendMessage({ text }));
+		promises.push(
+			chatInstances[paneId]!.sendMessage({ text }).catch((e) => {
+				paneErrors[paneId] = formatErrorForUi(e);
+			})
+		);
 	}
 
 	await Promise.all(promises);
@@ -209,25 +228,24 @@ export function setConversations(convs: Conversation[]): void {
 }
 
 export async function fetchConversations(): Promise<void> {
-	try {
-		const response = await fetch('/api/conversations');
-		if (response.ok) {
-			const data = await response.json();
-			if (Array.isArray(data)) {
-				conversations = data.filter((c) => c && c.id);
-			}
-		}
-	} catch {
-		// Silently fail
+	const result = await safeRequestJson<Conversation[]>('/api/conversations');
+	if (result.ok) {
+		conversations = result.data.filter((c) => c && c.id);
+		return;
 	}
+	globalError = `Failed to load conversations: ${formatErrorForUi(result.error)}`;
 }
 
 export async function loadConversation(id: string): Promise<void> {
-	try {
-		const response = await fetch(`/api/conversations/${id}`);
-		if (!response.ok) return;
+	clearErrors();
+	const result = await safeRequestJson<ConversationWithMessages>(`/api/conversations/${id}`);
+	if (!result.ok) {
+		globalError = `Failed to load conversation: ${formatErrorForUi(result.error)}`;
+		return;
+	}
 
-		const conversation: ConversationWithMessages = await response.json();
+	try {
+		const conversation = result.data;
 		currentConversationId = id;
 
 		// Hydrate messages into chat instances for each pane
@@ -291,13 +309,18 @@ export async function loadConversation(id: string): Promise<void> {
 				messages: hydratedMessages
 			});
 		}
-	} catch {
-		// Silently fail
+	} catch (e) {
+		globalError = `Failed to hydrate conversation: ${formatErrorForUi(e)}`;
 	}
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-	await fetch(`/api/conversations/${id}`, { method: 'DELETE' });
+	clearErrors();
+	const result = await safeRequestJson<void>(`/api/conversations/${id}`, { method: 'DELETE' });
+	if (!result.ok) {
+		globalError = `Failed to delete conversation: ${formatErrorForUi(result.error)}`;
+		return;
+	}
 	conversations = conversations.filter((c) => c.id !== id);
 	if (currentConversationId === id) {
 		startNewChat();

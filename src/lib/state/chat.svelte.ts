@@ -1,6 +1,7 @@
 import type { Conversation, ConversationWithMessages } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { SvelteDate } from 'svelte/reactivity';
+import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 
 export interface MessageMetadata {
 	inputTokens?: number;
@@ -53,36 +54,29 @@ export function setConversations(convs: Conversation[]): void {
 }
 
 export async function fetchConversations(): Promise<void> {
-	try {
-		const response = await fetch('/api/conversations');
-		if (response.ok) {
-			const data = await response.json();
-			if (Array.isArray(data)) {
-				conversations = data.filter((c) => c && c.id);
-			}
-		}
-	} catch {
-		// Silently fail - conversations will remain empty
+	const result = await safeRequestJson<Conversation[]>('/api/conversations');
+	if (result.ok) {
+		conversations = result.data.filter((c) => c && c.id);
 	}
 }
 
 export async function createConversation(): Promise<string> {
-	const response = await fetch('/api/conversations', {
+	const result = await safeRequestJson<Conversation>('/api/conversations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({})
 	});
-	const conversation = await response.json();
-	currentConversationId = conversation.id;
-	conversations = [conversation, ...conversations];
-	return conversation.id;
+	if (!result.ok) throw new Error(formatErrorForUi(result.error));
+	currentConversationId = result.data.id;
+	conversations = [result.data, ...conversations];
+	return result.data.id;
 }
 
 export async function loadConversation(id: string): Promise<void> {
-	const response = await fetch(`/api/conversations/${id}`);
-	if (!response.ok) return;
+	const result = await safeRequestJson<ConversationWithMessages>(`/api/conversations/${id}`);
+	if (!result.ok) return;
 
-	const conversation: ConversationWithMessages = await response.json();
+	const conversation = result.data;
 	currentConversationId = id;
 
 	// Clear all pane messages
@@ -131,7 +125,8 @@ export async function loadConversation(id: string): Promise<void> {
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-	await fetch(`/api/conversations/${id}`, { method: 'DELETE' });
+	const result = await safeRequestJson<void>(`/api/conversations/${id}`, { method: 'DELETE' });
+	if (!result.ok) return;
 	conversations = conversations.filter((c) => c.id !== id);
 	if (currentConversationId === id) {
 		currentConversationId = null;
@@ -441,20 +436,17 @@ export async function sendMessage() {
 	// Save user message to DB and get messageId
 	let userMessageId: string | null = null;
 	if (currentConversationId) {
-		try {
-			const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
+		const saved = await safeRequestJson<{ id: string }>(
+			`/api/conversations/${currentConversationId}/messages`,
+			{
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ content: userMessage })
-			});
-			if (response.ok) {
-				const savedMessage = await response.json();
-				userMessageId = savedMessage.id;
-				// Refresh conversations to get updated title
-				await fetchConversations();
 			}
-		} catch {
-			// Continue even if DB save fails
+		);
+		if (saved.ok) {
+			userMessageId = saved.data.id;
+			await fetchConversations();
 		}
 	}
 

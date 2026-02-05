@@ -1,27 +1,40 @@
-import { json, error } from '@sveltejs/kit';
+import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { getConversation, deleteConversation } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, request }) => {
+	const requestId = getRequestId({ request });
 	try {
 		const conversation = await getConversation(params.id);
 		if (!conversation) {
-			throw error(404, 'Conversation not found');
+			return apiFail('NOT_FOUND', 'Conversation not found', {
+				status: 404,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
 		}
-		return json(conversation);
+		return apiOk(conversation, { headers: { 'x-request-id': requestId }, requestId });
 	} catch (e) {
-		if (e && typeof e === 'object' && 'status' in e) throw e;
-		console.error('Failed to get conversation:', e);
-		return json({ error: 'Failed to fetch conversation' }, { status: 500 });
+		console.error(`[${requestId}] Failed to get conversation:`, e);
+		return apiFail('INTERNAL', 'Failed to fetch conversation', {
+			status: 500,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
 	}
 };
 
-export const DELETE: RequestHandler = async ({ params }) => {
+export const DELETE: RequestHandler = async ({ params, request }) => {
+	const requestId = getRequestId({ request });
 	try {
 		await deleteConversation(params.id);
-		return new Response(null, { status: 204 });
+		return new Response(null, { status: 204, headers: { 'x-request-id': requestId } });
 	} catch (e) {
-		console.error('Failed to delete conversation:', e);
-		return json({ error: 'Failed to delete conversation' }, { status: 500 });
+		console.error(`[${requestId}] Failed to delete conversation:`, e);
+		return apiFail('INTERNAL', 'Failed to delete conversation', {
+			status: 500,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
 	}
 };

@@ -1,30 +1,46 @@
-import { json, error } from '@sveltejs/kit';
+import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { addUserMessage, getConversation, generateTitle } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ params, request }) => {
+	const requestId = getRequestId({ request });
 	try {
 		const conversation = await getConversation(params.id);
 		if (!conversation) {
-			throw error(404, 'Conversation not found');
+			return apiFail('NOT_FOUND', 'Conversation not found', {
+				status: 404,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
 		}
 
-		const { content } = await request.json();
-		if (!content || typeof content !== 'string') {
-			throw error(400, 'Missing or invalid content');
+		const body = (await request.json().catch(() => ({}))) as { content?: unknown };
+		if (!body.content || typeof body.content !== 'string') {
+			return apiFail('BAD_REQUEST', 'Missing or invalid content', {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
 		}
 
-		const message = await addUserMessage(params.id, content);
+		const message = await addUserMessage(params.id, body.content);
 
 		// Generate title if this is the first message
 		if (conversation.messages.length === 0) {
 			await generateTitle(params.id);
 		}
 
-		return json(message, { status: 201 });
+		return apiOk(message, {
+			status: 201,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
 	} catch (e) {
-		if (e && typeof e === 'object' && 'status' in e) throw e;
-		console.error('Failed to add message:', e);
-		return json({ error: 'Failed to add message' }, { status: 500 });
+		console.error(`[${requestId}] Failed to add message:`, e);
+		return apiFail('INTERNAL', 'Failed to add message', {
+			status: 500,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
 	}
 };
