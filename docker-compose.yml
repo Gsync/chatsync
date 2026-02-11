@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatsync
+      POSTGRES_USER: chatsync
+      POSTGRES_PASSWORD: chatsync
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatsync"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3738:3738"
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: postgres://chatsync:chatsync@postgres:5432/chatsync
+
+volumes:
+  pgdata:

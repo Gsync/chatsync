@@ -1,4 +1,4 @@
-import { OLLAMA_BASE_URL, DEEPSEEK_API_KEY, OPENROUTER_API_KEY } from '$env/static/private';
+import { env } from '$env/dynamic/private';
 import { streamText, convertToModelMessages, type UIMessage } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
@@ -83,7 +83,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	let model;
 	if (provider === 'ollama') {
-		if (!OLLAMA_BASE_URL) {
+		if (!env.OLLAMA_BASE_URL) {
 			return apiFail('INTERNAL', 'Ollama not configured', {
 				status: 500,
 				headers: { 'x-request-id': requestId },
@@ -92,7 +92,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		try {
-			await checkOllamaReachable(OLLAMA_BASE_URL);
+			await checkOllamaReachable(env.OLLAMA_BASE_URL);
 		} catch (e) {
 			const friendly = 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.';
 			return apiFail('UPSTREAM', friendly, {
@@ -100,32 +100,32 @@ export const POST: RequestHandler = async ({ request }) => {
 				headers: { 'x-request-id': requestId },
 				requestId,
 				details: isOllamaConnectionError(e)
-					? { provider: 'ollama', baseUrl: OLLAMA_BASE_URL }
+					? { provider: 'ollama', baseUrl: env.OLLAMA_BASE_URL }
 					: undefined
 			});
 		}
 
-		const ollama = createOllama({ baseURL: OLLAMA_BASE_URL });
+		const ollama = createOllama({ baseURL: env.OLLAMA_BASE_URL });
 		model = ollama(modelName);
 	} else if (provider === 'deepseek') {
-		if (!DEEPSEEK_API_KEY) {
+		if (!env.DEEPSEEK_API_KEY) {
 			return apiFail('INTERNAL', 'DeepSeek not configured', {
 				status: 500,
 				headers: { 'x-request-id': requestId },
 				requestId
 			});
 		}
-		const deepseek = createDeepSeek({ apiKey: DEEPSEEK_API_KEY });
+		const deepseek = createDeepSeek({ apiKey: env.DEEPSEEK_API_KEY });
 		model = deepseek(modelName);
 	} else if (provider === 'openrouter') {
-		if (!OPENROUTER_API_KEY) {
+		if (!env.OPENROUTER_API_KEY) {
 			return apiFail('INTERNAL', 'OpenRouter not configured', {
 				status: 500,
 				headers: { 'x-request-id': requestId },
 				requestId
 			});
 		}
-		const openrouter = createOpenRouter({ apiKey: OPENROUTER_API_KEY });
+		const openrouter = createOpenRouter({ apiKey: env.OPENROUTER_API_KEY });
 		model = openrouter(modelName);
 	} else {
 		return apiFail('BAD_REQUEST', `Unknown provider: ${provider}`, {
