@@ -1,13 +1,13 @@
 {
-	"version": "7",
-	"dialect": "postgresql",
-	"entries": [
-		{
-			"idx": 0,
-			"version": "7",
-			"when": 1769636269451,
-			"tag": "0000_low_silver_centurion",
-			"breakpoints": true
-		}
-	]
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1770924586543,
+      "tag": "0000_sweet_scarlet_spider",
+      "breakpoints": true
+    }
+  ]
 }

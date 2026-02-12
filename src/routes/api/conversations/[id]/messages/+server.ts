@@ -2,10 +2,11 @@ import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { addUserMessage, getConversation, generateTitle } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ params, request }) => {
+export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
+	const userId = locals.user!.id;
 	try {
-		const conversation = await getConversation(params.id);
+		const conversation = await getConversation(params.id, userId);
 		if (!conversation) {
 			return apiFail('NOT_FOUND', 'Conversation not found', {
 				status: 404,
@@ -23,11 +24,10 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			});
 		}
 
-		const message = await addUserMessage(params.id, body.content);
+		const message = await addUserMessage(params.id, body.content, userId);
 
-		// Generate title if this is the first message
 		if (conversation.messages.length === 0) {
-			await generateTitle(params.id);
+			await generateTitle(params.id, userId);
 		}
 
 		return apiOk(message, {

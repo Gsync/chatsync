@@ -2,10 +2,10 @@ import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { getConversation, deleteConversation } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params, request }) => {
+export const GET: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
 	try {
-		const conversation = await getConversation(params.id);
+		const conversation = await getConversation(params.id, locals.user!.id);
 		if (!conversation) {
 			return apiFail('NOT_FOUND', 'Conversation not found', {
 				status: 404,
@@ -24,10 +24,10 @@ export const GET: RequestHandler = async ({ params, request }) => {
 	}
 };
 
-export const DELETE: RequestHandler = async ({ params, request }) => {
+export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
 	try {
-		await deleteConversation(params.id);
+		await deleteConversation(params.id, locals.user!.id);
 		return new Response(null, { status: 204, headers: { 'x-request-id': requestId } });
 	} catch (e) {
 		console.error(`[${requestId}] Failed to delete conversation:`, e);

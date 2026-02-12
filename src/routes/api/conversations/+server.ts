@@ -2,10 +2,10 @@ import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { createConversation, listConversations } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ request }) => {
+export const GET: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request });
 	try {
-		const conversations = await listConversations();
+		const conversations = await listConversations(locals.user!.id);
 		return apiOk(conversations, { headers: { 'x-request-id': requestId }, requestId });
 	} catch (error) {
 		console.error(`[${requestId}] Failed to list conversations:`, error);
@@ -17,11 +17,11 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 };
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request } as never);
 	try {
 		const body = await request.json().catch(() => ({}));
-		const conversation = await createConversation(body.title);
+		const conversation = await createConversation(locals.user!.id, body.title);
 		return apiOk(conversation, {
 			status: 201,
 			headers: { 'x-request-id': requestId },

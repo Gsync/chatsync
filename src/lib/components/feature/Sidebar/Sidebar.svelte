@@ -5,6 +5,8 @@
 	import ChatList from './ChatList.svelte';
 	import UserMenu from './UserMenu.svelte';
 
+	let { user }: { user: { id: string; name: string; email: string } } = $props();
+
 	let sidebarOpen = $derived(getSidebarOpen());
 </script>
 
@@ -16,5 +18,5 @@
 	<SidebarHeader />
 	<NavLinks />
 	<ChatList />
-	<UserMenu />
+	<UserMenu {user} />
 </aside>

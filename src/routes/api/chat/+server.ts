@@ -50,7 +50,7 @@ async function checkOllamaReachable(baseUrl: string): Promise<void> {
 	}
 }
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request });
 	const body = await request.json().catch(() => null);
 	if (!body || typeof body !== 'object') {

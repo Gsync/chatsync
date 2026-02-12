@@ -12,6 +12,6 @@
 </script>
 
 <div class="flex h-screen bg-zinc-950">
-	<Sidebar />
+	<Sidebar user={data.user} />
 	<ChatWindow />
 </div>

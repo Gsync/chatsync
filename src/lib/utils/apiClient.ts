@@ -97,6 +97,13 @@ export async function requestJson<T>(
 		}
 	}
 
+	if (response.status === 401) {
+		if (typeof window !== 'undefined') {
+			window.location.href = '/login';
+		}
+		throw new ApiClientError('Not authenticated', { status: 401, requestId });
+	}
+
 	if (response.ok) {
 		if (isApiResponse<T>(parsed)) {
 			if (parsed.ok) return { data: parsed.data, requestId: parsed.requestId ?? requestId };
