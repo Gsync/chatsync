@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, integer, jsonb, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, uuid, integer, jsonb, boolean, unique } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
 // better-auth managed tables
@@ -51,6 +51,29 @@ export const verification = pgTable('verification', {
 	createdAt: timestamp('created_at').notNull().defaultNow(),
 	updatedAt: timestamp('updated_at').notNull().defaultNow()
 });
+
+export const apiKeys = pgTable(
+	'api_keys',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		provider: text('provider').notNull(),
+		encryptedKey: text('encrypted_key').notNull(),
+		iv: text('iv').notNull(),
+		last4: text('last4').notNull(),
+		createdAt: timestamp('created_at').defaultNow().notNull()
+	},
+	(t) => [unique().on(t.userId, t.provider)]
+);
+
+export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
+	user: one(user, {
+		fields: [apiKeys.userId],
+		references: [user.id]
+	})
+}));
 
 // App tables
 export const conversations = pgTable('conversations', {

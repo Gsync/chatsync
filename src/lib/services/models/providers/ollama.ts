@@ -4,12 +4,13 @@ import type { ModelOption } from '$lib/types/models';
 
 export class OllamaProvider implements IModelProvider {
 	readonly type = 'ollama' as const;
+	readonly requiresApiKey = false;
 
-	isAvailable(): boolean {
+	isAvailable(_userApiKey?: string): boolean {
 		return !!env.OLLAMA_BASE_URL;
 	}
 
-	async fetchModels(fetch: typeof globalThis.fetch): Promise<ModelOption[]> {
+	async fetchModels(fetch: typeof globalThis.fetch, _userApiKey?: string): Promise<ModelOption[]> {
 		if (!this.isAvailable()) return [];
 
 		const response = await fetch(`${env.OLLAMA_BASE_URL}/api/tags`);

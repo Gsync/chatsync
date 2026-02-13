@@ -8,6 +8,13 @@
       "when": 1770924586543,
       "tag": "0000_sweet_scarlet_spider",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1771016340234,
+      "tag": "0001_needy_exodus",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,13 @@
-import type { FetchModelsResult } from '$lib/types/models';
+import type { FetchModelsResult, ProviderType } from '$lib/types/models';
 import { registry } from './registry';
 
-export async function fetchAllModels(fetch: typeof globalThis.fetch): Promise<FetchModelsResult> {
-	const providers = registry.getAvailable();
+export async function fetchAllModels(
+	fetch: typeof globalThis.fetch,
+	userKeys?: Map<ProviderType, string>
+): Promise<FetchModelsResult> {
+	const providers = registry.getAvailable(userKeys);
 	const results = await Promise.allSettled(
-		providers.map((provider) => provider.fetchModels(fetch))
+		providers.map((provider) => provider.fetchModels(fetch, userKeys?.get(provider.type)))
 	);
 
 	const fetchResult: FetchModelsResult = {

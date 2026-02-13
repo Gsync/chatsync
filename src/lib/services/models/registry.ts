@@ -1,3 +1,4 @@
+import type { ProviderType } from '$lib/types/models';
 import type { IModelProvider } from './base';
 import { OllamaProvider } from './providers/ollama';
 import { DeepseekProvider } from './providers/deepseek';
@@ -16,8 +17,12 @@ class ModelProviderRegistry {
 		return this.providers;
 	}
 
-	getAvailable(): IModelProvider[] {
-		return this.providers.filter((p) => p.isAvailable());
+	getKeyBasedProviders(): IModelProvider[] {
+		return this.providers.filter((p) => p.requiresApiKey);
+	}
+
+	getAvailable(userKeys?: Map<ProviderType, string>): IModelProvider[] {
+		return this.providers.filter((p) => p.isAvailable(userKeys?.get(p.type)));
 	}
 }
 

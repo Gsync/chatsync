@@ -4,16 +4,18 @@ import type { ModelOption } from '$lib/types/models';
 
 export class OpenRouterProvider implements IModelProvider {
 	readonly type = 'openrouter' as const;
+	readonly requiresApiKey = true;
 
-	isAvailable(): boolean {
-		return !!env.OPENROUTER_API_KEY;
+	isAvailable(userApiKey?: string): boolean {
+		return !!(userApiKey || env.OPENROUTER_API_KEY);
 	}
 
-	async fetchModels(fetch: typeof globalThis.fetch): Promise<ModelOption[]> {
-		if (!this.isAvailable()) return [];
+	async fetchModels(fetch: typeof globalThis.fetch, userApiKey?: string): Promise<ModelOption[]> {
+		const apiKey = userApiKey || env.OPENROUTER_API_KEY;
+		if (!apiKey) return [];
 
 		const response = await fetch('https://openrouter.ai/api/v1/models', {
-			headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` }
+			headers: { Authorization: `Bearer ${apiKey}` }
 		});
 		if (!response.ok) throw new Error('Failed to fetch OpenRouter models');
 

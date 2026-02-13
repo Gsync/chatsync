@@ -1,5 +1,11 @@
 export type ProviderType = 'ollama' | 'deepseek' | 'openrouter';
 
+export const PROVIDER_DISPLAY_NAMES: Record<ProviderType, string> = {
+	ollama: 'Ollama',
+	deepseek: 'DeepSeek',
+	openrouter: 'OpenRouter'
+};
+
 export interface ModelOption {
 	id: string;
 	name: string;

@@ -1,0 +1,184 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
+
+	let editingProvider: string | null = $state(null);
+	let keyInput = $state('');
+	let saving = $state(false);
+	let confirmDelete: string | null = $state(null);
+	let toastMessage: { text: string; type: 'success' | 'error' } | null = $state(null);
+	let toastTimeout: ReturnType<typeof setTimeout> | null = null;
+
+	function showToast(text: string, type: 'success' | 'error') {
+		if (toastTimeout) clearTimeout(toastTimeout);
+		toastMessage = { text, type };
+		toastTimeout = setTimeout(() => {
+			toastMessage = null;
+		}, type === 'success' ? 3000 : 5000);
+	}
+
+	function getStoredKey(providerType: string) {
+		return data.storedKeys.find((k) => k.provider === providerType);
+	}
+
+	function startEditing(providerType: string) {
+		editingProvider = providerType;
+		keyInput = '';
+	}
+
+	function cancelEditing() {
+		editingProvider = null;
+		keyInput = '';
+	}
+
+	async function saveKey(providerType: string) {
+		if (!keyInput.trim()) return;
+		saving = true;
+		try {
+			const res = await fetch('/api/settings/api-keys', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ provider: providerType, apiKey: keyInput.trim() })
+			});
+			const result = await res.json();
+			if (!result.ok) {
+				showToast(result.error?.message || 'Failed to save key', 'error');
+				return;
+			}
+			editingProvider = null;
+			keyInput = '';
+			showToast(result.data.verified ? 'Key saved and verified' : 'Key saved (unverified)', result.data.verified ? 'success' : 'success');
+			await invalidateAll();
+		} catch {
+			showToast('Failed to save key', 'error');
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function handleDelete(providerType: string) {
+		try {
+			const res = await fetch(`/api/settings/api-keys/${providerType}`, { method: 'DELETE' });
+			const result = await res.json();
+			if (!result.ok) {
+				showToast(result.error?.message || 'Failed to delete key', 'error');
+				return;
+			}
+			confirmDelete = null;
+			showToast('Key deleted', 'success');
+			await invalidateAll();
+		} catch {
+			showToast('Failed to delete key', 'error');
+		}
+	}
+
+	function formatDate(date: string | Date) {
+		return new Date(date).toLocaleDateString(undefined, {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		});
+	}
+</script>
+
+<div class="min-h-screen bg-zinc-950 px-4 py-8">
+	<div class="mx-auto max-w-lg">
+		<a href="/" class="mb-6 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+			</svg>
+			Back
+		</a>
+
+		<h1 class="mb-6 text-xl font-bold text-zinc-100">API Keys</h1>
+
+		{#if toastMessage}
+			<div
+				class="mb-4 rounded-lg px-4 py-2 text-sm {toastMessage.type === 'success'
+					? 'bg-green-900/50 text-green-300'
+					: 'bg-red-900/50 text-red-300'}"
+			>
+				{toastMessage.text}
+			</div>
+		{/if}
+
+		<div class="space-y-3">
+			{#each data.providers as provider (provider.type)}
+				{@const stored = getStoredKey(provider.type)}
+				<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+					<div class="flex items-center justify-between">
+						<div>
+							<h3 class="text-sm font-medium text-zinc-100">{provider.displayName}</h3>
+							{#if stored}
+								<p class="mt-1 text-xs text-zinc-400">
+									****{stored.last4} &middot; Added {formatDate(stored.createdAt)}
+								</p>
+							{:else}
+								<p class="mt-1 text-xs text-zinc-500">Not configured</p>
+							{/if}
+						</div>
+						<div class="flex gap-2">
+							{#if editingProvider !== provider.type}
+								<button
+									onclick={() => startEditing(provider.type)}
+									class="rounded px-3 py-1 text-xs text-zinc-300 transition-colors hover:bg-zinc-800"
+								>
+									{stored ? 'Update' : 'Add'}
+								</button>
+								{#if stored}
+									{#if confirmDelete === provider.type}
+										<button
+											onclick={() => handleDelete(provider.type)}
+											class="rounded bg-red-600 px-3 py-1 text-xs text-white transition-colors hover:bg-red-500"
+										>
+											Confirm
+										</button>
+										<button
+											onclick={() => (confirmDelete = null)}
+											class="rounded px-3 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+										>
+											Cancel
+										</button>
+									{:else}
+										<button
+											onclick={() => (confirmDelete = provider.type)}
+											class="rounded px-3 py-1 text-xs text-red-400 transition-colors hover:bg-zinc-800"
+										>
+											Delete
+										</button>
+									{/if}
+								{/if}
+							{/if}
+						</div>
+					</div>
+
+					{#if editingProvider === provider.type}
+						<div class="mt-3 flex gap-2">
+							<input
+								type="text"
+								bind:value={keyInput}
+								placeholder="Enter API key"
+								class="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-green-500 focus:outline-none"
+							/>
+							<button
+								onclick={() => saveKey(provider.type)}
+								disabled={saving || !keyInput.trim()}
+								class="rounded-lg bg-green-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-500 disabled:opacity-50"
+							>
+								{saving ? 'Saving...' : 'Save'}
+							</button>
+							<button
+								onclick={cancelEditing}
+								class="rounded-lg px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
+							>
+								Cancel
+							</button>
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	</div>
+</div>

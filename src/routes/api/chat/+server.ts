@@ -4,6 +4,7 @@ import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { addAssistantResponse } from '$lib/server/services/conversation';
+import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
 
@@ -108,24 +109,27 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const ollama = createOllama({ baseURL: env.OLLAMA_BASE_URL });
 		model = ollama(modelName);
 	} else if (provider === 'deepseek') {
-		if (!env.DEEPSEEK_API_KEY) {
+		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'deepseek')) || env.DEEPSEEK_API_KEY;
+		if (!resolvedKey) {
 			return apiFail('INTERNAL', 'DeepSeek not configured', {
 				status: 500,
 				headers: { 'x-request-id': requestId },
 				requestId
 			});
 		}
-		const deepseek = createDeepSeek({ apiKey: env.DEEPSEEK_API_KEY });
+		const deepseek = createDeepSeek({ apiKey: resolvedKey });
 		model = deepseek(modelName);
 	} else if (provider === 'openrouter') {
-		if (!env.OPENROUTER_API_KEY) {
+		const resolvedKey =
+			(await getDecryptedKey(locals.user!.id, 'openrouter')) || env.OPENROUTER_API_KEY;
+		if (!resolvedKey) {
 			return apiFail('INTERNAL', 'OpenRouter not configured', {
 				status: 500,
 				headers: { 'x-request-id': requestId },
 				requestId
 			});
 		}
-		const openrouter = createOpenRouter({ apiKey: env.OPENROUTER_API_KEY });
+		const openrouter = createOpenRouter({ apiKey: resolvedKey });
 		model = openrouter(modelName);
 	} else {
 		return apiFail('BAD_REQUEST', `Unknown provider: ${provider}`, {

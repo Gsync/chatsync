@@ -4,16 +4,18 @@ import type { ModelOption } from '$lib/types/models';
 
 export class DeepseekProvider implements IModelProvider {
 	readonly type = 'deepseek' as const;
+	readonly requiresApiKey = true;
 
-	isAvailable(): boolean {
-		return !!env.DEEPSEEK_API_KEY;
+	isAvailable(userApiKey?: string): boolean {
+		return !!(userApiKey || env.DEEPSEEK_API_KEY);
 	}
 
-	async fetchModels(fetch: typeof globalThis.fetch): Promise<ModelOption[]> {
-		if (!this.isAvailable()) return [];
+	async fetchModels(fetch: typeof globalThis.fetch, userApiKey?: string): Promise<ModelOption[]> {
+		const apiKey = userApiKey || env.DEEPSEEK_API_KEY;
+		if (!apiKey) return [];
 
 		const response = await fetch('https://api.deepseek.com/models', {
-			headers: { Authorization: `Bearer ${env.DEEPSEEK_API_KEY}` }
+			headers: { Authorization: `Bearer ${apiKey}` }
 		});
 		if (!response.ok) throw new Error('Failed to fetch Deepseek models');
 
