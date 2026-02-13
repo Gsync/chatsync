@@ -20,6 +20,8 @@ type ChatMessage = UIMessage<MessageMetadata>;
 let availableModels = $state<ModelOption[]>([]);
 const selectedModels = $state<Record<PaneId, string>>({ 1: '', 2: '' });
 let inputValue = $state('');
+const lockedPanes = $state<Record<PaneId, boolean>>({ 1: false, 2: false });
+const lockedModelNames = $state<Record<PaneId, string>>({ 1: '', 2: '' });
 
 // Chat instances for each pane
 const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({ 1: null, 2: null });
@@ -149,6 +151,14 @@ export function setSelectedModel(paneId: PaneId, modelId: string): void {
 	createChatInstance(paneId);
 }
 
+export function isPaneLocked(paneId: PaneId): boolean {
+	return lockedPanes[paneId] ?? false;
+}
+
+export function getLockedModelName(paneId: PaneId): string | null {
+	return lockedModelNames[paneId] || null;
+}
+
 export function getModelError(paneId: PaneId): string | null {
 	const otherPaneId: PaneId = paneId === 1 ? 2 : 1;
 	const currentModel = selectedModels[paneId];
@@ -233,6 +243,17 @@ export async function sendMessage(): Promise<void> {
 		}
 	}
 
+	// Lock panes with model names on first message
+	for (const paneId of [1, 2] as PaneId[]) {
+		if (!lockedPanes[paneId]) {
+			const model = getSelectedModel(paneId);
+			if (model) {
+				lockedPanes[paneId] = true;
+				lockedModelNames[paneId] = model.name;
+			}
+		}
+	}
+
 	// Save user message to DB
 	let userMessageId: string | null = null;
 	if (currentConversationId) {
@@ -301,6 +322,10 @@ export function clearMessages(): void {
 export function startNewChat(): void {
 	currentConversationId = null;
 	clearMessages();
+	lockedPanes[1] = false;
+	lockedPanes[2] = false;
+	lockedModelNames[1] = '';
+	lockedModelNames[2] = '';
 }
 
 // Conversation state
@@ -339,6 +364,12 @@ export async function loadConversation(id: string): Promise<void> {
 	try {
 		const conversation = result.data;
 		currentConversationId = id;
+
+		// Unlock all panes before loading
+		lockedPanes[1] = false;
+		lockedPanes[2] = false;
+		lockedModelNames[1] = '';
+		lockedModelNames[2] = '';
 
 		// Hydrate messages into chat instances for each pane
 		for (const paneId of [1, 2] as PaneId[]) {
@@ -386,6 +417,12 @@ export async function loadConversation(id: string): Promise<void> {
 							totalLatencyMs: assistantResponse.totalLatencyMs ?? undefined
 						}
 					});
+
+					// Lock pane with model name from assistant response
+					if (!lockedPanes[paneId]) {
+						lockedPanes[paneId] = true;
+						lockedModelNames[paneId] = assistantResponse.modelName;
+					}
 				}
 			}
 

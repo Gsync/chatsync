@@ -36,6 +36,8 @@ const messages = $state<Record<PaneId, Message[]>>({});
 const isLoading = $state<Record<PaneId, boolean>>({});
 const modelError = $state<Record<PaneId, string | null>>({});
 const abortControllers: Record<PaneId, AbortController | null> = {};
+const lockedPanes = $state<Record<PaneId, boolean>>({});
+const lockedModelNames = $state<Record<PaneId, string>>({});
 
 // Conversation state
 let currentConversationId = $state<string | null>(null);
@@ -79,9 +81,11 @@ export async function loadConversation(id: string): Promise<void> {
 	const conversation = result.data;
 	currentConversationId = id;
 
-	// Clear all pane messages
+	// Clear all pane messages and unlock all panes
 	for (const paneId of Object.keys(messages).map(Number)) {
 		messages[paneId] = [];
+		lockedPanes[paneId] = false;
+		lockedModelNames[paneId] = '';
 	}
 
 	// Hydrate messages from conversation
@@ -118,6 +122,12 @@ export async function loadConversation(id: string): Promise<void> {
 						content: responseContent,
 						timestamp: new SvelteDate(assistantResponse.createdAt)
 					});
+
+					// Lock pane with model name from assistant response
+					if (!lockedPanes[paneId]) {
+						lockedPanes[paneId] = true;
+						lockedModelNames[paneId] = assistantResponse.modelName;
+					}
 				}
 			}
 		}
@@ -140,6 +150,8 @@ export function startNewChat(): void {
 	currentConversationId = null;
 	for (const paneId of Object.keys(messages).map(Number)) {
 		messages[paneId] = [];
+		lockedPanes[paneId] = false;
+		lockedModelNames[paneId] = '';
 	}
 }
 
@@ -182,6 +194,14 @@ export function setSelectedModel(paneId: PaneId, modelId: string) {
 
 export function getModelError(paneId: PaneId): string | null {
 	return modelError[paneId] ?? null;
+}
+
+export function isPaneLocked(paneId: PaneId): boolean {
+	return lockedPanes[paneId] ?? false;
+}
+
+export function getLockedModelName(paneId: PaneId): string | null {
+	return lockedModelNames[paneId] ?? null;
 }
 
 let inputValue = $state('');
@@ -431,6 +451,17 @@ export async function sendMessage() {
 	// Create conversation if none exists
 	if (!currentConversationId) {
 		await createConversation();
+	}
+
+	// Lock panes with model names on first message
+	for (const paneId of paneIds) {
+		if (!lockedPanes[paneId]) {
+			const model = getSelectedModel(paneId);
+			if (model) {
+				lockedPanes[paneId] = true;
+				lockedModelNames[paneId] = model.name;
+			}
+		}
 	}
 
 	// Save user message to DB and get messageId

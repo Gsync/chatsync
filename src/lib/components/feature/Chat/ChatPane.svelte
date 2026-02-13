@@ -8,6 +8,8 @@
 		getAvailableModels,
 		getModelError,
 		getPaneError,
+		isPaneLocked,
+		getLockedModelName,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import MessageBubble from './MessageBubble.svelte';
@@ -22,6 +24,8 @@
 	let isLoading = $derived.by(() => getIsLoading(paneId));
 	let model = $derived.by(() => getSelectedModel(paneId));
 	let availableModels = $derived.by(() => getAvailableModels());
+	let isLocked = $derived.by(() => isPaneLocked(paneId));
+	let lockedModelName = $derived.by(() => getLockedModelName(paneId));
 	let modelsByProvider = $derived.by(() => {
 		const grouped = new SvelteMap<string, typeof availableModels>();
 		for (const m of availableModels) {
@@ -55,7 +59,13 @@
 <div class="relative flex h-full flex-col bg-zinc-950">
 	<div class="absolute top-3 left-3 z-10">
 		<div class="relative">
-			{#if availableModels.length === 0}
+			{#if isLocked && lockedModelName}
+				<span
+					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100"
+				>
+					{lockedModelName}
+				</span>
+			{:else if availableModels.length === 0}
 				<span
 					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
 					>Loading models...</span
