@@ -134,6 +134,15 @@ export function getAvailableModels(): ModelOption[] {
 
 export function setAvailableModels(models: ModelOption[]): void {
 	availableModels = models;
+
+	// Reset selections whose model no longer exists in the new list
+	for (const paneId of [1, 2] as PaneId[]) {
+		const current = selectedModels[paneId];
+		if (current && !models.some((m) => m.id === current)) {
+			selectedModels[paneId] = '';
+		}
+	}
+
 	initializePane(1, models);
 	initializePane(2, models);
 }
@@ -161,11 +170,11 @@ export function getLockedModelName(paneId: PaneId): string | null {
 
 export function getModelError(paneId: PaneId): string | null {
 	const otherPaneId: PaneId = paneId === 1 ? 2 : 1;
-	const currentModel = selectedModels[paneId];
-	const otherModel = selectedModels[otherPaneId];
+	const currentModel = getSelectedModel(paneId);
+	const otherModel = getSelectedModel(otherPaneId);
 
 	if (!currentModel || !otherModel) return null;
-	if (currentModel !== otherModel) return null;
+	if (currentModel.id !== otherModel.id) return null;
 
 	return 'Cannot compare against the same model';
 }
