@@ -13,6 +13,7 @@
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import MessageBubble from './MessageBubble.svelte';
+	import ModelSelector from './ModelSelector.svelte';
 
 	interface Props {
 		paneId: PaneId;
@@ -50,9 +51,8 @@
 	);
 	let showLoadingDots = $derived(isLoading && lastMessageEmpty);
 
-	function handleModelChange(e: Event) {
-		const select = e.target as HTMLSelectElement;
-		setSelectedModel(paneId, select.value);
+	function handleModelChange(modelId: string) {
+		setSelectedModel(paneId, modelId);
 	}
 </script>
 
@@ -71,32 +71,11 @@
 					>Loading models...</span
 				>
 			{:else}
-				<select
-					value={model?.id ?? ''}
-					onchange={handleModelChange}
-					class="max-w-40 cursor-pointer appearance-none truncate rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 pr-8 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
-				>
-					{#each [...modelsByProvider] as [provider, models] (provider)}
-						<optgroup label={provider} class="bg-zinc-800 text-zinc-400">
-							{#each models as option (option.id)}
-								<option value={option.id} class="bg-zinc-800 text-zinc-100">{option.name}</option>
-							{/each}
-						</optgroup>
-					{/each}
-				</select>
-				<svg
-					class="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
+				<ModelSelector
+					{modelsByProvider}
+					selectedModelId={model?.id ?? ''}
+					onSelect={handleModelChange}
+				/>
 			{/if}
 		</div>
 	</div>

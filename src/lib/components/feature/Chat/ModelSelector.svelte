@@ -1,0 +1,121 @@
+<script lang="ts">
+	import type { ModelOption } from '$lib/types/models';
+	import { SvelteMap } from 'svelte/reactivity';
+
+	interface Props {
+		modelsByProvider: SvelteMap<string, ModelOption[]>;
+		selectedModelId: string;
+		onSelect: (modelId: string) => void;
+	}
+
+	let { modelsByProvider, selectedModelId, onSelect }: Props = $props();
+
+	let open = $state(false);
+	let search = $state('');
+	let searchInput: HTMLInputElement | undefined = $state();
+	let containerEl: HTMLDivElement | undefined = $state();
+
+	let selectedModelName = $derived.by(() => {
+		for (const models of modelsByProvider.values()) {
+			const found = models.find((m) => m.id === selectedModelId);
+			if (found) return found.name;
+		}
+		return '';
+	});
+
+	let filtered = $derived.by(() => {
+		const q = search.toLowerCase();
+		const result = new SvelteMap<string, ModelOption[]>();
+		for (const [provider, models] of modelsByProvider) {
+			const matches = q ? models.filter((m) => m.name.toLowerCase().includes(q)) : models;
+			if (matches.length > 0) result.set(provider, matches);
+		}
+		return result;
+	});
+
+	function toggle() {
+		open = !open;
+		if (open) {
+			search = '';
+			requestAnimationFrame(() => searchInput?.focus());
+		}
+	}
+
+	function select(modelId: string) {
+		onSelect(modelId);
+		open = false;
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			open = false;
+		}
+	}
+
+	function handleClickOutside(e: MouseEvent) {
+		if (open && containerEl && !containerEl.contains(e.target as Node)) {
+			open = false;
+		}
+	}
+</script>
+
+<svelte:document onclick={handleClickOutside} onkeydown={handleKeydown} />
+
+<div class="relative" bind:this={containerEl}>
+	<button
+		type="button"
+		onclick={toggle}
+		class="flex max-w-40 cursor-pointer items-center gap-1 truncate rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
+	>
+		<span class="truncate">{selectedModelName || 'Select model'}</span>
+		<svg
+			class="h-4 w-4 shrink-0 text-zinc-400"
+			fill="none"
+			stroke="currentColor"
+			viewBox="0 0 24 24"
+		>
+			<path
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				stroke-width="2"
+				d="M19 9l-7 7-7-7"
+			/>
+		</svg>
+	</button>
+
+	{#if open}
+		<div
+			class="absolute top-full left-0 z-50 mt-1 max-h-80 w-64 overflow-auto rounded-lg border border-zinc-700 bg-zinc-800 shadow-lg"
+		>
+			<div class="sticky top-0 border-b border-zinc-700 bg-zinc-800 p-2">
+				<input
+					bind:this={searchInput}
+					bind:value={search}
+					type="text"
+					placeholder="Search models..."
+					class="w-full rounded border border-zinc-600 bg-zinc-900 px-2 py-1 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
+				/>
+			</div>
+			{#each [...filtered] as [provider, models] (provider)}
+				<div class="px-2 pt-2 pb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+					{provider}
+				</div>
+				{#each models as option (option.id)}
+					<button
+						type="button"
+						onclick={() => select(option.id)}
+						class="w-full cursor-pointer truncate px-3 py-1.5 text-left text-sm transition-colors {option.id ===
+						selectedModelId
+							? 'bg-zinc-700 text-zinc-100'
+							: 'text-zinc-300 hover:bg-zinc-700/50 hover:text-zinc-100'}"
+					>
+						{option.name}
+					</button>
+				{/each}
+			{/each}
+			{#if filtered.size === 0}
+				<div class="px-3 py-4 text-center text-sm text-zinc-500">No models found</div>
+			{/if}
+		</div>
+	{/if}
+</div>
