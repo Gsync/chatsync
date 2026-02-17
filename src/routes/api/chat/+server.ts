@@ -3,7 +3,6 @@ import { streamText, convertToModelMessages, type UIMessage } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
-import { addAssistantResponse } from '$lib/server/services/conversation';
 import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
@@ -62,15 +61,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 	}
 
-	const { modelId, messages, conversationId, userMessageId, messageId } = body as {
+	const { modelId, messages } = body as {
 		modelId: string;
 		messages: UIMessage[];
-		conversationId?: string;
-		userMessageId?: string;
-		messageId?: string;
 	};
-
-	const resolvedUserMessageId = userMessageId ?? messageId;
 
 	if (!modelId || !messages) {
 		return apiFail('BAD_REQUEST', 'Missing modelId or messages', {
@@ -150,33 +144,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			onChunk: () => {
 				if (ttftMs === null) {
 					ttftMs = Date.now() - startTime;
-				}
-			},
-			onFinish: async ({ usage, finishReason, text }) => {
-				// Only save if we have conversation context (check for non-empty strings)
-				if (
-					conversationId &&
-					conversationId !== '' &&
-					resolvedUserMessageId &&
-					resolvedUserMessageId !== ''
-				) {
-					const inputTokens = usage?.inputTokens ?? null;
-					const outputTokens = usage?.outputTokens ?? null;
-					await addAssistantResponse({
-						messageId: resolvedUserMessageId,
-						conversationId,
-						content: [{ type: 'text', text }],
-						modelId,
-						provider,
-						modelName,
-						inputTokens,
-						outputTokens,
-						totalTokens:
-							inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
-						ttftMs,
-						totalLatencyMs: Date.now() - startTime,
-						finishReason: finishReason ?? null
-					});
 				}
 			}
 		});

@@ -237,6 +237,48 @@ export async function sendMessage(): Promise<void> {
 
 	inputValue = '';
 
+	// Lock panes with model names on first message
+	for (const paneId of [1, 2] as PaneId[]) {
+		if (!lockedPanes[paneId]) {
+			const model = getSelectedModel(paneId);
+			if (model) {
+				lockedPanes[paneId] = true;
+				lockedModelNames[paneId] = model.name;
+			}
+		}
+	}
+
+	// Stream both panes first — saving is deferred until both succeed
+	const promises: Promise<void>[] = [];
+	let anyPaneErrored = false;
+
+	for (const paneId of [1, 2] as PaneId[]) {
+		const modelId = selectedModels[paneId];
+		if (!modelId) continue;
+
+		const existingMessages = chatInstances[paneId]?.messages ?? [];
+		chatInstances[paneId] = new Chat<ChatMessage>({
+			transport: new DefaultChatTransport({
+				api: '/api/chat',
+				body: { modelId }
+			}),
+			messages: existingMessages,
+			onError: (e) => {
+				anyPaneErrored = true;
+				const errText = formatModelErrorForUi(modelId, e);
+				paneErrors[paneId] = null;
+				showPaneErrorAsMessage(paneId, errText);
+			}
+		});
+
+		promises.push(chatInstances[paneId]!.sendMessage({ text }));
+	}
+
+	await Promise.all(promises);
+
+	// If any pane errored, don't persist anything
+	if (anyPaneErrored) return;
+
 	// Create conversation if none exists
 	if (!currentConversationId) {
 		const created = await safeRequestJson<Conversation>('/api/conversations', {
@@ -249,69 +291,73 @@ export async function sendMessage(): Promise<void> {
 			conversations = [created.data, ...conversations];
 		} else {
 			globalError = `Conversation not saved: ${formatErrorForUi(created.error)}`;
+			return;
 		}
 	}
 
-	// Lock panes with model names on first message
-	for (const paneId of [1, 2] as PaneId[]) {
-		if (!lockedPanes[paneId]) {
-			const model = getSelectedModel(paneId);
-			if (model) {
-				lockedPanes[paneId] = true;
-				lockedModelNames[paneId] = model.name;
-			}
-		}
-	}
-
-	// Save user message to DB
+	// Save user message
 	let userMessageId: string | null = null;
-	if (currentConversationId) {
-		const saved = await safeRequestJson<Message>(
-			`/api/conversations/${currentConversationId}/messages`,
-			{
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ content: text })
-			}
-		);
-		if (saved.ok) {
-			userMessageId = saved.data.id;
-			fetchConversations();
-		} else {
-			globalError = `Message not saved: ${formatErrorForUi(saved.error)}`;
+	const saved = await safeRequestJson<Message>(
+		`/api/conversations/${currentConversationId}/messages`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ content: text })
 		}
+	);
+	if (saved.ok) {
+		userMessageId = saved.data.id;
+		fetchConversations();
+	} else {
+		globalError = `Message not saved: ${formatErrorForUi(saved.error)}`;
+		return;
 	}
 
-	// Send to both panes simultaneously
-	const promises: Promise<void>[] = [];
+	// Save both responses
+	const responses: {
+		modelId: string;
+		content: string;
+		inputTokens?: number | null;
+		outputTokens?: number | null;
+		ttftMs?: number | null;
+		totalLatencyMs?: number | null;
+		finishReason?: string | null;
+	}[] = [];
 
 	for (const paneId of [1, 2] as PaneId[]) {
 		const modelId = selectedModels[paneId];
 		if (!modelId) continue;
 
-		// Recreate chat instance with conversation context
-		const existingMessages = chatInstances[paneId]?.messages ?? [];
-		chatInstances[paneId] = new Chat<ChatMessage>({
-			transport: new DefaultChatTransport({
-				api: '/api/chat',
-				body: {
-					modelId,
-					conversationId: currentConversationId ?? '',
-					userMessageId: userMessageId ?? ''
-				}
-			}),
-			messages: existingMessages,
-			onError: (e) => {
-				const text = formatModelErrorForUi(modelId, e);
-				paneErrors[paneId] = null;
-				showPaneErrorAsMessage(paneId, text);
-			}
-		});
+		const msgs = chatInstances[paneId]?.messages ?? [];
+		const lastMsg = msgs[msgs.length - 1];
+		if (!lastMsg || lastMsg.role !== 'assistant') continue;
 
-		promises.push(chatInstances[paneId]!.sendMessage({ text }));
+		const content = extractTextFromMessage(lastMsg);
+		const meta = lastMsg.metadata;
+
+		responses.push({
+			modelId,
+			content,
+			inputTokens: meta?.inputTokens ?? null,
+			outputTokens: meta?.outputTokens ?? null,
+			ttftMs: meta?.ttftMs ?? null,
+			totalLatencyMs: meta?.totalLatencyMs ?? null
+		});
 	}
 
-	await Promise.all(promises);
+	if (responses.length > 0) {
+		const saveResult = await safeRequestJson(
+			`/api/conversations/${currentConversationId}/messages/${userMessageId}/responses`,
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ responses })
+			}
+		);
+		if (!saveResult.ok) {
+			globalError = `Responses not saved: ${formatErrorForUi(saveResult.error)}`;
+		}
+	}
 }
 
 export function stopStreaming(paneId: PaneId): void {
