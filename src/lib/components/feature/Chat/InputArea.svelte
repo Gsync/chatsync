@@ -3,7 +3,8 @@
 		getInputValue,
 		setInputValue,
 		sendMessage,
-		getIsAnyLoading
+		getIsAnyLoading,
+		stopAllStreaming
 	} from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 
@@ -35,16 +36,28 @@
 				rows="1"
 				class="max-h-32 min-h-[24px] flex-1 resize-none bg-transparent text-zinc-100 placeholder-zinc-500 focus:outline-none"
 			></textarea>
-			<IconButton
-				onclick={sendMessage}
-				disabled={!canSend}
-				class={canSend ? 'text-emerald-500 hover:text-emerald-400' : ''}
-				aria-label="Send message"
-			>
-				<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-					<path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-				</svg>
-			</IconButton>
+			{#if isLoading}
+				<IconButton
+					onclick={stopAllStreaming}
+					class="text-red-500 hover:text-red-400"
+					aria-label="Stop response"
+				>
+					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+						<rect x="4" y="4" width="16" height="16" rx="2" />
+					</svg>
+				</IconButton>
+			{:else}
+				<IconButton
+					onclick={sendMessage}
+					disabled={!canSend}
+					class={canSend ? 'text-emerald-500 hover:text-emerald-400' : ''}
+					aria-label="Send message"
+				>
+					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+						<path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+					</svg>
+				</IconButton>
+			{/if}
 		</div>
 		<p class="mt-2 text-center text-xs text-zinc-500">
 			AI models can make mistakes. Check important info.

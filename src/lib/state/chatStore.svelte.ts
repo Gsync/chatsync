@@ -28,6 +28,7 @@ const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({ 1: null
 
 const paneErrors = $state<Record<PaneId, string | null>>({ 1: null, 2: null });
 let globalError = $state<string | null>(null);
+let streamingStopped = false;
 
 function generateLocalId(): string {
 	try {
@@ -251,6 +252,7 @@ export async function sendMessage(): Promise<void> {
 	// Stream both panes first — saving is deferred until both succeed
 	const promises: Promise<void>[] = [];
 	let anyPaneErrored = false;
+	streamingStopped = false;
 
 	for (const paneId of [1, 2] as PaneId[]) {
 		const modelId = selectedModels[paneId];
@@ -276,8 +278,8 @@ export async function sendMessage(): Promise<void> {
 
 	await Promise.all(promises);
 
-	// If any pane errored, don't persist anything
-	if (anyPaneErrored) return;
+	// If any pane errored or user stopped the stream, don't persist anything
+	if (anyPaneErrored || streamingStopped) return;
 
 	// Create conversation if none exists
 	if (!currentConversationId) {
@@ -365,6 +367,7 @@ export function stopStreaming(paneId: PaneId): void {
 }
 
 export function stopAllStreaming(): void {
+	streamingStopped = true;
 	chatInstances[1]?.stop();
 	chatInstances[2]?.stop();
 }
