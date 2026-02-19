@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { getSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
-	import { getGlobalError } from '$lib/state/chatStore.svelte';
+	import {
+		getGlobalError,
+		isThirdPaneActive,
+		setThirdPaneActive,
+		canToggleThirdPane
+	} from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import SplitView from './SplitView.svelte';
 	import ChatPane from './ChatPane.svelte';
@@ -8,6 +13,8 @@
 
 	let sidebarOpen = $derived(getSidebarOpen());
 	let globalError = $derived(getGlobalError());
+	let thirdPane = $derived(isThirdPaneActive());
+	let canToggle = $derived(canToggleThirdPane());
 </script>
 
 <div class="flex h-full flex-1 flex-col bg-zinc-950">
@@ -30,6 +37,18 @@
 		</div>
 		<h1 class="text-lg font-medium text-zinc-100">ChatSync</h1>
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
+		<button
+			type="button"
+			onclick={() => setThirdPaneActive(!thirdPane)}
+			disabled={!canToggle}
+			title={thirdPane ? 'Remove 3rd model' : 'Add 3rd model'}
+			class="ml-1 flex h-6 w-6 items-center justify-center rounded text-sm font-medium transition-colors
+				{canToggle
+				? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
+				: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
+		>
+			{thirdPane ? '−' : '+'}
+		</button>
 	</header>
 
 	{#if globalError}
@@ -39,12 +58,19 @@
 	{/if}
 
 	<div class="flex-1 overflow-hidden">
-		<SplitView>
+		<SplitView paneCount={thirdPane ? 3 : 2}>
 			{#snippet left()}
 				<ChatPane paneId={1} />
 			{/snippet}
-			{#snippet right()}
+			{#snippet middle()}
 				<ChatPane paneId={2} />
+			{/snippet}
+			{#snippet right()}
+				{#if thirdPane}
+					<ChatPane paneId={3} />
+				{:else}
+					<ChatPane paneId={2} />
+				{/if}
 			{/snippet}
 		</SplitView>
 	</div>

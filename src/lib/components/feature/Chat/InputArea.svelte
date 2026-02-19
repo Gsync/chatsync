@@ -4,13 +4,15 @@
 		setInputValue,
 		sendMessage,
 		getIsAnyLoading,
-		stopAllStreaming
+		stopAllStreaming,
+		hasAnyModelError
 	} from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 
 	let inputValue = $derived(getInputValue());
 	let isLoading = $derived(getIsAnyLoading());
-	let canSend = $derived(inputValue.trim().length > 0 && !isLoading);
+	let modelError = $derived(hasAnyModelError());
+	let canSend = $derived(inputValue.trim().length > 0 && !isLoading && !modelError);
 
 	function handleInput(e: Event) {
 		const target = e.target as HTMLTextAreaElement;
