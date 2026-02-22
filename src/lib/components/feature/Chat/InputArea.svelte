@@ -29,14 +29,14 @@
 
 <div class="border-t border-zinc-800 p-4">
 	<div class="mx-auto max-w-3xl">
-		<div class="flex items-end gap-3 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3">
+		<div class="flex items-start gap-3 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3">
 			<textarea
 				value={inputValue}
 				oninput={handleInput}
 				onkeydown={handleKeydown}
 				placeholder="Message ChatSync..."
-				rows="1"
-				class="max-h-32 min-h-[24px] flex-1 resize-none bg-transparent text-zinc-100 placeholder-zinc-500 focus:outline-none"
+				rows="2"
+				class="max-h-32 min-h-[48px] flex-1 resize-none bg-transparent text-zinc-100 placeholder-zinc-500 focus:outline-none"
 			></textarea>
 			{#if isLoading}
 				<IconButton
