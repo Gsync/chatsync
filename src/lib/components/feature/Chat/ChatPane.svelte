@@ -118,12 +118,12 @@
 								/>
 							</svg>
 						</div>
-						<div class="flex items-center gap-1">
-							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.3s]"
+						<div class="flex items-center gap-1.5">
+							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.3s]"
 							></span>
-							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500 [animation-delay:-0.15s]"
+							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.15s]"
 							></span>
-							<span class="h-2 w-2 animate-bounce rounded-full bg-zinc-500"></span>
+							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500"></span>
 						</div>
 					</div>
 				{/if}
