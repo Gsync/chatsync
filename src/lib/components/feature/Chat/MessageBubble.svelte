@@ -50,9 +50,6 @@
 	<div>
 		<div class="prose prose-base max-w-none text-zinc-400 prose-invert">
 			<Markdown md={content} />
-			{#if isStreaming}<span
-					class="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-current align-middle"
-				></span>{/if}
 		</div>
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
