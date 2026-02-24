@@ -24,7 +24,7 @@
 	<button
 		data-dropdown
 		onclick={() => (dropdownOpen = !dropdownOpen)}
-		class="flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-zinc-800"
+		class="cursor-pointer flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-zinc-800"
 	>
 		<Avatar initials={initials} size="sm" />
 		<div class="flex-1 text-left">
@@ -37,7 +37,7 @@
 	<Dropdown open={dropdownOpen} onClose={() => (dropdownOpen = false)}>
 		<a
 			href="/settings"
-			class="flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
+			class="cursor-pointer flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
 		>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path
@@ -57,7 +57,7 @@
 		</a>
 		<button
 			onclick={handleSignOut}
-			class="flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
+			class="cursor-pointer flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
 		>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path

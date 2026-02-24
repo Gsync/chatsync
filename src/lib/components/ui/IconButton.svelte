@@ -17,7 +17,7 @@
 </script>
 
 <button
-	class="flex items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30 {sizes[
+	class="cursor-pointer flex items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-30 {sizes[
 		size
 	]} {className}"
 	{...rest}

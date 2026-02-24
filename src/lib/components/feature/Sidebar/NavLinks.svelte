@@ -8,7 +8,7 @@
 <div class="space-y-1 px-3">
 	{#each links as link (link.icon)}
 		<button
-			class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+			class="cursor-pointer flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
 		>
 			{#if link.icon === 'search'}
 				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
