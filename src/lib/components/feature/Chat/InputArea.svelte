@@ -48,7 +48,7 @@
 						<rect x="4" y="4" width="16" height="16" rx="2" />
 					</svg>
 				</IconButton>
-			{:else}
+			{:else if inputValue.trim().length > 0}
 				<IconButton
 					onclick={sendMessage}
 					disabled={!canSend}
