@@ -41,13 +41,13 @@
 		? 'bg-zinc-800'
 		: 'hover:bg-zinc-800'}"
 >
-	<button onclick={handleClick} class="min-w-0 flex-1 text-left">
+	<button onclick={handleClick} class="min-w-0 flex-1 cursor-pointer text-left">
 		<span class="block truncate text-sm text-zinc-100">{conversation.title || 'New chat'}</span>
 		<span class="block truncate text-xs text-zinc-500">{formatDate(conversation.updatedAt)}</span>
 	</button>
 	<button
 		onclick={handleDelete}
-		class="shrink-0 rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-zinc-700 hover:text-zinc-300"
+		class="shrink-0 cursor-pointer rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-zinc-700 hover:text-zinc-300"
 		aria-label="Delete conversation"
 	>
 		<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
