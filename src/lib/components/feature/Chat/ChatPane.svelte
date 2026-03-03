@@ -76,27 +76,37 @@
 </script>
 
 <div class="relative flex h-full flex-col bg-zinc-950">
-	<div class="absolute top-3 left-3 z-10">
-		<div class="relative">
-			{#if isLocked && lockedModelName}
-				<span
-					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100"
-				>
+	<div class="absolute top-0 left-0 z-10">
+		{#if isLocked && lockedModelName}
+			<div
+				class="flex items-center gap-2 rounded-br-xl bg-zinc-800 px-3.5 py-2"
+			>
+				<div class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15">
+					<svg class="h-3 w-3 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
+						<path
+							d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
+						/>
+					</svg>
+				</div>
+				<span class="text-[13px] font-medium tracking-tight text-zinc-200">
 					{lockedModelName}
 				</span>
-			{:else if availableModels.length === 0}
+			</div>
+		{:else if availableModels.length === 0}
+			<div class="relative p-3">
 				<span
 					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
-					>Loading models...</span
-				>
-			{:else}
+				>Loading models...</span>
+			</div>
+		{:else}
+			<div class="relative p-3">
 				<ModelSelector
 					{modelsByProvider}
 					selectedModelId={model?.id ?? ''}
 					onSelect={handleModelChange}
 				/>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</div>
 
 	{#if showEmptyState}
