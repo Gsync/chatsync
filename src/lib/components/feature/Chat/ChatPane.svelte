@@ -54,6 +54,25 @@
 	function handleModelChange(modelId: string) {
 		setSelectedModel(paneId, modelId);
 	}
+
+	let scrollEl = $state<HTMLElement | undefined>(undefined);
+	let userScrolledUp = false;
+
+	function handleScroll() {
+		if (!scrollEl) return;
+		const { scrollTop, scrollHeight, clientHeight } = scrollEl;
+		userScrolledUp = scrollHeight - scrollTop - clientHeight > 50;
+	}
+
+	$effect(() => {
+		const lastMsg = messages.at(-1);
+		if (lastMsg?.role === 'user') {
+			userScrolledUp = false;
+		}
+		if (!userScrolledUp && scrollEl) {
+			scrollEl.scrollTop = scrollEl.scrollHeight;
+		}
+	});
 </script>
 
 <div class="relative flex h-full flex-col bg-zinc-950">
@@ -104,7 +123,7 @@
 			{/if}
 		</div>
 	{:else}
-		<div class="flex-1 overflow-y-auto p-4">
+		<div class="flex-1 overflow-y-auto p-4" bind:this={scrollEl} onscroll={handleScroll}>
 			<div class="space-y-4">
 				{#each messages as message (message.id)}
 					<MessageBubble {message} />
