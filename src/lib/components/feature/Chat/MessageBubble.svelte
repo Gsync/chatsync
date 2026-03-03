@@ -1,7 +1,12 @@
 <script lang="ts">
 	import Markdown from 'svelte-exmarkdown';
+	import type { Plugin } from 'svelte-exmarkdown';
+	import rehypeHighlight from 'rehype-highlight';
+	import 'highlight.js/styles/github-dark.min.css';
 	import type { UIMessage } from 'ai';
 	import type { MessageMetadata } from '$lib/state/chatStore.svelte';
+
+	const plugins: Plugin[] = [{ rehypePlugin: [rehypeHighlight] }];
 
 	interface Props {
 		message: UIMessage<MessageMetadata>;
@@ -49,7 +54,7 @@
 {:else}
 	<div>
 		<div class="prose prose-base max-w-none text-zinc-400 prose-invert">
-			<Markdown md={content} />
+			<Markdown md={content} {plugins} />
 		</div>
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
