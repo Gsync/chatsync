@@ -33,6 +33,14 @@
 		if (ms < 1000) return `${ms}ms`;
 		return `${(ms / 1000).toFixed(2)}s`;
 	}
+
+	let copied = $state(false);
+
+	async function copyToClipboard() {
+		await navigator.clipboard.writeText(content);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
 </script>
 
 {#if isUser}
@@ -110,6 +118,33 @@
 						Out: {message.metadata.outputTokens.toLocaleString()}
 					</span>
 				{/if}
+				<button
+					onclick={copyToClipboard}
+					class="flex cursor-pointer items-center gap-1 text-zinc-500 transition-colors hover:text-zinc-300"
+					title="Copy to clipboard"
+				>
+					{#if copied}
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M5 13l4 4L19 7"
+							/>
+						</svg>
+						Copied!
+					{:else}
+						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+							/>
+						</svg>
+						Copy
+					{/if}
+				</button>
 			</div>
 		{/if}
 	</div>

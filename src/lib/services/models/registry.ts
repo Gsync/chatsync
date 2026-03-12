@@ -30,6 +30,6 @@ class ModelProviderRegistry {
 export const registry = new ModelProviderRegistry();
 
 registry.register(new OllamaProvider());
+registry.register(new LmStudioProvider());
 registry.register(new DeepseekProvider());
 registry.register(new OpenRouterProvider());
-registry.register(new LmStudioProvider());
