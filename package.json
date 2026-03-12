@@ -50,6 +50,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/deepseek": "^2.0.11",
+		"@ai-sdk/openai": "^3.0.41",
 		"@ai-sdk/svelte": "^4.0.67",
 		"@openrouter/ai-sdk-provider": "^2.1.1",
 		"ai": "^6.0.49",

@@ -3,6 +3,7 @@ import { streamText, convertToModelMessages, type UIMessage } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+import { createOpenAI } from '@ai-sdk/openai';
 import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
@@ -34,6 +35,42 @@ function isOllamaConnectionError(error: unknown): boolean {
 		/fetch failed/i.test(message) ||
 		/ECONNREFUSED/i.test(message)
 	);
+}
+
+function isLmStudioConnectionError(error: unknown): boolean {
+	if (!error || typeof error !== 'object') return false;
+
+	const message =
+		error instanceof Error
+			? error.message
+			: 'message' in error
+				? String((error as { message?: unknown }).message)
+				: '';
+
+	const code = getErrorCode(error);
+	const cause = 'cause' in error ? (error as { cause?: unknown }).cause : undefined;
+	const causeCode = getErrorCode(cause);
+
+	return (
+		code === 'ECONNREFUSED' ||
+		causeCode === 'ECONNREFUSED' ||
+		/fetch failed/i.test(message) ||
+		/ECONNREFUSED/i.test(message)
+	);
+}
+
+async function checkLmStudioReachable(baseUrl: string): Promise<void> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 800);
+	try {
+		const resp = await fetch(`${baseUrl}/v1/models`, {
+			method: 'GET',
+			signal: controller.signal
+		});
+		if (!resp.ok) throw new Error(`LM Studio returned ${resp.status}`);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 async function checkOllamaReachable(baseUrl: string): Promise<void> {
@@ -102,6 +139,35 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 		const ollama = createOllama({ baseURL: env.OLLAMA_BASE_URL });
 		model = ollama(modelName);
+	} else if (provider === 'lmstudio') {
+		if (!env.LMSTUDIO_BASE_URL) {
+			return apiFail('INTERNAL', 'LM Studio not configured', {
+				status: 500,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
+		try {
+			await checkLmStudioReachable(env.LMSTUDIO_BASE_URL);
+		} catch (e) {
+			const friendly =
+				'LM Studio is not running. Start it and load a model, then try again.';
+			return apiFail('UPSTREAM', friendly, {
+				status: 503,
+				headers: { 'x-request-id': requestId },
+				requestId,
+				details: isLmStudioConnectionError(e)
+					? { provider: 'lmstudio', baseUrl: env.LMSTUDIO_BASE_URL }
+					: undefined
+			});
+		}
+
+		const lmstudio = createOpenAI({
+			baseURL: env.LMSTUDIO_BASE_URL + '/v1',
+			apiKey: 'lm-studio'
+		});
+		model = lmstudio(modelName);
 	} else if (provider === 'deepseek') {
 		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'deepseek')) || env.DEEPSEEK_API_KEY;
 		if (!resolvedKey) {
@@ -169,7 +235,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const friendly =
 			provider === 'ollama' && isOllamaConnectionError(e)
 				? 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.'
-				: 'The model request failed. Please try again.';
+				: provider === 'lmstudio' && isLmStudioConnectionError(e)
+					? 'LM Studio is not running. Start it and load a model, then try again.'
+					: 'The model request failed. Please try again.';
 		return apiFail('UPSTREAM', friendly, {
 			status: 502,
 			headers: { 'x-request-id': requestId },

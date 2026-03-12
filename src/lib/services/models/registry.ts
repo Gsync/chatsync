@@ -3,6 +3,7 @@ import type { IModelProvider } from './base';
 import { OllamaProvider } from './providers/ollama';
 import { DeepseekProvider } from './providers/deepseek';
 import { OpenRouterProvider } from './providers/openrouter';
+import { LmStudioProvider } from './providers/lmstudio';
 
 class ModelProviderRegistry {
 	private providers: IModelProvider[] = [];
@@ -31,3 +32,4 @@ export const registry = new ModelProviderRegistry();
 registry.register(new OllamaProvider());
 registry.register(new DeepseekProvider());
 registry.register(new OpenRouterProvider());
+registry.register(new LmStudioProvider());

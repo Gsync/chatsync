@@ -122,6 +122,13 @@ function formatModelErrorForUi(modelId: string, error: unknown): string {
 		return 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.';
 	}
 
+	if (
+		modelId.startsWith('lmstudio:') &&
+		(/fetch failed/i.test(base) || /ECONNREFUSED/i.test(base) || /network error/i.test(base))
+	) {
+		return 'LM Studio is not running. Start it and load a model, then try again.';
+	}
+
 	return base;
 }
 
