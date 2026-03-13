@@ -5,6 +5,7 @@
 		deleteConversation,
 		getCurrentConversationId
 	} from '$lib/state/chatStore.svelte';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 
 	interface Props {
 		conversation: Conversation;
@@ -14,14 +15,24 @@
 
 	let currentId = $derived(getCurrentConversationId());
 	let active = $derived(currentId === conversation.id);
+	let showDeleteConfirm = $state(false);
 
 	async function handleClick() {
 		await loadConversation(conversation.id);
 	}
 
-	async function handleDelete(e: MouseEvent) {
+	function handleDelete(e: MouseEvent) {
 		e.stopPropagation();
+		showDeleteConfirm = true;
+	}
+
+	async function confirmDelete() {
+		showDeleteConfirm = false;
 		await deleteConversation(conversation.id);
+	}
+
+	function cancelDelete() {
+		showDeleteConfirm = false;
 	}
 
 	function formatDate(date: Date | string): string {
@@ -60,3 +71,11 @@
 		</svg>
 	</button>
 </div>
+
+<ConfirmDialog
+	bind:open={showDeleteConfirm}
+	title="Delete conversation"
+	message="This conversation will be permanently deleted. This action cannot be undone."
+	onconfirm={confirmDelete}
+	oncancel={cancelDelete}
+/>

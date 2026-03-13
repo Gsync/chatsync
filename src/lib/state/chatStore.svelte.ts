@@ -606,8 +606,6 @@ export async function deleteConversation(id: string): Promise<void> {
 		return;
 	}
 	conversations = conversations.filter((c) => c.id !== id);
-	if (currentConversationId === id) {
-		stopAllStreaming();
-		startNewChat();
-	}
+	stopAllStreaming();
+	startNewChat();
 }
