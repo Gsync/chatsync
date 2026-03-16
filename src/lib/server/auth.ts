@@ -12,7 +12,7 @@ export const auth = betterAuth({
 		provider: 'pg',
 		schema
 	}),
-	baseURL: process.env.BETTER_AUTH_BASE_URL ?? 'http://localhost:5173',
+	baseURL: process.env.BETTER_AUTH_BASE_URL ?? 'http://localhost:3738',
 	secret: process.env.AUTH_SECRET,
 	emailAndPassword: {
 		enabled: true,

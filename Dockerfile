@@ -9,7 +9,8 @@ RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN pnpm build
+ARG AUTH_SECRET=build_placeholder
+RUN AUTH_SECRET=$AUTH_SECRET pnpm build
 
 FROM node:22-alpine
 RUN corepack enable && corepack prepare pnpm@latest --activate
