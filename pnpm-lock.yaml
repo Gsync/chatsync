@@ -41,6 +41,9 @@ importers:
       rehype-highlight:
         specifier: ^7.0.2
         version: 7.0.2
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1
       svelte-exmarkdown:
         specifier: ^5.0.2
         version: 5.0.2(svelte@5.47.1)

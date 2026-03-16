@@ -8,6 +8,9 @@ dotenv.config();
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
+	server: {
+		port: 3738
+	},
 
 	test: {
 		expect: { requireAssertions: true },
