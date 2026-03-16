@@ -1,7 +1,10 @@
 #!/bin/sh
 set -e
 
-echo "Waiting for PostgreSQL..."
+: "${DATABASE_URL:=postgres://chatsync:chatsync@postgres:5432/chatsync}"
+export DATABASE_URL
+
+echo "Waiting for database..."
 until node -e "
   const pg = require('postgres');
   const sql = pg(process.env.DATABASE_URL);
