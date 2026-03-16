@@ -7,11 +7,18 @@
 	let { data } = $props();
 
 	$effect(() => {
-		const models = data.models;
 		const conversations = data.conversations;
 		untrack(() => {
-			setAvailableModels(models);
 			setConversations(conversations);
+		});
+	});
+
+	$effect(() => {
+		const modelsPromise = data.models;
+		untrack(() => {
+			modelsPromise.then((result) => {
+				setAvailableModels(result.models);
+			});
 		});
 	});
 </script>

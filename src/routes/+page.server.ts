@@ -5,29 +5,28 @@ import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import type { ProviderType } from '$lib/types/models';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ fetch, locals }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const userId = locals.user!.id;
 
-	const keyBasedProviders = registry.getKeyBasedProviders();
-	const keyEntries = await Promise.all(
-		keyBasedProviders.map(async (p) => {
-			const key = await getDecryptedKey(userId, p.type);
-			return key ? [p.type, key] as [ProviderType, string] : null;
-		})
-	);
-	const userKeys = new Map<ProviderType, string>(
-		keyEntries.filter((e): e is [ProviderType, string] => e !== null)
-	);
+	const conversations = await listConversations(userId);
 
-	const [modelResult, conversations] = await Promise.all([
-		fetchAllModels(fetch, userKeys),
-		listConversations(userId)
-	]);
+	const modelsPromise = (async () => {
+		const keyBasedProviders = registry.getKeyBasedProviders();
+		const keyEntries = await Promise.all(
+			keyBasedProviders.map(async (p) => {
+				const key = await getDecryptedKey(userId, p.type);
+				return key ? ([p.type, key] as [ProviderType, string]) : null;
+			})
+		);
+		const userKeys = new Map<ProviderType, string>(
+			keyEntries.filter((e): e is [ProviderType, string] => e !== null)
+		);
+		return fetchAllModels(globalThis.fetch, userKeys);
+	})();
 
 	return {
 		user: locals.user!,
-		models: modelResult.models,
-		modelErrors: modelResult.errors,
+		models: modelsPromise,
 		conversations
 	};
 };
