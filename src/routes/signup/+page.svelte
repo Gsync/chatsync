@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { signUp } from '$lib/auth-client';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 
 	let name = $state('');
 	let email = $state('');
@@ -31,7 +32,7 @@
 			return;
 		}
 
-		goto('/');
+		goto(resolve('/'));
 	}
 </script>
 
@@ -90,7 +91,7 @@
 
 		<p class="mt-4 text-center text-sm text-zinc-500">
 			Already have an account?
-			<a href="/login" class="text-green-400 hover:text-green-300">Sign in</a>
+			<a href={resolve('/login')} class="text-green-400 hover:text-green-300">Sign in</a>
 		</p>
 	</div>
 </div>

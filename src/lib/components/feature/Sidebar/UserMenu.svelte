@@ -2,8 +2,9 @@
 	import Avatar from '$lib/components/ui/Avatar.svelte';
 	import Dropdown from '$lib/components/ui/Dropdown.svelte';
 	import { signOut } from '$lib/auth-client';
+	import { resolve } from '$app/paths';
 
-	let { user }: { user: { id: string; name: string; email: string } } = $props();
+	let { user }: { user: { name: string } } = $props();
 
 	let dropdownOpen = $state(false);
 
@@ -24,9 +25,9 @@
 	<button
 		data-dropdown
 		onclick={() => (dropdownOpen = !dropdownOpen)}
-		class="cursor-pointer flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-zinc-800"
+		class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-zinc-800"
 	>
-		<Avatar initials={initials} size="sm" />
+		<Avatar {initials} size="sm" />
 		<div class="flex-1 text-left">
 			<div class="text-sm font-medium text-zinc-100">{user.name}</div>
 		</div>
@@ -36,8 +37,8 @@
 	</button>
 	<Dropdown open={dropdownOpen} onClose={() => (dropdownOpen = false)}>
 		<a
-			href="/settings"
-			class="cursor-pointer flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
+			href={resolve('/settings')}
+			class="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
 		>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path
@@ -57,7 +58,7 @@
 		</a>
 		<button
 			onclick={handleSignOut}
-			class="cursor-pointer flex w-full items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
+			class="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
 		>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path

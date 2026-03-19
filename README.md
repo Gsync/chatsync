@@ -29,6 +29,20 @@ npm run dev
 npm run dev -- --open
 ```
 
+## Linting
+
+```sh
+pnpm run lint        # check formatting (Prettier) + lint (ESLint)
+pnpm run format      # auto-fix formatting
+pnpm run check       # svelte-check (type errors, a11y, etc.)
+```
+
+## Testing
+
+```sh
+pnpm run test        # run unit tests (Vitest)
+```
+
 ## Building
 
 To create a production version of your app:

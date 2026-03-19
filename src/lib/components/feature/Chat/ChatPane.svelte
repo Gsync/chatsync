@@ -78,9 +78,7 @@
 <div class="relative flex h-full flex-col bg-zinc-950">
 	<div class="absolute top-0 left-0 z-10">
 		{#if isLocked && lockedModelName}
-			<div
-				class="flex items-center gap-2 rounded-br-xl bg-zinc-800 px-3.5 py-2"
-			>
+			<div class="flex items-center gap-2 rounded-br-xl bg-zinc-800 px-3.5 py-2">
 				<div class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15">
 					<svg class="h-3 w-3 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
 						<path
@@ -96,7 +94,8 @@
 			<div class="relative p-3">
 				<span
 					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
-				>Loading models...</span>
+					>Loading models...</span
+				>
 			</div>
 		{:else}
 			<div class="relative p-3">
@@ -148,9 +147,11 @@
 							</svg>
 						</div>
 						<div class="flex items-center gap-1.5">
-							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.3s]"
+							<span
+								class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.3s]"
 							></span>
-							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.15s]"
+							<span
+								class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.15s]"
 							></span>
 							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500"></span>
 						</div>

@@ -51,10 +51,8 @@
 			{/if}
 			<div class="mt-5 flex justify-end gap-3">
 				<Button variant="secondary" onclick={oncancel}>{cancelLabel}</Button>
-				<Button
-					variant="primary"
-					class="!bg-red-600 hover:!bg-red-700"
-					onclick={onconfirm}>{confirmLabel}</Button
+				<Button variant="primary" class="!bg-red-600 hover:!bg-red-700" onclick={onconfirm}
+					>{confirmLabel}</Button
 				>
 			</div>
 		</div>

@@ -14,7 +14,6 @@ export default defineConfig({
 
 	test: {
 		expect: { requireAssertions: true },
-
 		include: ['src/**/*.{test,spec}.{js,ts}'],
 		environment: 'node'
 	}

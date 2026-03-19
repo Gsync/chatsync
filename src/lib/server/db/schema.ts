@@ -1,4 +1,13 @@
-import { pgTable, text, timestamp, uuid, integer, jsonb, boolean, unique } from 'drizzle-orm/pg-core';
+import {
+	pgTable,
+	text,
+	timestamp,
+	uuid,
+	integer,
+	jsonb,
+	boolean,
+	unique
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
 // better-auth managed tables

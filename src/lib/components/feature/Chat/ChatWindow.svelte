@@ -48,7 +48,10 @@
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
 		<button
 			type="button"
-			onclick={() => { if (!thirdPane) setSidebarOpen(false); setThirdPaneActive(!thirdPane); }}
+			onclick={() => {
+				if (!thirdPane) setSidebarOpen(false);
+				setThirdPaneActive(!thirdPane);
+			}}
 			disabled={!canToggle}
 			title={thirdPane ? 'Remove chat window' : 'New chat window'}
 			class="ml-auto flex h-6 w-6 items-center justify-center rounded text-xl font-medium transition-colors

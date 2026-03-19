@@ -22,9 +22,7 @@ export async function upsertApiKey(userId: string, provider: string, plainKey: s
 	const last4 = plainKey.slice(-4);
 
 	const [row] = await db.transaction(async (tx) => {
-		await tx
-			.delete(apiKeys)
-			.where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, provider)));
+		await tx.delete(apiKeys).where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, provider)));
 
 		return tx
 			.insert(apiKeys)

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -14,9 +15,12 @@
 	function showToast(text: string, type: 'success' | 'error') {
 		if (toastTimeout) clearTimeout(toastTimeout);
 		toastMessage = { text, type };
-		toastTimeout = setTimeout(() => {
-			toastMessage = null;
-		}, type === 'success' ? 3000 : 5000);
+		toastTimeout = setTimeout(
+			() => {
+				toastMessage = null;
+			},
+			type === 'success' ? 3000 : 5000
+		);
 	}
 
 	function getStoredKey(providerType: string) {
@@ -49,7 +53,10 @@
 			}
 			editingProvider = null;
 			keyInput = '';
-			showToast(result.data.verified ? 'Key saved and verified' : 'Key saved (unverified)', result.data.verified ? 'success' : 'success');
+			showToast(
+				result.data.verified ? 'Key saved and verified' : 'Key saved (unverified)',
+				result.data.verified ? 'success' : 'success'
+			);
 			await invalidateAll();
 		} catch {
 			showToast('Failed to save key', 'error');
@@ -85,7 +92,10 @@
 
 <div class="min-h-screen bg-zinc-950 px-4 py-8">
 	<div class="mx-auto max-w-lg">
-		<a href="/" class="mb-6 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+		<a
+			href={resolve('/')}
+			class="mb-6 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200"
+		>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
 			</svg>

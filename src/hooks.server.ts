@@ -51,10 +51,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const isApiRoute = pathname.startsWith('/api/');
 	if (isApiRoute) {
-		return new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } }), {
-			status: 401,
-			headers: { 'content-type': 'application/json' }
-		});
+		return new Response(
+			JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } }),
+			{
+				status: 401,
+				headers: { 'content-type': 'application/json' }
+			}
+		);
 	}
 
 	const usersExist = await checkHasUsers();

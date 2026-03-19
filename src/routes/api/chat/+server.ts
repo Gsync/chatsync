@@ -152,8 +152,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		try {
 			await checkLmStudioReachable(env.LMSTUDIO_BASE_URL);
 		} catch (e) {
-			const friendly =
-				'LM Studio is not running. Start it and load a model, then try again.';
+			const friendly = 'LM Studio is not running. Start it and load a model, then try again.';
 			return apiFail('UPSTREAM', friendly, {
 				status: 503,
 				headers: { 'x-request-id': requestId },
@@ -170,7 +169,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 		model = lmstudio(modelName);
 	} else if (provider === 'deepseek') {
-		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'deepseek')) || env.DEEPSEEK_API_KEY;
+		const resolvedKey =
+			(await getDecryptedKey(locals.user!.id, 'deepseek')) || env.DEEPSEEK_API_KEY;
 		if (!resolvedKey) {
 			return apiFail('INTERNAL', 'DeepSeek not configured', {
 				status: 500,
@@ -193,8 +193,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const openrouter = createOpenRouter({ apiKey: resolvedKey });
 		model = openrouter(modelName);
 	} else if (provider === 'google') {
-		const resolvedKey =
-			(await getDecryptedKey(locals.user!.id, 'google')) || env.GOOGLE_API_KEY;
+		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'google')) || env.GOOGLE_API_KEY;
 		if (!resolvedKey) {
 			return apiFail('INTERNAL', 'Google Gemini not configured', {
 				status: 500,

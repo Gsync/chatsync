@@ -64,10 +64,7 @@ describe('requestJson', () => {
 	});
 
 	it('extracts x-request-id from response headers', async () => {
-		mockFetchResponse(
-			{ name: 'test' },
-			{ headers: { 'x-request-id': 'hdr-id' } }
-		);
+		mockFetchResponse({ name: 'test' }, { headers: { 'x-request-id': 'hdr-id' } });
 		const result = await requestJson<{ name: string }>('/api/test');
 		expect(result.requestId).toBe('hdr-id');
 	});

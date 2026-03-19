@@ -9,7 +9,7 @@
 </script>
 
 <div class="flex items-center justify-between p-3" title="New Chat">
-	<IconButton onclick={toggleSidebar} aria-label="Toggle sidebar" >
+	<IconButton onclick={toggleSidebar} aria-label="Toggle sidebar">
 		<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 			<path
 				stroke-linecap="round"

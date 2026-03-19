@@ -1,5 +1,6 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
+import { SvelteSet } from 'svelte/reactivity';
 import type { Conversation, ConversationWithMessages, Message } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
@@ -248,7 +249,7 @@ export function initializePane(paneId: PaneId, models: ModelOption[] = available
 	if (!selectedModels[paneId] || selectedModels[paneId] === '') {
 		// For pane 3, pick a model not already selected in panes 1 and 2
 		if (paneId === 3) {
-			const usedIds = new Set([selectedModels[1], selectedModels[2]]);
+			const usedIds = new SvelteSet([selectedModels[1], selectedModels[2]]);
 			const available = models.find((m) => !usedIds.has(m.id));
 			selectedModels[paneId] = available?.id ?? '';
 		} else {
