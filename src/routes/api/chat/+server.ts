@@ -4,6 +4,7 @@ import { createOllama } from 'ai-sdk-ollama';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createOpenAI } from '@ai-sdk/openai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import type { RequestHandler } from './$types';
@@ -191,6 +192,18 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		}
 		const openrouter = createOpenRouter({ apiKey: resolvedKey });
 		model = openrouter(modelName);
+	} else if (provider === 'google') {
+		const resolvedKey =
+			(await getDecryptedKey(locals.user!.id, 'google')) || env.GOOGLE_API_KEY;
+		if (!resolvedKey) {
+			return apiFail('INTERNAL', 'Google Gemini not configured', {
+				status: 500,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+		const google = createGoogleGenerativeAI({ apiKey: resolvedKey });
+		model = google(modelName);
 	} else {
 		return apiFail('BAD_REQUEST', `Unknown provider: ${provider}`, {
 			status: 400,

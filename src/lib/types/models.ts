@@ -1,10 +1,11 @@
-export type ProviderType = 'ollama' | 'deepseek' | 'openrouter' | 'lmstudio';
+export type ProviderType = 'ollama' | 'deepseek' | 'openrouter' | 'lmstudio' | 'google';
 
 export const PROVIDER_DISPLAY_NAMES: Record<ProviderType, string> = {
 	ollama: 'Ollama',
 	deepseek: 'DeepSeek',
 	openrouter: 'OpenRouter',
-	lmstudio: 'LM Studio'
+	lmstudio: 'LM Studio',
+	google: 'Google Gemini'
 };
 
 export interface ModelOption {

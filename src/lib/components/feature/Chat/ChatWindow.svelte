@@ -51,7 +51,7 @@
 			onclick={() => { if (!thirdPane) setSidebarOpen(false); setThirdPaneActive(!thirdPane); }}
 			disabled={!canToggle}
 			title={thirdPane ? 'Remove chat window' : 'New chat window'}
-			class="ml-auto flex h-6 w-6 items-center justify-center rounded text-md font-medium transition-colors
+			class="ml-auto flex h-6 w-6 items-center justify-center rounded text-xl font-medium transition-colors
 				{canToggle
 				? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
 				: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
