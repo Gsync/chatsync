@@ -1,0 +1,285 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('$env/dynamic/private', () => ({
+	env: {
+		OLLAMA_BASE_URL: 'http://localhost:11434',
+		LMSTUDIO_BASE_URL: 'http://localhost:1234',
+		DEEPSEEK_API_KEY: 'sk-deep-test',
+		OPENROUTER_API_KEY: 'sk-or-test',
+		GOOGLE_API_KEY: 'goog-test'
+	}
+}));
+
+vi.mock('$lib/server/services/apiKeys', () => ({
+	getDecryptedKey: vi.fn().mockResolvedValue(null)
+}));
+
+vi.mock('@sveltejs/kit', () => ({
+	json: (data: unknown, init?: ResponseInit) =>
+		new Response(JSON.stringify(data), {
+			status: init?.status ?? 200,
+			headers: new Headers(init?.headers as HeadersInit)
+		})
+}));
+
+vi.mock('ai', () => ({
+	streamText: vi.fn(),
+	convertToModelMessages: vi.fn().mockResolvedValue([])
+}));
+
+vi.mock('ai-sdk-ollama', () => ({
+	createOllama: vi.fn(() => vi.fn(() => 'ollama-model'))
+}));
+
+vi.mock('@ai-sdk/deepseek', () => ({
+	createDeepSeek: vi.fn(() => vi.fn(() => 'deepseek-model'))
+}));
+
+vi.mock('@openrouter/ai-sdk-provider', () => ({
+	createOpenRouter: vi.fn(() => vi.fn(() => 'openrouter-model'))
+}));
+
+vi.mock('@ai-sdk/openai', () => ({
+	createOpenAI: vi.fn(() => vi.fn(() => 'lmstudio-model'))
+}));
+
+vi.mock('@ai-sdk/google', () => ({
+	createGoogleGenerativeAI: vi.fn(() => vi.fn(() => 'google-model'))
+}));
+
+import { POST } from './+server';
+import { env } from '$env/dynamic/private';
+import { streamText } from 'ai';
+
+function makeRequest(body: unknown, headers?: Record<string, string>): Request {
+	return new Request('http://localhost/api/chat', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', ...headers },
+		body: body === null ? 'not-json' : JSON.stringify(body)
+	});
+}
+
+function makeEvent(body: unknown, headers?: Record<string, string>) {
+	return {
+		request: makeRequest(body, headers),
+		locals: { user: { id: 'user-1' } }
+	} as never;
+}
+
+beforeEach(() => {
+	vi.restoreAllMocks();
+
+	// Reset env to defaults
+	(env as Record<string, string>).OLLAMA_BASE_URL = 'http://localhost:11434';
+	(env as Record<string, string>).LMSTUDIO_BASE_URL = 'http://localhost:1234';
+	(env as Record<string, string>).DEEPSEEK_API_KEY = 'sk-deep-test';
+	(env as Record<string, string>).OPENROUTER_API_KEY = 'sk-or-test';
+	(env as Record<string, string>).GOOGLE_API_KEY = 'goog-test';
+});
+
+describe('POST /api/chat', () => {
+	describe('input validation', () => {
+		it('returns 400 for invalid JSON body', async () => {
+			const request = new Request('http://localhost/api/chat', {
+				method: 'POST',
+				body: 'not json'
+			});
+			const response = await POST({
+				request,
+				locals: { user: { id: 'user-1' } }
+			} as never);
+			expect(response.status).toBe(400);
+			const body = await response.json();
+			expect(body.ok).toBe(false);
+			expect(body.error.message).toContain('Invalid JSON');
+		});
+
+		it('returns 400 when modelId is missing', async () => {
+			const response = await POST(makeEvent({ messages: [] }));
+			expect(response.status).toBe(400);
+			const body = await response.json();
+			expect(body.error.message).toContain('Missing modelId');
+		});
+
+		it('returns 400 when messages is missing', async () => {
+			const response = await POST(makeEvent({ modelId: 'ollama:llama3' }));
+			expect(response.status).toBe(400);
+			const body = await response.json();
+			expect(body.error.message).toContain('Missing modelId or messages');
+		});
+	});
+
+	describe('unknown provider', () => {
+		it('returns 400 for unknown provider', async () => {
+			const response = await POST(
+				makeEvent({ modelId: 'unknown:model', messages: [{ role: 'user', content: 'hi' }] })
+			);
+			expect(response.status).toBe(400);
+			const body = await response.json();
+			expect(body.error.message).toContain('Unknown provider');
+		});
+	});
+
+	describe('provider config errors', () => {
+		it('returns 500 when Ollama is not configured', async () => {
+			(env as Record<string, string>).OLLAMA_BASE_URL = '';
+			const response = await POST(
+				makeEvent({ modelId: 'ollama:llama3', messages: [{ role: 'user', content: 'hi' }] })
+			);
+			expect(response.status).toBe(500);
+			const body = await response.json();
+			expect(body.error.message).toContain('Ollama not configured');
+		});
+
+		it('returns 500 when LM Studio is not configured', async () => {
+			(env as Record<string, string>).LMSTUDIO_BASE_URL = '';
+			const response = await POST(
+				makeEvent({
+					modelId: 'lmstudio:model-x',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(500);
+			const body = await response.json();
+			expect(body.error.message).toContain('LM Studio not configured');
+		});
+
+		it('returns 500 when DeepSeek has no API key', async () => {
+			(env as Record<string, string>).DEEPSEEK_API_KEY = '';
+			const response = await POST(
+				makeEvent({
+					modelId: 'deepseek:chat',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(500);
+			const body = await response.json();
+			expect(body.error.message).toContain('DeepSeek not configured');
+		});
+
+		it('returns 500 when OpenRouter has no API key', async () => {
+			(env as Record<string, string>).OPENROUTER_API_KEY = '';
+			const response = await POST(
+				makeEvent({
+					modelId: 'openrouter:model',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(500);
+			const body = await response.json();
+			expect(body.error.message).toContain('OpenRouter not configured');
+		});
+
+		it('returns 500 when Google has no API key', async () => {
+			(env as Record<string, string>).GOOGLE_API_KEY = '';
+			const response = await POST(
+				makeEvent({
+					modelId: 'google:gemini-pro',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(500);
+			const body = await response.json();
+			expect(body.error.message).toContain('Google Gemini not configured');
+		});
+	});
+
+	describe('Ollama reachability', () => {
+		it('returns 503 when Ollama is unreachable', async () => {
+			// Mock global fetch to simulate unreachable Ollama
+			const originalFetch = globalThis.fetch;
+			globalThis.fetch = vi.fn().mockRejectedValue(new Error('fetch failed'));
+			try {
+				const response = await POST(
+					makeEvent({
+						modelId: 'ollama:llama3',
+						messages: [{ role: 'user', content: 'hi' }]
+					})
+				);
+				expect(response.status).toBe(503);
+				const body = await response.json();
+				expect(body.error.message).toContain('Ollama is not running');
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
+		});
+	});
+
+	describe('LM Studio reachability', () => {
+		it('returns 503 when LM Studio is unreachable', async () => {
+			const originalFetch = globalThis.fetch;
+			globalThis.fetch = vi.fn().mockRejectedValue(new Error('fetch failed'));
+			try {
+				const response = await POST(
+					makeEvent({
+						modelId: 'lmstudio:model-x',
+						messages: [{ role: 'user', content: 'hi' }]
+					})
+				);
+				expect(response.status).toBe(503);
+				const body = await response.json();
+				expect(body.error.message).toContain('LM Studio is not running');
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
+		});
+	});
+
+	describe('successful streaming', () => {
+		it('calls streamText for deepseek provider and returns response', async () => {
+			const mockResponse = new Response('stream', { status: 200 });
+			mockResponse.headers.set('content-type', 'text/event-stream');
+
+			vi.mocked(streamText).mockReturnValue({
+				toUIMessageStreamResponse: vi.fn().mockReturnValue(mockResponse)
+			} as never);
+
+			const response = await POST(
+				makeEvent({
+					modelId: 'deepseek:chat',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(200);
+			expect(streamText).toHaveBeenCalledOnce();
+		});
+	});
+});
+
+describe('isOllamaConnectionError detection', () => {
+	it('detects ECONNREFUSED in error code', async () => {
+		const originalFetch = globalThis.fetch;
+		const err = new Error('connection error');
+		(err as NodeJS.ErrnoException).code = 'ECONNREFUSED';
+		globalThis.fetch = vi.fn().mockRejectedValue(err);
+		try {
+			const response = await POST(
+				makeEvent({
+					modelId: 'ollama:llama3',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(503);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+});
+
+describe('isLmStudioConnectionError detection', () => {
+	it('detects ECONNREFUSED in error message', async () => {
+		const originalFetch = globalThis.fetch;
+		globalThis.fetch = vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED'));
+		try {
+			const response = await POST(
+				makeEvent({
+					modelId: 'lmstudio:model-x',
+					messages: [{ role: 'user', content: 'hi' }]
+				})
+			);
+			expect(response.status).toBe(503);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+});

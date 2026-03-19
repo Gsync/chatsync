@@ -4,6 +4,11 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { Conversation, ConversationWithMessages, Message } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
+import {
+	generateLocalId,
+	extractTextFromMessage,
+	formatModelErrorForUi
+} from '$lib/utils/chatUtils';
 
 export type PaneId = 1 | 2 | 3;
 
@@ -64,73 +69,6 @@ export function canToggleThirdPane(): boolean {
 		if (lockedPanes[paneId]) return false;
 	}
 	return true;
-}
-
-function generateLocalId(): string {
-	try {
-		return crypto.randomUUID();
-	} catch {
-		return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-	}
-}
-
-function extractTextFromMessage(message: ChatMessage): string {
-	return (
-		message.parts
-			?.filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-			.map((p) => p.text)
-			.join('') ?? ''
-	);
-}
-
-function extractApiErrorMessage(raw: string): string | null {
-	const trimmed = raw.trim();
-	const candidates: string[] = [trimmed];
-
-	const start = trimmed.indexOf('{');
-	const end = trimmed.lastIndexOf('}');
-	if (start !== -1 && end !== -1 && end > start) {
-		candidates.push(trimmed.slice(start, end + 1));
-	}
-
-	for (const candidate of candidates) {
-		try {
-			const parsed: unknown = JSON.parse(candidate);
-			if (!parsed || typeof parsed !== 'object') continue;
-			const asAny = parsed as { ok?: unknown; error?: unknown; message?: unknown };
-			if (asAny.ok === false && asAny.error && typeof asAny.error === 'object') {
-				const err = asAny.error as { message?: unknown };
-				if (typeof err.message === 'string' && err.message.trim()) return err.message;
-			}
-			if (typeof asAny.message === 'string' && asAny.message.trim()) return asAny.message;
-		} catch {
-			// ignore
-		}
-	}
-
-	return null;
-}
-
-function formatModelErrorForUi(modelId: string, error: unknown): string {
-	const raw = formatErrorForUi(error);
-	const extracted = extractApiErrorMessage(raw);
-	const base = extracted ?? raw;
-
-	if (
-		modelId.startsWith('ollama:') &&
-		(/fetch failed/i.test(base) || /ECONNREFUSED/i.test(base) || /network error/i.test(base))
-	) {
-		return 'Ollama is not running. Start it (e.g. `ollama serve`) and try again.';
-	}
-
-	if (
-		modelId.startsWith('lmstudio:') &&
-		(/fetch failed/i.test(base) || /ECONNREFUSED/i.test(base) || /network error/i.test(base))
-	) {
-		return 'LM Studio is not running. Start it and load a model, then try again.';
-	}
-
-	return base;
 }
 
 function showPaneErrorAsMessage(paneId: PaneId, text: string): void {
