@@ -3,11 +3,22 @@
 	import type { Plugin } from 'svelte-exmarkdown';
 	import rehypeHighlight from 'rehype-highlight';
 	import remarkGfm from 'remark-gfm';
+	import remarkJsonCodeBlocks from '$lib/utils/remarkJsonCodeBlocks';
 	import 'highlight.js/styles/github-dark.min.css';
 	import type { UIMessage } from 'ai';
 	import type { MessageMetadata } from '$lib/state/chatStore.svelte';
 
-	const plugins: Plugin[] = [{ remarkPlugin: [remarkGfm], rehypePlugin: [rehypeHighlight] }];
+	const plugins: Plugin[] = [
+		{
+			remarkPlugin: [remarkGfm]
+		},
+		{
+			remarkPlugin: [remarkJsonCodeBlocks]
+		},
+		{
+			rehypePlugin: [rehypeHighlight, { detect: true }]
+		}
+	];
 
 	interface Props {
 		message: UIMessage<MessageMetadata>;
