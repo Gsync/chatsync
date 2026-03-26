@@ -12,6 +12,31 @@
 	let toastMessage: { text: string; type: 'success' | 'error' } | null = $state(null);
 	let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
+	let localProviders: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> = $state({});
+	let localProvidersLoading = $state(true);
+
+	const localProviderNames: Record<string, string> = {
+		ollama: 'Ollama',
+		lmstudio: 'LM Studio'
+	};
+
+	async function checkLocalProviders() {
+		localProvidersLoading = true;
+		try {
+			const res = await fetch('/api/settings/local-providers');
+			const result = await res.json();
+			if (result.ok) localProviders = result.data;
+		} catch {
+			// silent fail
+		} finally {
+			localProvidersLoading = false;
+		}
+	}
+
+	$effect(() => {
+		checkLocalProviders();
+	});
+
 	function showToast(text: string, type: 'success' | 'error') {
 		if (toastTimeout) clearTimeout(toastTimeout);
 		toastMessage = { text, type };
@@ -190,5 +215,53 @@
 				</div>
 			{/each}
 		</div>
+
+		<h2 class="mb-3 mt-8 text-xl font-bold text-zinc-100">Local Providers</h2>
+
+		{#if localProvidersLoading}
+			<p class="text-sm text-zinc-500">Checking status...</p>
+		{:else}
+			<div class="space-y-3">
+				{#each Object.entries(localProviders) as [key, status]}
+					<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+						<div class="flex items-center justify-between">
+							<div>
+								<h3 class="text-sm font-medium text-zinc-100">{localProviderNames[key] ?? key}</h3>
+								{#if status.baseUrl}
+									<p class="mt-0.5 text-xs text-zinc-500">{status.baseUrl}</p>
+								{/if}
+							</div>
+							<div class="flex items-center gap-2">
+								{#if !status.configured}
+									<span class="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+										<span class="h-2 w-2 rounded-full bg-zinc-600"></span>
+										Not configured
+									</span>
+								{:else if status.running}
+									<span class="inline-flex items-center gap-1.5 text-xs text-green-400">
+										<span class="h-2 w-2 rounded-full bg-green-400"></span>
+										Running
+									</span>
+								{:else}
+									<span class="inline-flex items-center gap-1.5 text-xs text-red-400">
+										<span class="h-2 w-2 rounded-full bg-red-400"></span>
+										Not running
+									</span>
+								{/if}
+								<button
+									onclick={checkLocalProviders}
+									class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+									title="Refresh status"
+								>
+									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+									</svg>
+								</button>
+							</div>
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </div>
