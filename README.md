@@ -18,6 +18,7 @@ A self-hosted AI chat application that lets you compare responses from multiple 
 <summary>Ollama — Local</summary>
 
 Run open-source models locally. No API key required.
+
 - **Base URL:** `http://localhost:11434` (configurable via `OLLAMA_BASE_URL`)
 - **Setup:** [ollama.com](https://ollama.com) — install and pull any model (e.g. `ollama pull llama3`)
 - Models are auto-discovered from your running Ollama instance
@@ -27,6 +28,7 @@ Run open-source models locally. No API key required.
 <summary>LM Studio — Local</summary>
 
 Run local models through LM Studio's OpenAI-compatible server. No API key required.
+
 - **Base URL:** `http://localhost:1234` (configurable via `LMSTUDIO_BASE_URL`)
 - **Setup:** [lmstudio.ai](https://lmstudio.ai) — download models and start the local server
 - Models are auto-discovered from your running LM Studio instance
@@ -36,6 +38,7 @@ Run local models through LM Studio's OpenAI-compatible server. No API key requir
 <summary>OpenAI — Cloud</summary>
 
 Access GPT-4o, GPT-4, and other OpenAI models.
+
 - **API Key:** Required (`OPENAI_API_KEY` or configure in Settings)
 - **Docs:** [platform.openai.com](https://platform.openai.com)
 </details>
@@ -44,6 +47,7 @@ Access GPT-4o, GPT-4, and other OpenAI models.
 <summary>Google Gemini — Cloud</summary>
 
 Access Gemini Pro, Flash, and other Google models.
+
 - **API Key:** Required (`GOOGLE_API_KEY` or configure in Settings)
 - **Docs:** [ai.google.dev](https://ai.google.dev)
 </details>
@@ -52,6 +56,7 @@ Access Gemini Pro, Flash, and other Google models.
 <summary>DeepSeek — Cloud</summary>
 
 Access DeepSeek-V3, DeepSeek-Coder, and other models.
+
 - **API Key:** Required (`DEEPSEEK_API_KEY` or configure in Settings)
 - **Docs:** [platform.deepseek.com](https://platform.deepseek.com)
 </details>
@@ -60,6 +65,7 @@ Access DeepSeek-V3, DeepSeek-Coder, and other models.
 <summary>OpenRouter — Cloud</summary>
 
 Access hundreds of models from multiple providers through a single API.
+
 - **API Key:** Required (`OPENROUTER_API_KEY` or configure in Settings)
 - **Docs:** [openrouter.ai](https://openrouter.ai)
 </details>
@@ -99,12 +105,12 @@ The app will be available at `http://localhost:3738`.
 
 See [`.env.example`](.env.example) for all available configuration options.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `AUTH_SECRET` | Yes | Session signing secret |
-| `OLLAMA_BASE_URL` | No | Ollama server URL (default: `http://localhost:11434`) |
-| `LMSTUDIO_BASE_URL` | No | LM Studio server URL (default: `http://localhost:1234`) |
+| Variable            | Required | Description                                             |
+| ------------------- | -------- | ------------------------------------------------------- |
+| `DATABASE_URL`      | Yes      | PostgreSQL connection string                            |
+| `AUTH_SECRET`       | Yes      | Session signing secret                                  |
+| `OLLAMA_BASE_URL`   | No       | Ollama server URL (default: `http://localhost:11434`)   |
+| `LMSTUDIO_BASE_URL` | No       | LM Studio server URL (default: `http://localhost:1234`) |
 
 Cloud provider API keys can be configured through the Settings UI or via environment variables (`OPENAI_API_KEY`, `GOOGLE_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`).
 

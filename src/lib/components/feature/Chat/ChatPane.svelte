@@ -6,12 +6,14 @@
 		getSelectedModel,
 		setSelectedModel,
 		getAvailableModels,
+		getModelsLoaded,
 		getModelError,
 		getPaneError,
 		isPaneLocked,
 		getLockedModelName,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
+	import { resolve } from '$app/paths';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 
@@ -25,6 +27,7 @@
 	let isLoading = $derived.by(() => getIsLoading(paneId));
 	let model = $derived.by(() => getSelectedModel(paneId));
 	let availableModels = $derived.by(() => getAvailableModels());
+	let modelsLoaded = $derived.by(() => getModelsLoaded());
 	let isLocked = $derived.by(() => isPaneLocked(paneId));
 	let lockedModelName = $derived.by(() => getLockedModelName(paneId));
 	let modelsByProvider = $derived.by(() => {
@@ -92,10 +95,18 @@
 			</div>
 		{:else if availableModels.length === 0}
 			<div class="relative p-3">
-				<span
-					class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
-					>Loading models...</span
-				>
+				{#if modelsLoaded}
+					<a
+						href={resolve('/settings')}
+						class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-300"
+						>Add API keys in Settings</a
+					>
+				{:else}
+					<span
+						class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
+						>Loading models...</span
+					>
+				{/if}
 			</div>
 		{:else}
 			<div class="relative p-3">
