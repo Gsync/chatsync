@@ -5,6 +5,7 @@ import { DeepseekProvider } from './providers/deepseek';
 import { OpenRouterProvider } from './providers/openrouter';
 import { LmStudioProvider } from './providers/lmstudio';
 import { GoogleProvider } from './providers/google';
+import { OpenaiProvider } from './providers/openai';
 
 class ModelProviderRegistry {
 	private providers: IModelProvider[] = [];
@@ -32,6 +33,7 @@ export const registry = new ModelProviderRegistry();
 
 registry.register(new OllamaProvider());
 registry.register(new LmStudioProvider());
-registry.register(new DeepseekProvider());
+registry.register(new OpenaiProvider());
 registry.register(new GoogleProvider());
+registry.register(new DeepseekProvider());
 registry.register(new OpenRouterProvider());

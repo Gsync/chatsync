@@ -192,6 +192,17 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		}
 		const openrouter = createOpenRouter({ apiKey: resolvedKey });
 		model = openrouter(modelName);
+	} else if (provider === 'openai') {
+		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'openai')) || env.OPENAI_API_KEY;
+		if (!resolvedKey) {
+			return apiFail('INTERNAL', 'OpenAI not configured', {
+				status: 500,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+		const openai = createOpenAI({ apiKey: resolvedKey });
+		model = openai(modelName);
 	} else if (provider === 'google') {
 		const resolvedKey = (await getDecryptedKey(locals.user!.id, 'google')) || env.GOOGLE_API_KEY;
 		if (!resolvedKey) {

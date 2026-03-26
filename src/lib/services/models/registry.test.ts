@@ -13,25 +13,27 @@ beforeEach(() => {
 });
 
 describe('ModelProviderRegistry', () => {
-	it('getAll returns 5 providers', async () => {
+	it('getAll returns 6 providers', async () => {
 		const { registry } = await import('./registry');
 		const all = registry.getAll();
-		expect(all).toHaveLength(5);
+		expect(all).toHaveLength(6);
 		const types = all.map((p) => p.type);
 		expect(types).toContain('ollama');
 		expect(types).toContain('lmstudio');
 		expect(types).toContain('deepseek');
 		expect(types).toContain('google');
+		expect(types).toContain('openai');
 		expect(types).toContain('openrouter');
 	});
 
-	it('getKeyBasedProviders returns 3 key-based providers', async () => {
+	it('getKeyBasedProviders returns 4 key-based providers', async () => {
 		const { registry } = await import('./registry');
 		const keyBased = registry.getKeyBasedProviders();
-		expect(keyBased).toHaveLength(3);
+		expect(keyBased).toHaveLength(4);
 		const types = keyBased.map((p) => p.type);
 		expect(types).toContain('deepseek');
 		expect(types).toContain('google');
+		expect(types).toContain('openai');
 		expect(types).toContain('openrouter');
 	});
 
