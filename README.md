@@ -1,5 +1,7 @@
 # ChatSync
 
+![ChatSync](screenshots/chatsync.gif)
+
 A self-hosted AI chat application that lets you compare responses from multiple AI providers side-by-side. Built with SvelteKit, PostgreSQL, and the Vercel AI SDK.
 
 ## Features
