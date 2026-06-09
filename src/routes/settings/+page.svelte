@@ -15,6 +15,58 @@
 	let localProviders: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> = $state({});
 	let localProvidersLoading = $state(true);
 
+	// Rubric editor
+	type RubricCriterion = { name: string; description: string };
+	let rubric = $state<RubricCriterion[]>(data.rubric ?? []);
+	let rubricSaving = $state(false);
+	let rubricError = $state<string | null>(null);
+
+	async function saveRubric() {
+		rubricSaving = true;
+		rubricError = null;
+		try {
+			const res = await fetch('/api/settings/eval-rubric', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ rubric })
+			});
+			const result = await res.json();
+			if (!result.ok) {
+				rubricError = result.error?.message ?? 'Failed to save rubric';
+			} else {
+				showToast('Rubric saved', 'success');
+			}
+		} catch {
+			rubricError = 'Failed to save rubric';
+		} finally {
+			rubricSaving = false;
+		}
+	}
+
+	async function resetRubric() {
+		rubricSaving = true;
+		try {
+			await fetch('/api/settings/eval-rubric', { method: 'DELETE' });
+			const res = await fetch('/api/settings/eval-rubric');
+			const result = await res.json();
+			if (result.ok) {
+				rubric = result.data;
+				showToast('Rubric reset to defaults', 'success');
+			}
+		} finally {
+			rubricSaving = false;
+		}
+	}
+
+	function addCriterion() {
+		if (rubric.length >= 8) return;
+		rubric = [...rubric, { name: '', description: '' }];
+	}
+
+	function removeCriterion(i: number) {
+		rubric = rubric.filter((_, idx) => idx !== i);
+	}
+
 	const localProviderNames: Record<string, string> = {
 		ollama: 'Ollama',
 		lmstudio: 'LM Studio'
@@ -214,6 +266,68 @@
 					{/if}
 				</div>
 			{/each}
+		</div>
+
+		<h2 class="mb-3 mt-8 text-xl font-bold text-zinc-100">Evaluation Rubric</h2>
+		<p class="mb-3 text-sm text-zinc-400">Criteria used when judging model responses. Max 8.</p>
+
+		{#if rubricError}
+			<div class="mb-3 rounded-lg bg-red-900/50 px-3 py-2 text-sm text-red-300">{rubricError}</div>
+		{/if}
+
+		<div class="space-y-2">
+			{#each rubric as criterion, i}
+				<div class="flex gap-2 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
+					<div class="flex-1 space-y-1.5">
+						<input
+							type="text"
+							bind:value={criterion.name}
+							placeholder="Criterion name"
+							class="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+						/>
+						<input
+							type="text"
+							bind:value={criterion.description}
+							placeholder="Description (optional)"
+							class="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-400 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
+						/>
+					</div>
+					<button
+						onclick={() => removeCriterion(i)}
+						class="mt-0.5 self-start rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-red-400"
+						aria-label="Remove criterion"
+					>
+						<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+						</svg>
+					</button>
+				</div>
+			{/each}
+		</div>
+
+		<div class="mt-3 flex gap-2">
+			{#if rubric.length < 8}
+				<button
+					onclick={addCriterion}
+					class="rounded px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
+				>
+					+ Add criterion
+				</button>
+			{/if}
+			<button
+				onclick={saveRubric}
+				disabled={rubricSaving}
+				class="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+			>
+				{rubricSaving ? 'Saving…' : 'Save rubric'}
+			</button>
+			<button
+				onclick={resetRubric}
+				disabled={rubricSaving}
+				class="rounded px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-50"
+			>
+				Reset to defaults
+			</button>
 		</div>
 
 		<h2 class="mb-3 mt-8 text-xl font-bold text-zinc-100">Local Providers</h2>

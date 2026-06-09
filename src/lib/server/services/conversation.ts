@@ -1,12 +1,13 @@
 import { db } from '$lib/server/db';
-import { conversations, messages, assistantResponses } from '$lib/server/db/schema';
+import { conversations, messages, assistantResponses, evaluations, evaluationScores } from '$lib/server/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import type {
 	Conversation,
 	Message,
 	AssistantResponse,
 	NewAssistantResponse,
-	ConversationWithMessages
+	ConversationWithMessages,
+	EvaluationWithScores
 } from '$lib/types/database';
 
 export async function createConversation(userId: string, title?: string): Promise<Conversation> {
@@ -31,7 +32,30 @@ export async function getConversation(
 			}
 		}
 	});
-	return result ?? null;
+	if (!result) return null;
+
+	// Hydrate latest evaluation per message turn
+	const messageIds = result.messages.map((m) => m.id);
+	const latestEvalsByMessage = new Map<string, EvaluationWithScores>();
+
+	if (messageIds.length > 0) {
+		for (const messageId of messageIds) {
+			const eval_ = await db.query.evaluations.findFirst({
+				where: eq(evaluations.messageId, messageId),
+				orderBy: [desc(evaluations.createdAt)],
+				with: { scores: true }
+			});
+			if (eval_) latestEvalsByMessage.set(messageId, eval_ as EvaluationWithScores);
+		}
+	}
+
+	return {
+		...result,
+		messages: result.messages.map((m) => ({
+			...m,
+			latestEvaluation: latestEvalsByMessage.get(m.id) ?? null
+		}))
+	};
 }
 
 export async function addUserMessage(

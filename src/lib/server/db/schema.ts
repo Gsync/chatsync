@@ -10,6 +10,22 @@ import {
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
+export type RubricCriterion = {
+	name: string;
+	description: string;
+};
+
+export type CriterionScore = {
+	criterion: string;
+	score: number;
+	justification: string;
+};
+
+export type RankingEntry = {
+	responseRef: string;
+	rank: number;
+};
+
 // better-auth managed tables
 export const user = pgTable('user', {
 	id: text('id').primaryKey(),
@@ -91,6 +107,7 @@ export const conversations = pgTable('conversations', {
 		.notNull()
 		.references(() => user.id, { onDelete: 'cascade' }),
 	title: text('title'),
+	judgeModelId: text('judge_model_id'),
 	createdAt: timestamp('created_at').defaultNow().notNull(),
 	updatedAt: timestamp('updated_at').defaultNow().notNull()
 });
@@ -127,6 +144,45 @@ export const assistantResponses = pgTable('assistant_responses', {
 	createdAt: timestamp('created_at').defaultNow().notNull()
 });
 
+export const userPreferences = pgTable('user_preferences', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	evalRubric: jsonb('eval_rubric').$type<RubricCriterion[]>()
+});
+
+export const evaluations = pgTable('evaluations', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	messageId: uuid('message_id')
+		.notNull()
+		.references(() => messages.id, { onDelete: 'cascade' }),
+	conversationId: uuid('conversation_id')
+		.notNull()
+		.references(() => conversations.id, { onDelete: 'cascade' }),
+	judgeModelId: text('judge_model_id').notNull(),
+	judgeProvider: text('judge_provider').notNull(),
+	judgeModelName: text('judge_model_name').notNull(),
+	rubric: jsonb('rubric').notNull().$type<RubricCriterion[]>(),
+	ranking: jsonb('ranking').notNull().$type<RankingEntry[]>(),
+	verdict: text('verdict'),
+	createdAt: timestamp('created_at').defaultNow().notNull()
+});
+
+export const evaluationScores = pgTable('evaluation_scores', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	evaluationId: uuid('evaluation_id')
+		.notNull()
+		.references(() => evaluations.id, { onDelete: 'cascade' }),
+	assistantResponseId: uuid('assistant_response_id')
+		.notNull()
+		.references(() => assistantResponses.id, { onDelete: 'cascade' }),
+	criteria: jsonb('criteria').notNull().$type<CriterionScore[]>(),
+	overall: integer('overall').notNull(),
+	rank: integer('rank'),
+	isSelfEvaluated: boolean('is_self_evaluated').notNull().default(false),
+	summary: text('summary')
+});
+
 // Relations
 export const conversationsRelations = relations(conversations, ({ one, many }) => ({
 	user: one(user, {
@@ -154,6 +210,30 @@ export const assistantResponsesRelations = relations(assistantResponses, ({ one 
 		fields: [assistantResponses.conversationId],
 		references: [conversations.id]
 	})
+}));
+
+export const evaluationsRelations = relations(evaluations, ({ one, many }) => ({
+	message: one(messages, { fields: [evaluations.messageId], references: [messages.id] }),
+	conversation: one(conversations, {
+		fields: [evaluations.conversationId],
+		references: [conversations.id]
+	}),
+	scores: many(evaluationScores)
+}));
+
+export const evaluationScoresRelations = relations(evaluationScores, ({ one }) => ({
+	evaluation: one(evaluations, {
+		fields: [evaluationScores.evaluationId],
+		references: [evaluations.id]
+	}),
+	assistantResponse: one(assistantResponses, {
+		fields: [evaluationScores.assistantResponseId],
+		references: [assistantResponses.id]
+	})
+}));
+
+export const userPreferencesRelations = relations(userPreferences, ({ one }) => ({
+	user: one(user, { fields: [userPreferences.userId], references: [user.id] })
 }));
 
 // Content block type

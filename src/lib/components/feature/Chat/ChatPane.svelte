@@ -11,11 +11,16 @@
 		getPaneError,
 		isPaneLocked,
 		getLockedModelName,
+		getTurnMessageIds,
+		getCurrentConversationId,
+		getActivePaneIds,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
+	import { getDrawerMessageId, closeDrawer } from '$lib/state/evaluation.svelte';
 	import { resolve } from '$app/paths';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
+	import EvaluationDrawer from './EvaluationDrawer.svelte';
 
 	interface Props {
 		paneId: PaneId;
@@ -53,6 +58,25 @@
 			messages[messages.length - 1]?.parts?.every((p) => p.type !== 'text' || !p.text)
 	);
 	let showLoadingDots = $derived(isLoading && lastMessageEmpty);
+
+	let isPrimaryPane = $derived(paneId === 1);
+	let turnMessageIds = $derived(getTurnMessageIds());
+	let conversationId = $derived(getCurrentConversationId() ?? '');
+	let activePaneCount = $derived(getActivePaneIds().length);
+	let allPanesComplete = $derived(!isLoading);
+	let drawerMessageId = $derived(getDrawerMessageId());
+
+	// Pair each message with its DB user messageId (for badge + evaluate)
+	let messagePairs = $derived.by(() => {
+		let userTurnIdx = -1;
+		return messages.map((m) => {
+			if (m.role === 'user') userTurnIdx++;
+			const userMessageId = turnMessageIds[userTurnIdx] ?? '';
+			return { message: m, userMessageId };
+		});
+	});
+
+	let paneIndex = $derived(paneId - 1);
 
 	function handleModelChange(modelId: string) {
 		setSelectedModel(paneId, modelId);
@@ -145,8 +169,16 @@
 	{:else}
 		<div class="flex-1 overflow-y-auto p-4" bind:this={scrollEl} onscroll={handleScroll}>
 			<div class="space-y-4">
-				{#each messages as message (message.id)}
-					<MessageBubble {message} />
+				{#each messagePairs as { message, userMessageId } (message.id)}
+					<MessageBubble
+						{message}
+						{isPrimaryPane}
+						{userMessageId}
+						{conversationId}
+						{paneIndex}
+						{allPanesComplete}
+						{activePaneCount}
+					/>
 				{/each}
 				{#if showLoadingDots}
 					<div class="flex gap-3">
@@ -172,3 +204,7 @@
 		</div>
 	{/if}
 </div>
+
+{#if isPrimaryPane && drawerMessageId && conversationId}
+	<EvaluationDrawer messageId={drawerMessageId} {conversationId} />
+{/if}

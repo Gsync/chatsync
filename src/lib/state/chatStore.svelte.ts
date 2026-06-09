@@ -322,6 +322,7 @@ export async function sendMessage(): Promise<void> {
 	);
 	if (saved.ok) {
 		userMessageId = saved.data.id;
+		turnMessageIds = [...turnMessageIds, userMessageId];
 		fetchConversations();
 	} else {
 		globalError = `Message not saved: ${formatErrorForUi(saved.error)}`;
@@ -394,6 +395,7 @@ export function clearMessages(): void {
 
 export function startNewChat(): void {
 	currentConversationId = null;
+	turnMessageIds = [];
 	// Clear all panes including 3
 	for (const paneId of [1, 2, 3] as PaneId[]) {
 		if (chatInstances[paneId]) chatInstances[paneId]!.messages = [];
@@ -401,14 +403,21 @@ export function startNewChat(): void {
 		lockedModelNames[paneId] = '';
 	}
 	thirdPaneActive = false;
+	import('$lib/state/evaluation.svelte').then(({ clearEvaluations }) => clearEvaluations());
 }
 
 // Conversation state
 let currentConversationId = $state<string | null>(null);
 let conversations = $state<Conversation[]>([]);
+// DB UUIDs for each user-message turn (index = turn index, 0-based)
+let turnMessageIds = $state<string[]>([]);
 
 export function getCurrentConversationId(): string | null {
 	return currentConversationId;
+}
+
+export function getTurnMessageIds(): string[] {
+	return turnMessageIds;
 }
 
 export function getConversations(): Conversation[] {
@@ -439,6 +448,20 @@ export async function loadConversation(id: string): Promise<void> {
 	try {
 		const conversation = result.data;
 		currentConversationId = id;
+		turnMessageIds = conversation.messages.map((m) => m.id);
+
+		// Hydrate evaluations
+		const { hydrateTurnEvaluations, clearEvaluations, setConversationJudgeModelId } = await import(
+			'$lib/state/evaluation.svelte'
+		);
+		clearEvaluations();
+		setConversationJudgeModelId(conversation.judgeModelId ?? null);
+		hydrateTurnEvaluations(
+			conversation.messages.map((m) => ({
+				messageId: m.id,
+				evaluation: m.latestEvaluation
+			}))
+		);
 
 		// Unlock all panes before loading
 		for (const paneId of [1, 2, 3] as PaneId[]) {
