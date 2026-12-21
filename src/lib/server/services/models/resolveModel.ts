@@ -60,7 +60,8 @@ export async function resolveModel(
 	userId: string,
 	requestId: string
 ): Promise<ResolveModelResult> {
-	const [provider, modelName] = modelId.split(':');
+	const [provider, ...modelParts] = modelId.split(':');
+	const modelName = modelParts.join(':');
 
 	if (provider === 'ollama') {
 		if (!env.OLLAMA_BASE_URL) {

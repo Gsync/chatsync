@@ -47,7 +47,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				});
 			}
 
-			const [provider, modelName] = r.modelId.split(':');
+			const [provider, ...modelParts] = r.modelId.split(':');
+			const modelName = modelParts.join(':');
 			const inputTokens = r.inputTokens ?? null;
 			const outputTokens = r.outputTokens ?? null;
 
