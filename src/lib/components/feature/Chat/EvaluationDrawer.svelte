@@ -2,6 +2,7 @@
 	import {
 		getEvaluation,
 		isEvaluating,
+		cancelEvaluation,
 		closeDrawer,
 		evaluateTurn,
 		setConversationJudge,
@@ -28,7 +29,8 @@
 	let availableModels = $derived(getAvailableModels());
 
 	let showBars = $state(false);
-	let showJudgePicker = $state(false);
+	const pickerId = $props.id();
+	let runAfterSelect = $state(false);
 	let historyRuns = $state<EvaluationWithScores[]>([]);
 	let historyLoading = $state(false);
 	let historyLoaded = $state(false);
@@ -86,11 +88,13 @@
 		}
 	}
 
-	async function handleReEvaluate() {
-		const judge = judgeModelId ?? availableModels[0]?.id;
-		if (!judge) return;
+	async function handleJudgeSelect(modelId: string) {
+		const shouldRun = runAfterSelect;
+		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
+		if (!shouldRun) return;
 		reEvalError = null;
-		const result = await evaluateTurn(conversationId, messageId, judge);
+		const result = await evaluateTurn(conversationId, messageId, modelId);
+		if (result.error === 'Cancelled') return;
 		if (!result.ok) reEvalError = result.error ?? 'Failed';
 		else {
 			historyLoaded = false;
@@ -98,13 +102,10 @@
 		}
 	}
 
-	async function handleJudgeSelect(modelId: string) {
-		await setConversationJudge(conversationId, modelId);
-		showJudgePicker = false;
-	}
-
 	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') closeDrawer();
+		if (e.key !== 'Escape') return;
+		if (document.getElementById(pickerId)?.matches(':popover-open')) return;
+		closeDrawer();
 	}
 
 	function formatDate(d: string | Date) {
@@ -173,36 +174,38 @@
 			</div>
 
 			<div class="flex items-center gap-2">
-				<!-- Judge picker -->
-				<div class="relative">
-					<button
-						onclick={() => (showJudgePicker = !showJudgePicker)}
-						class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
-						aria-label="Change judge model"
-					>
-						Judge: {judgeModelId?.split(':').pop() ?? 'none'}
-					</button>
-					{#if showJudgePicker}
-						<div
-							class="absolute right-0 bottom-full z-20 mb-1 w-56 rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-xl"
-						>
-							<ModelSelector
-								{modelsByProvider}
-								selectedModelId={judgeModelId ?? ''}
-								onSelect={handleJudgeSelect}
-							/>
-						</div>
-					{/if}
-				</div>
-
-				<!-- Re-evaluate -->
 				<button
-					onclick={handleReEvaluate}
+					popovertarget={pickerId}
+					onclick={() => (runAfterSelect = false)}
 					disabled={evaluating}
-					class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-40"
+					class="max-w-40 truncate rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-40"
+					aria-label="Change judge model"
 				>
-					{evaluating ? 'Evaluating…' : 'Re-evaluate'}
+					Judge: {availableModels.find((model) => model.id === judgeModelId)?.name ?? judgeModelId ?? 'none'}
 				</button>
+				<ModelSelector
+					popoverId={pickerId}
+					{modelsByProvider}
+					selectedModelId={judgeModelId ?? ''}
+					onSelect={handleJudgeSelect}
+				/>
+
+				{#if evaluating}
+					<button
+						onclick={() => cancelEvaluation(messageId)}
+						class="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800"
+					>
+						Cancel
+					</button>
+				{:else}
+					<button
+						popovertarget={pickerId}
+						onclick={() => (runAfterSelect = true)}
+						class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+					>
+						Re-evaluate
+					</button>
+				{/if}
 
 				<button
 					onclick={closeDrawer}
@@ -230,7 +233,8 @@
 
 		{#if evaluating}
 			<div class="py-8 text-center text-sm text-zinc-400">Evaluating…</div>
-		{:else if displayedRun}
+		{/if}
+		{#if displayedRun}
 			<!-- Verdict -->
 			{#if displayedRun.verdict}
 				<p class="mb-4 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-300">

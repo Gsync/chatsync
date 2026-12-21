@@ -32,7 +32,7 @@
 	}
 </script>
 
-{#if evaluating}
+{#if evaluating && overall === null}
 	<div class="mt-2 flex items-center gap-1.5">
 		<div class="h-5 w-16 animate-pulse rounded-full bg-zinc-800" aria-label="Evaluating…"></div>
 	</div>

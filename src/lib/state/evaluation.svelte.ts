@@ -1,3 +1,4 @@
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { safeRequestJson, ApiClientError } from '$lib/utils/apiClient';
 import type { EvaluationWithScores } from '$lib/types/database';
 
@@ -6,10 +7,10 @@ export type EvaluationResult = EvaluationWithScores & {
 };
 
 // Latest evaluation per user message turn (keyed by DB messageId)
-const evaluationsByTurn = $state(new Map<string, EvaluationResult>());
+const evaluationsByTurn = new SvelteMap<string, EvaluationResult>();
 
 // In-flight evaluations
-const evaluatingTurns = $state(new Set<string>());
+const evaluatingTurns = new SvelteSet<string>();
 
 // Per-conversation judge model (hydrated from conversation.judgeModelId)
 let conversationJudgeModelId = $state<string | null>(null);
@@ -101,6 +102,7 @@ export async function evaluateTurn(
 			}
 		);
 
+		if (ctrl.signal.aborted) return { ok: false, error: 'Cancelled' };
 		if (result.ok) {
 			evaluationsByTurn.set(messageId, { ...result.data, messageId });
 			return { ok: true };
@@ -113,8 +115,10 @@ export async function evaluateTurn(
 	} catch (e) {
 		return { ok: false, error: 'Evaluation failed' };
 	} finally {
-		evaluatingTurns.delete(messageId);
-		abortControllers.delete(messageId);
+		if (abortControllers.get(messageId) === ctrl) {
+			evaluatingTurns.delete(messageId);
+			abortControllers.delete(messageId);
+		}
 	}
 }
 

@@ -2,6 +2,7 @@
 	import {
 		getEvaluation,
 		isEvaluating,
+		cancelEvaluation,
 		evaluateTurn,
 		setConversationJudge,
 		getConversationJudgeModelId,
@@ -25,7 +26,8 @@
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
 
-	let showJudgePicker = $state(false);
+	const pickerId = $props.id();
+	let needsPicker = $derived(!!evaluation || !judgeModelId);
 
 	let canEvaluate = $derived(allPanesComplete && activePaneCount >= 2 && !evaluating);
 
@@ -40,17 +42,13 @@
 	});
 
 	async function handleEvaluate() {
-		if (!canEvaluate) return;
-		const judge = judgeModelId ?? availableModels[0]?.id;
-		if (!judge) return;
-		showJudgePicker = false;
-		const result = await evaluateTurn(conversationId, messageId, judge);
+		if (!canEvaluate || !judgeModelId) return;
+		const result = await evaluateTurn(conversationId, messageId, judgeModelId);
 		if (result.ok) openDrawer(messageId);
 	}
 
 	async function handleJudgeSelect(modelId: string) {
-		showJudgePicker = false;
-		await setConversationJudge(conversationId, modelId);
+		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
 		const result = await evaluateTurn(conversationId, messageId, modelId);
 		if (result.ok) openDrawer(messageId);
 	}
@@ -70,16 +68,17 @@
 					></path>
 				</svg>
 				Evaluating…
+				<button
+					onclick={() => cancelEvaluation(messageId)}
+					class="cursor-pointer text-zinc-400 hover:text-zinc-200"
+				>
+					Cancel
+				</button>
 			</span>
 		{:else}
 			<button
-				onclick={() => {
-					if (judgeModelId) {
-						handleEvaluate();
-					} else {
-						showJudgePicker = !showJudgePicker;
-					}
-				}}
+				onclick={needsPicker ? undefined : handleEvaluate}
+				popovertarget={needsPicker ? pickerId : undefined}
 				disabled={!canEvaluate}
 				class="flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500"
 				aria-label={evaluation ? 'Re-evaluate this turn' : 'Evaluate this turn'}
@@ -103,17 +102,13 @@
 			</button>
 		{/if}
 
-		{#if showJudgePicker}
-			<div
-				class="absolute bottom-full left-0 z-20 mb-1 w-56 rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-xl"
-			>
-				<p class="mb-1.5 px-1 text-xs text-zinc-400">Select judge model</p>
-				<ModelSelector
-					{modelsByProvider}
-					selectedModelId={judgeModelId ?? ''}
-					onSelect={handleJudgeSelect}
-				/>
-			</div>
+		{#if needsPicker}
+			<ModelSelector
+				popoverId={pickerId}
+				{modelsByProvider}
+				selectedModelId={judgeModelId ?? ''}
+				onSelect={handleJudgeSelect}
+			/>
 		{/if}
 	</div>
 {/if}

@@ -3,12 +3,13 @@
 	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
+		popoverId?: string;
 		modelsByProvider: SvelteMap<string, ModelOption[]>;
 		selectedModelId: string;
 		onSelect: (modelId: string) => void;
 	}
 
-	let { modelsByProvider, selectedModelId, onSelect }: Props = $props();
+	let { popoverId, modelsByProvider, selectedModelId, onSelect }: Props = $props();
 
 	let open = $state(false);
 	let search = $state('');
@@ -33,8 +34,8 @@
 		return result;
 	});
 
-	function toggle() {
-		open = !open;
+	function setOpen(value: boolean) {
+		open = value;
 		if (open) {
 			search = '';
 			requestAnimationFrame(() => searchInput?.focus());
@@ -42,6 +43,7 @@
 	}
 
 	function select(modelId: string) {
+		if (popoverId) containerEl?.hidePopover();
 		onSelect(modelId);
 		open = false;
 	}
@@ -59,28 +61,41 @@
 	}
 </script>
 
-<svelte:document onclick={handleClickOutside} onkeydown={handleKeydown} />
+<svelte:document
+	onclick={popoverId ? undefined : handleClickOutside}
+	onkeydown={popoverId ? undefined : handleKeydown}
+/>
 
-<div class="relative" bind:this={containerEl}>
-	<button
-		type="button"
-		onclick={toggle}
-		class="flex max-w-40 cursor-pointer items-center gap-1 truncate rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
-	>
-		<span class="truncate">{selectedModelName || 'Select model'}</span>
-		<svg
-			class="h-4 w-4 shrink-0 text-zinc-400"
-			fill="none"
-			stroke="currentColor"
-			viewBox="0 0 24 24"
+<div
+	bind:this={containerEl}
+	id={popoverId}
+	popover={popoverId ? 'auto' : undefined}
+	ontoggle={popoverId ? (event) => setOpen(event.newState === 'open') : undefined}
+	class={popoverId
+		? 'm-0 mb-1 w-64 rounded-lg bg-zinc-800 text-inherit shadow-lg [position-area:top_center] [position-try-fallbacks:flip-block,top_span-left,bottom_span-left,top_span-right,bottom_span-right]'
+		: 'relative'}
+>
+	{#if !popoverId}
+		<button
+			type="button"
+			onclick={() => setOpen(!open)}
+			class="flex max-w-40 cursor-pointer items-center gap-1 truncate rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 transition-colors outline-none hover:bg-zinc-700 focus:border-zinc-600"
 		>
-			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-		</svg>
-	</button>
+			<span class="truncate">{selectedModelName || 'Select model'}</span>
+			<svg
+				class="h-4 w-4 shrink-0 text-zinc-400"
+				fill="none"
+				stroke="currentColor"
+				viewBox="0 0 24 24"
+			>
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+			</svg>
+		</button>
+	{/if}
 
 	{#if open}
 		<div
-			class="absolute top-full left-0 z-50 mt-1 max-h-80 w-64 overflow-auto rounded-lg border border-zinc-700 bg-zinc-800 shadow-lg"
+			class="max-h-80 w-64 overflow-auto rounded-lg border border-zinc-700 bg-zinc-800 shadow-lg {popoverId ? '' : 'absolute top-full left-0 z-50 mt-1'}"
 		>
 			<div class="sticky top-0 border-b border-zinc-700 bg-zinc-800 p-2">
 				<input
