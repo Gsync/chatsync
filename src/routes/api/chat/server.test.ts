@@ -50,6 +50,7 @@ vi.mock('@ai-sdk/google', () => ({
 import { POST } from './+server';
 import { env } from '$env/dynamic/private';
 import { streamText } from 'ai';
+import { createOllama } from 'ai-sdk-ollama';
 
 function makeRequest(body: unknown, headers?: Record<string, string>): Request {
 	return new Request('http://localhost/api/chat', {
@@ -242,6 +243,28 @@ describe('POST /api/chat', () => {
 			);
 			expect(response.status).toBe(200);
 			expect(streamText).toHaveBeenCalledOnce();
+		});
+
+		it('aborts the SDK and Ollama fetch if the client disconnects before the first token', async () => {
+			const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+			const cancel = vi.fn();
+			vi.mocked(streamText).mockReturnValueOnce({
+				toUIMessageStreamResponse: () => new Response(new ReadableStream({ cancel }))
+			} as never);
+
+			const response = await POST(makeEvent({ modelId: 'ollama:local', messages: [] }));
+			const sdkSignal = vi.mocked(streamText).mock.lastCall![0].abortSignal;
+			const ollamaFetch = vi.mocked(createOllama).mock.lastCall![0]!.fetch!;
+			const provider = new AbortController();
+			await ollamaFetch('http://localhost:11434/api/chat', { signal: provider.signal });
+			const networkSignal = network.mock.lastCall![1]?.signal;
+
+			expect(sdkSignal?.aborted).toBe(false);
+			expect(networkSignal?.aborted).toBe(false);
+			await response.body!.cancel();
+			expect(sdkSignal?.aborted).toBe(true);
+			expect(networkSignal?.aborted).toBe(true);
+			expect(cancel).toHaveBeenCalledOnce();
 		});
 	});
 });

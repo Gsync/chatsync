@@ -39,7 +39,7 @@ const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({
 
 const paneErrors = $state<Record<PaneId, string | null>>({ 1: null, 2: null, 3: null });
 let globalError = $state<string | null>(null);
-let streamingStopped = false;
+let activeTurn: symbol | null = null;
 
 let thirdPaneActive = $state(false);
 
@@ -265,7 +265,8 @@ export async function sendMessage(): Promise<void> {
 	// Stream all panes — saving is deferred until all succeed
 	const promises: Promise<void>[] = [];
 	let anyPaneErrored = false;
-	streamingStopped = false;
+	const turn = Symbol();
+	activeTurn = turn;
 
 	for (const paneId of activePanes) {
 		const modelId = selectedModels[paneId];
@@ -292,7 +293,7 @@ export async function sendMessage(): Promise<void> {
 	await Promise.all(promises);
 
 	// If any pane errored or user stopped the stream, don't persist anything
-	if (anyPaneErrored || streamingStopped) return;
+	if (anyPaneErrored || activeTurn !== turn) return;
 
 	// Create conversation if none exists
 	if (!currentConversationId) {
@@ -381,7 +382,7 @@ export function stopStreaming(paneId: PaneId): void {
 }
 
 export function stopAllStreaming(): void {
-	streamingStopped = true;
+	activeTurn = null;
 	for (const paneId of getActivePaneIds()) {
 		chatInstances[paneId]?.stop();
 	}
@@ -394,6 +395,7 @@ export function clearMessages(): void {
 }
 
 export function startNewChat(): void {
+	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
 	// Clear all panes including 3
@@ -447,6 +449,7 @@ export async function loadConversation(id: string): Promise<void> {
 
 	try {
 		const conversation = result.data;
+		stopAllStreaming();
 		currentConversationId = id;
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
@@ -574,6 +577,5 @@ export async function deleteConversation(id: string): Promise<void> {
 		return;
 	}
 	conversations = conversations.filter((c) => c.id !== id);
-	stopAllStreaming();
 	startNewChat();
 }

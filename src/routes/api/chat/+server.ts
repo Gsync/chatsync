@@ -3,6 +3,23 @@ import { apiFail, getRequestId } from '$lib/server/utils/api';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import type { RequestHandler } from './$types';
 
+function cancelOnDisconnect(response: Response, generation: AbortController): Response {
+	// After the POST body is read, SvelteKit cancels the response reader on disconnect.
+	const reader = response.body!.getReader();
+	const body = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			const { done, value } = await reader.read();
+			if (done) controller.close();
+			else controller.enqueue(value);
+		},
+		cancel(reason) {
+			generation.abort();
+			return reader.cancel(reason);
+		}
+	});
+	return new Response(body, response);
+}
+
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request });
 	const body = await request.json().catch(() => null);
@@ -27,7 +44,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 	}
 
-	const resolved = await resolveModel(modelId, locals.user!.id, requestId);
+	const generation = new AbortController();
+	const signal = AbortSignal.any([request.signal, generation.signal]);
+	const resolved = await resolveModel(modelId, locals.user!.id, { requestId, signal });
 	if (!resolved.ok) return resolved.response;
 
 	const { model, provider } = resolved;
@@ -37,6 +56,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
 		const result = streamText({
 			model,
+			abortSignal: signal,
 			system: 'You are a helpful assistant. Always respond in English.',
 			messages: await convertToModelMessages(messages),
 			onChunk: () => {
@@ -62,7 +82,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			}
 		});
 		response.headers.set('x-request-id', requestId);
-		return response;
+		return cancelOnDisconnect(response, generation);
 	} catch (e) {
 		const isOllamaConn =
 			provider === 'ollama' &&

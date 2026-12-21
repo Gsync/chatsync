@@ -1,4 +1,4 @@
-import { generateObject, generateText } from 'ai';
+import { generateObject, generateText, type LanguageModel } from 'ai';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { getConversation } from '$lib/server/services/conversation';
 import {
@@ -7,7 +7,7 @@ import {
 	getMessageWithResponses
 } from '$lib/server/services/evaluation';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
-import { JudgeResultSchema } from '$lib/server/services/evaluation/schema';
+import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import type { RequestHandler } from './$types';
 import type { RubricCriterion } from '$lib/types/database';
@@ -53,6 +53,61 @@ Respond with ONLY a JSON object matching this exact shape:
   "ranking": [{ "responseRef": "A", "rank": 1 }],
   "verdict": "One or two sentence overall comparison."
 }`;
+}
+
+async function runJudge(options: {
+	model: LanguageModel;
+	prompt: string;
+	abortSignal: AbortSignal;
+}): Promise<JudgeResult | null> {
+	const input = {
+		...options,
+		system: 'You are an impartial LLM response evaluator. Output only valid JSON matching the requested schema. No prose, no markdown fences.',
+		temperature: 0
+	};
+
+	try {
+		const result = await generateObject({ ...input, schema: JudgeResultSchema });
+		return result.object;
+	} catch {
+		options.abortSignal.throwIfAborted();
+	}
+
+	try {
+		const result = await generateText(input);
+		return JudgeResultSchema.safeParse(extractJson(result.text)).data ?? null;
+	} catch {
+		options.abortSignal.throwIfAborted();
+		return null;
+	}
+}
+
+function evaluationResponse(
+	requestId: string,
+	generation: AbortController,
+	evaluate: () => Promise<Response>
+): Response {
+	// Return a reader before inference so SvelteKit can cancel it on disconnect.
+	const body = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			const result = await evaluate().catch((error: unknown) => {
+				if (generation.signal.aborted) return;
+				console.error(`[${requestId}] Evaluation failed:`, error);
+				return apiFail('INTERNAL', 'Evaluation failed', { requestId });
+			});
+			if (!result) return;
+			const bytes = new Uint8Array(await result.arrayBuffer());
+			if (generation.signal.aborted) return;
+			controller.enqueue(bytes);
+			controller.close();
+		},
+		cancel() {
+			generation.abort();
+		}
+	});
+	return new Response(body, {
+		headers: { 'content-type': 'application/json', 'x-request-id': requestId }
+	});
 }
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -135,81 +190,52 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		const rubric = await getUserRubric(userId);
 
 		// Resolve judge model
-		const resolved = await resolveModel(judgeModelId, userId, requestId);
+		const generation = new AbortController();
+		const signal = AbortSignal.any([request.signal, generation.signal]);
+		const resolved = await resolveModel(judgeModelId, userId, { requestId, signal });
 		if (!resolved.ok) return resolved.response;
 
 		const { model, provider: judgeProvider, modelName: judgeModelName } = resolved;
 
-		// Build prompt
-		const judgePrompt = buildJudgePrompt(history, panes, rubric);
-		const systemPrompt =
-			'You are an impartial LLM response evaluator. Output only valid JSON matching the requested schema. No prose, no markdown fences.';
-
-		// Abort signal
-		const signal = request.signal;
-
-		let judgeResult;
-
-		// Try generateObject first; fall back to generateText + extractJson
-		try {
-			const result = await generateObject({
+		return evaluationResponse(requestId, generation, async () => {
+			const judgeResult = await runJudge({
 				model,
-				schema: JudgeResultSchema,
-				system: systemPrompt,
-				prompt: judgePrompt,
-				temperature: 0,
+				prompt: buildJudgePrompt(history, panes, rubric),
 				abortSignal: signal
 			});
-			judgeResult = result.object;
-		} catch {
-			try {
-				const result = await generateText({
-					model,
-					system: systemPrompt,
-					prompt: judgePrompt,
-					temperature: 0,
-					abortSignal: signal
-				});
-				const parsed = JudgeResultSchema.safeParse(extractJson(result.text));
-				if (!parsed.success) throw new Error('Judge output did not match schema');
-				judgeResult = parsed.data;
-			} catch {
+			signal.throwIfAborted();
+			if (!judgeResult) {
 				return apiFail(
 					'UPSTREAM',
 					"The judge model couldn't produce a valid evaluation — try a different judge.",
-					{ status: 502, headers: { 'x-request-id': requestId }, requestId }
+					{ requestId }
 				);
 			}
-		}
 
-		// Persist evaluation
-		const evaluation = await addEvaluation(
-			params.messageId,
-			params.id,
-			judgeModelId,
-			judgeProvider,
-			judgeModelName,
-			rubric,
-			judgeResult,
-			refToResponseId,
-			paneModelIds
-		);
+			const evaluation = await addEvaluation(
+				params.messageId,
+				params.id,
+				judgeModelId,
+				judgeProvider,
+				judgeModelName,
+				rubric,
+				judgeResult,
+				refToResponseId,
+				paneModelIds
+			);
 
-		// Map refs back to real response IDs in the result
-		const responseWithIds = {
-			...evaluation,
-			scores: evaluation.scores.map((s) => ({
-				...s,
-				modelId: paneModelIds.get(
-					[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
-				)
-			}))
-		};
+			// Map refs back to real response IDs in the result
+			const responseWithIds = {
+				...evaluation,
+				scores: evaluation.scores.map((s) => ({
+					...s,
+					modelId: paneModelIds.get(
+						[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
+					)
+				}))
+			};
 
-		return apiOk(responseWithIds, {
-			status: 201,
-			headers: { 'x-request-id': requestId },
-			requestId
+			return apiOk(responseWithIds, { requestId });
 		});
 	} catch (e) {
 		console.error(`[${requestId}] Evaluation failed:`, e);

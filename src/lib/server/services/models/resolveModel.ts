@@ -58,7 +58,7 @@ export type ResolveModelResult =
 export async function resolveModel(
 	modelId: string,
 	userId: string,
-	requestId: string
+	{ requestId, signal }: { requestId: string; signal: AbortSignal }
 ): Promise<ResolveModelResult> {
 	const [provider, ...modelParts] = modelId.split(':');
 	const modelName = modelParts.join(':');
@@ -90,7 +90,14 @@ export async function resolveModel(
 				})
 			};
 		}
-		const ollama = createOllama({ baseURL: env.OLLAMA_BASE_URL });
+		const ollama = createOllama({
+			baseURL: env.OLLAMA_BASE_URL,
+			// The Ollama provider does not forward the AI SDK's abort signal.
+			fetch: (input, init) => fetch(input, {
+				...init,
+				signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
+			})
+		});
 		return { ok: true, model: ollama(modelName), provider, modelName };
 	}
 
