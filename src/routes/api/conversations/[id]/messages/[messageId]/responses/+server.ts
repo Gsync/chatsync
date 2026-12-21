@@ -26,6 +26,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
+		if (!conversation.messages.some((m) => m.id === params.messageId)) {
+			return apiFail('NOT_FOUND', 'Message not found', {
+				status: 404,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
 		const body = await request.json().catch(() => null);
 		if (!body || !Array.isArray(body.responses) || body.responses.length === 0) {
 			return apiFail('BAD_REQUEST', 'Missing or invalid responses array', {

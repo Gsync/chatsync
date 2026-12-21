@@ -17,6 +17,14 @@ export const GET: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
+		if (!conversation.messages.some((m) => m.id === params.messageId)) {
+			return apiFail('NOT_FOUND', 'Message not found', {
+				status: 404,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
 		const evaluationHistory = await getEvaluationsForMessage(params.messageId);
 		return apiOk(evaluationHistory, { headers: { 'x-request-id': requestId }, requestId });
 	} catch (e) {

@@ -18,6 +18,12 @@ vi.mock('$lib/server/services/conversation', () => ({
 	addAssistantResponse: vi.fn()
 }));
 
+vi.mock('$lib/server/services/evaluation', () => ({
+	getEvaluationsForMessage: vi.fn()
+}));
+
+import { GET as evaluationsGET } from './[id]/messages/[messageId]/evaluations/+server';
+import { getEvaluationsForMessage } from '$lib/server/services/evaluation';
 import { GET as listGET, POST as listPOST } from './+server';
 import { GET as detailGET, DELETE as detailDELETE } from './[id]/+server';
 import { POST as messagesPOST } from './[id]/messages/+server';
@@ -232,9 +238,30 @@ describe('POST /api/conversations/:id/messages', () => {
 	});
 });
 
+const outsideMessageIds = ['other-conversation-message', 'missing'];
+
 describe('POST /api/conversations/:id/messages/:mid/responses', () => {
+	beforeEach(() => {
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
+		vi.mocked(addAssistantResponse).mockClear();
+	});
+
+	it.each(outsideMessageIds)('rejects %s before saving', async (messageId) => {
+		const response = await responsesPOST(
+			makeEvent({
+				params: { id: 'c1', messageId },
+				request: makeJsonRequest('http://localhost', {
+					responses: [{ modelId: 'x:y', content: 'hi' }]
+				})
+			})
+		);
+
+		expect(response.status).toBe(404);
+		expect((await response.json()).error.code).toBe('NOT_FOUND');
+		expect(addAssistantResponse).not.toHaveBeenCalled();
+	});
+
 	it('saves responses and returns 201', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 		const saved = { id: 'r1', modelId: 'deepseek:chat' };
 		vi.mocked(addAssistantResponse).mockResolvedValue(saved as never);
 
@@ -267,7 +294,6 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 	});
 
 	it('returns 400 when responses array is missing', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 
 		const response = await responsesPOST(
 			makeEvent({
@@ -281,7 +307,6 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 	});
 
 	it('returns 400 when a response is missing modelId', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 
 		const response = await responsesPOST(
 			makeEvent({
@@ -297,7 +322,6 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 	});
 
 	it('returns 400 when a response is missing content', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 
 		const response = await responsesPOST(
 			makeEvent({
@@ -311,7 +335,6 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 	});
 
 	it('passes token metrics to addAssistantResponse', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 		vi.mocked(addAssistantResponse).mockResolvedValue({ id: 'r1' } as never);
 
 		await responsesPOST(
@@ -344,7 +367,6 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 	});
 
 	it('returns 500 when service throws', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1' } as never);
 		vi.mocked(addAssistantResponse).mockRejectedValue(new Error('db error'));
 
 		const response = await responsesPOST(
@@ -356,5 +378,31 @@ describe('POST /api/conversations/:id/messages/:mid/responses', () => {
 			})
 		);
 		expect(response.status).toBe(500);
+	});
+});
+
+describe('GET /api/conversations/:id/messages/:mid/evaluations', () => {
+	beforeEach(() => {
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
+		vi.mocked(getEvaluationsForMessage).mockClear();
+	});
+
+	it('returns evaluation history for a message in the conversation', async () => {
+		const history = [{ id: 'e1', messageId: 'm1' }];
+		vi.mocked(getEvaluationsForMessage).mockResolvedValue(history as never);
+
+		const response = await evaluationsGET(makeEvent({ params: { id: 'c1', messageId: 'm1' } }));
+
+		expect(response.status).toBe(200);
+		expect((await response.json()).data).toEqual(history);
+		expect(getEvaluationsForMessage).toHaveBeenCalledWith('m1');
+	});
+
+	it.each(outsideMessageIds)('rejects %s before reading history', async (messageId) => {
+		const response = await evaluationsGET(makeEvent({ params: { id: 'c1', messageId } }));
+
+		expect(response.status).toBe(404);
+		expect((await response.json()).error.code).toBe('NOT_FOUND');
+		expect(getEvaluationsForMessage).not.toHaveBeenCalled();
 	});
 });
