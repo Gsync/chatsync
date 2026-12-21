@@ -36,8 +36,8 @@
 			</IconButton>
 		</div>
 		<div class="flex items-center gap-2">
-			<div class="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800">
-				<svg class="h-4 w-4 text-emerald-500" fill="currentColor" viewBox="0 0 24 24">
+			<div class="flex h-5 w-5 items-center justify-center">
+				<svg class="h-5 w-5 text-emerald-500" fill="currentColor" viewBox="0 0 24 24">
 					<path
 						d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
 					/>
@@ -53,13 +53,21 @@
 				setThirdPaneActive(!thirdPane);
 			}}
 			disabled={!canToggle}
-			title={thirdPane ? 'Remove chat model' : 'New chat model'}
-			class="ml-auto flex h-6 w-6 items-center justify-center rounded text-xl font-medium transition-colors
+			title={thirdPane ? 'Remove model' : 'Add model'}
+			class="ml-auto flex h-10 shrink-0 items-center justify-center gap-2 rounded px-3 text-sm font-medium transition-colors
 				{canToggle
 				? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
 				: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
 		>
-			{thirdPane ? '−' : '+'}
+			<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+				<path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					stroke-width="2"
+					d={thirdPane ? 'M4 12h16' : 'M12 4v16m8-8H4'}
+				/>
+			</svg>
+			<span>{thirdPane ? 'Remove model' : 'Add model'}</span>
 		</button>
 	</header>
 
