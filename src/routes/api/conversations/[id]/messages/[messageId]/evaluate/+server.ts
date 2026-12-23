@@ -241,15 +241,19 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			// Map refs back to real response IDs in the result
 			const responseWithIds = {
 				...evaluation,
-				scores: evaluation.scores.map((s) => ({
-					...s,
-					assistantResponse: {
-						modelName: turn.responses.find((r) => r.id === s.assistantResponseId)?.modelName
-					},
-					modelId: paneModelIds.get(
-						[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
-					)
-				}))
+				scores: evaluation.scores.map((s) => {
+					const response = turn.responses.find((r) => r.id === s.assistantResponseId);
+					return {
+						...s,
+						assistantResponse: {
+							modelName: response?.modelName,
+							createdAt: response?.createdAt
+						},
+						modelId: paneModelIds.get(
+							[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
+						)
+					};
+				})
 			};
 
 			return apiOk(responseWithIds, { requestId });

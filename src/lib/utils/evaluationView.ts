@@ -42,23 +42,30 @@ function buildHeadline(columns: ScoreColumn[]): string | null {
 	return winners.length === 1 ? `${winners[0]} wins` : `Tie: ${winners.join(' and ')}`;
 }
 
+function savedAt(score: Score): number {
+	return new Date(score.assistantResponse?.createdAt ?? 0).getTime();
+}
+
+// Responses are saved in pane order, but the judge returns scores in any order.
+export function sortByPane(scores: Score[]): Score[] {
+	return [...scores].sort((a, b) => savedAt(a) - savedAt(b));
+}
+
 export function buildEvaluationView(run: EvaluationWithScores): EvaluationView {
 	const names = buildNames(run);
 	const nameByRef = new Map(run.scores.map((s) => [findRef(s, run), names.get(s.id)!]));
 	const withNames = (text: string): string =>
 		text.replace(/\b[Rr]esponse ([A-E])\b/g, (match, ref: string) => nameByRef.get(ref) ?? match);
 
-	const columns = run.scores
-		.map((score) => ({
-			id: score.id,
-			name: names.get(score.id)!,
-			rank: score.rank,
-			overall: score.overall,
-			summary: score.summary && withNames(score.summary),
-			isSelfEvaluated: score.isSelfEvaluated,
-			criteria: score.criteria.map((c) => ({ ...c, justification: withNames(c.justification) }))
-		}))
-		.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.overall - a.overall);
+	const columns = sortByPane(run.scores).map((score) => ({
+		id: score.id,
+		name: names.get(score.id)!,
+		rank: score.rank,
+		overall: score.overall,
+		summary: score.summary && withNames(score.summary),
+		isSelfEvaluated: score.isSelfEvaluated,
+		criteria: score.criteria.map((c) => ({ ...c, justification: withNames(c.justification) }))
+	}));
 
 	return {
 		columns,

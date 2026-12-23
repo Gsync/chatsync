@@ -31,7 +31,7 @@ export type { ContentBlock, RubricCriterion, CriterionScore, RankingEntry };
 
 // Evaluation with scores (full result for a run)
 export type EvaluationWithScores = Evaluation & {
-	scores: (EvaluationScore & { assistantResponse?: { modelName: string } })[];
+	scores: (EvaluationScore & { assistantResponse?: { modelName: string; createdAt: Date } })[];
 };
 
 // Composite types for queries

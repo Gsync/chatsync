@@ -30,7 +30,6 @@
 	let availableModels = $derived(getAvailableModels());
 
 	const pickerId = $props.id();
-	let runAfterSelect = $state(false);
 	let historyRuns = $state<EvaluationWithScores[]>([]);
 	let historyLoading = $state(false);
 	let historyLoaded = $state(false);
@@ -74,9 +73,7 @@
 	}
 
 	async function handleJudgeSelect(modelId: string) {
-		const shouldRun = runAfterSelect;
 		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
-		if (!shouldRun) return;
 		reEvalError = null;
 		const result = await evaluateTurn(conversationId, messageId, modelId);
 		if (result.error === 'Cancelled') return;
@@ -114,13 +111,13 @@
 
 <!-- Drawer -->
 <div
-	class="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-950 shadow-2xl"
+	class="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85vh] max-w-6xl overflow-y-auto rounded-t-2xl border border-b-0 border-zinc-800 bg-zinc-950 shadow-2xl"
 	role="dialog"
 	aria-modal="true"
 	aria-label="Evaluation comparison"
 >
 	<!-- Handle -->
-	<div class="sticky top-0 z-10 mx-auto max-w-6xl bg-zinc-950 px-4 pt-3 pb-2">
+	<div class="sticky top-0 z-10 bg-zinc-950 px-4 pt-3 pb-2">
 		<div class="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-700"></div>
 
 		<!-- Header row -->
@@ -162,15 +159,6 @@
 			</div>
 
 			<div class="flex items-center gap-2">
-				<button
-					popovertarget={pickerId}
-					onclick={() => (runAfterSelect = false)}
-					disabled={evaluating}
-					class="max-w-56 truncate rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-40"
-					aria-label="Change judge model"
-				>
-					Next judge: {availableModels.find((model) => model.id === judgeModelId)?.name ?? judgeModelId ?? 'none'}
-				</button>
 				<ModelSelector
 					popoverId={pickerId}
 					{modelsByProvider}
@@ -188,7 +176,6 @@
 				{:else}
 					<button
 						popovertarget={pickerId}
-						onclick={() => (runAfterSelect = true)}
 						class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
 					>
 						Re-evaluate
@@ -214,13 +201,29 @@
 	</div>
 
 	<!-- Body -->
-	<div class="mx-auto max-w-6xl px-4 pb-6">
+	<div class="px-4 pb-6">
 		{#if reEvalError}
 			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{reEvalError}</div>
 		{/if}
 
 		{#if evaluating}
-			<div class="py-8 text-center text-sm text-zinc-400">Evaluating…</div>
+			<div
+				role="status"
+				class="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400"
+			>
+				<svg
+					class="h-4 w-4 animate-spin text-emerald-500"
+					fill="none"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+				>
+					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+					></circle>
+					<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+					></path>
+				</svg>
+				Evaluating…
+			</div>
 		{/if}
 		{#if view}
 			<!-- Verdict -->
