@@ -58,6 +58,11 @@
 	// Radar/bars datasets — one per pane
 	const PANE_COLORS = ['#10b981', '#3b82f6', '#f59e0b'];
 
+	function paneLabel(score: EvaluationWithScores['scores'][number], index: number) {
+		const modelName = score.assistantResponse?.modelName;
+		return modelName ? `Pane ${index + 1} · ${modelName}` : `Pane ${index + 1}`;
+	}
+
 	let criteria = $derived.by(() => {
 		const first = displayedRun?.scores?.[0];
 		return first?.criteria.map((c) => c.criterion) ?? [];
@@ -66,7 +71,7 @@
 	let datasets = $derived.by(() => {
 		if (!displayedRun) return [];
 		return (displayedRun.scores ?? []).map((score, i) => ({
-			label: `Pane ${i + 1}`,
+			label: paneLabel(score, i),
 			scores: score.criteria.map((c) => c.score),
 			color: PANE_COLORS[i % PANE_COLORS.length]
 		}));
@@ -275,7 +280,7 @@
 				{#each displayedRun.scores ?? [] as score, i (score.id)}
 					<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
 						<div class="mb-2 flex items-center justify-between">
-							<span class="text-xs font-medium text-zinc-300">Pane {i + 1}</span>
+							<span class="min-w-0 truncate text-xs font-medium text-zinc-300">{paneLabel(score, i)}</span>
 							<div class="flex items-center gap-1.5">
 								{#if score.rank !== null}
 									<span

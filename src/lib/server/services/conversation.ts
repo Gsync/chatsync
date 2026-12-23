@@ -43,7 +43,7 @@ export async function getConversation(
 			const eval_ = await db.query.evaluations.findFirst({
 				where: eq(evaluations.messageId, messageId),
 				orderBy: [desc(evaluations.createdAt)],
-				with: { scores: true }
+				with: { scores: { with: { assistantResponse: { columns: { modelName: true } } } } }
 			});
 			if (eval_) latestEvalsByMessage.set(messageId, eval_ as EvaluationWithScores);
 		}

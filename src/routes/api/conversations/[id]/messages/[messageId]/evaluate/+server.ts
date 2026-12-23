@@ -229,6 +229,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				...evaluation,
 				scores: evaluation.scores.map((s) => ({
 					...s,
+					assistantResponse: {
+						modelName: turn.responses.find((r) => r.id === s.assistantResponseId)?.modelName
+					},
 					modelId: paneModelIds.get(
 						[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
 					)

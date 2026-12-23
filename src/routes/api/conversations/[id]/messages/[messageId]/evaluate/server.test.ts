@@ -21,8 +21,8 @@ vi.mock('$lib/server/services/evaluation', () => ({
 	getUserRubric: async () => [],
 	getMessageWithResponses: async () => ({
 		responses: [
-			{ id: 'a', modelId: 'first', content: 'One' },
-			{ id: 'b', modelId: 'second', content: 'Two' }
+			{ id: 'a', modelId: 'first', modelName: 'First', content: 'One' },
+			{ id: 'b', modelId: 'second', modelName: 'Second', content: 'Two' }
 		]
 	}),
 	addEvaluation: mocks.addEvaluation
@@ -94,6 +94,13 @@ it.each([false, true])('saves one valid evaluation (fallback %s)', async (fallba
 	expect(mocks.generateText).toHaveBeenCalledTimes(fallback ? 1 : 0);
 	expect(mocks.addEvaluation).toHaveBeenCalledOnce();
 	expect(mocks.addEvaluation.mock.lastCall![6]).toEqual(verdict);
+});
+
+it('names the model that produced each scored response', async () => {
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	mocks.addEvaluation.mockResolvedValue({ id: 'saved', scores: [{ assistantResponseId: 'b' }] });
+	const response = await evaluate();
+	expect((await response.json()).data.scores[0].assistantResponse).toEqual({ modelName: 'Second' });
 });
 
 it('returns an upstream error envelope when both judge outputs fail', async () => {

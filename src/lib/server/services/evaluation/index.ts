@@ -79,7 +79,7 @@ export async function getLatestEvaluationForMessage(
 	const result = await db.query.evaluations.findFirst({
 		where: eq(evaluations.messageId, messageId),
 		orderBy: [desc(evaluations.createdAt)],
-		with: { scores: true }
+		with: { scores: { with: { assistantResponse: { columns: { modelName: true } } } } }
 	});
 	return result ?? null;
 }
@@ -90,7 +90,7 @@ export async function getEvaluationsForMessage(
 	const results = await db.query.evaluations.findMany({
 		where: eq(evaluations.messageId, messageId),
 		orderBy: [desc(evaluations.createdAt)],
-		with: { scores: true }
+		with: { scores: { with: { assistantResponse: { columns: { modelName: true } } } } }
 	});
 	return results;
 }
@@ -101,7 +101,7 @@ export async function getMessageWithResponses(
 ): Promise<{
 	messageId: string;
 	conversationId: string;
-	responses: { id: string; modelId: string; content: string }[];
+	responses: { id: string; modelId: string; modelName: string; content: string }[];
 } | null> {
 	const msg = await db.query.messages.findFirst({
 		where: and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)),
@@ -119,6 +119,7 @@ export async function getMessageWithResponses(
 		responses: msg.assistantResponses.map((r) => ({
 			id: r.id,
 			modelId: r.modelId,
+			modelName: r.modelName,
 			content: r.content
 				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
 				.map((b) => b.text)
