@@ -16,7 +16,7 @@ const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
 
 function buildJudgePrompt(
 	conversationHistory: { role: string; text: string }[],
-	panes: { ref: string; modelId: string; content: string }[],
+	panes: { ref: string; content: string }[],
 	rubric: RubricCriterion[]
 ): string {
 	const historyText = conversationHistory
@@ -28,7 +28,7 @@ function buildJudgePrompt(
 		.join('\n');
 
 	const responsesText = panes
-		.map((p) => `### Response ${p.ref} (${p.modelId})\n${p.content}`)
+		.map((p) => `### Response ${p.ref}\n${p.content}`)
 		.join('\n\n');
 
 	return `You are an impartial judge evaluating LLM responses. Score each response on the rubric below (1–5 per criterion) and rank them.
@@ -41,6 +41,8 @@ ${responsesText}
 
 ## Rubric
 ${rubricText}
+
+In every justification, summary and verdict, refer to responses in full as "Response A", "Response B" and so on, never as a bare letter.
 
 Respond with ONLY a JSON object matching this exact shape:
 {
@@ -192,7 +194,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const ref = refs[i];
 			refToResponseId.set(ref, r.id);
 			paneModelIds.set(ref, r.modelId);
-			return { ref, modelId: r.modelId, content: r.content };
+			return { ref, content: r.content };
 		});
 
 		// Load rubric

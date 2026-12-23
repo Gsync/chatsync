@@ -102,6 +102,15 @@ it('disables thinking for the judge model', async () => {
 	expect(mocks.resolveModel.mock.lastCall![2].think).toBe(false);
 });
 
+it('hides model identities from the judge', async () => {
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	await evaluate();
+	const { prompt } = mocks.generateObject.mock.lastCall![0];
+	expect(prompt).toContain('### Response A\nOne');
+	expect(prompt).toContain('### Response B\nTwo');
+	expect(prompt).not.toMatch(/first|second/i);
+});
+
 it('stops the whole evaluation after 3 minutes without retrying or saving', async () => {
 	const deadline = new AbortController();
 	const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);

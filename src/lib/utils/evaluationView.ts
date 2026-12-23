@@ -19,8 +19,10 @@ export interface EvaluationView {
 
 type Score = EvaluationWithScores['scores'][number];
 
-// Response refs (A, B, …) aren't stored on scores, so recover them through an unambiguous rank.
 function findRef(score: Score, run: EvaluationWithScores): string | null {
+	const entry = run.ranking.find((e) => e.assistantResponseId === score.assistantResponseId);
+	if (entry) return entry.responseRef;
+	// Older runs don't store the response id, so recover the ref through an unambiguous rank.
 	const sameRank = run.ranking.filter((entry) => entry.rank === score.rank);
 	return sameRank.length === 1 ? sameRank[0].responseRef : null;
 }

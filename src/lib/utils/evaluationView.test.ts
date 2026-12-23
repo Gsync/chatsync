@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { EvaluationWithScores } from '$lib/types/database';
-import { overallScore } from './evaluationView';
+import { buildEvaluationView, overallScore } from './evaluationView';
 
 type Score = EvaluationWithScores['scores'][number];
 
@@ -32,4 +32,30 @@ test('overall score is rounded to one decimal', () => {
 
 test('overall score falls back to the judge when it scored no criteria', () => {
 	expect(overallScore(makeScore(3, []))).toBe(3);
+});
+
+test('names tied responses in the judge text', () => {
+	const tied = ['First', 'Second'].map((modelName, i) => ({
+		...makeScore(5, [5]),
+		id: modelName,
+		assistantResponseId: modelName,
+		assistantResponse: { modelName, createdAt: new Date(i) }
+	}));
+	const run: EvaluationWithScores = {
+		id: 'evaluation',
+		messageId: 'message',
+		conversationId: 'conversation',
+		judgeModelId: 'ollama:judge',
+		judgeProvider: 'ollama',
+		judgeModelName: 'judge',
+		rubric: [],
+		ranking: [
+			{ responseRef: 'A', rank: 1, assistantResponseId: 'Second' },
+			{ responseRef: 'B', rank: 1, assistantResponseId: 'First' }
+		],
+		verdict: 'Response A matches Response B.',
+		createdAt: new Date(0),
+		scores: tied
+	};
+	expect(buildEvaluationView(run).verdict).toBe('Second matches First.');
 });

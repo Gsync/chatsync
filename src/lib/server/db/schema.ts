@@ -24,6 +24,7 @@ export type CriterionScore = {
 export type RankingEntry = {
 	responseRef: string;
 	rank: number;
+	assistantResponseId?: string;
 };
 
 // better-auth managed tables

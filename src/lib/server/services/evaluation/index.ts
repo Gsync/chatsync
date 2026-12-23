@@ -46,7 +46,10 @@ export async function addEvaluation(
 				judgeProvider,
 				judgeModelName,
 				rubric,
-				ranking: judgeResult.ranking,
+				ranking: judgeResult.ranking.map((entry) => ({
+					...entry,
+					assistantResponseId: refToResponseId.get(entry.responseRef)
+				})),
 				verdict: judgeResult.verdict
 			})
 			.returning();
