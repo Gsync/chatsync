@@ -1,0 +1,69 @@
+import type { CriterionScore, EvaluationWithScores } from '$lib/types/database';
+
+export interface ScoreColumn {
+	id: string;
+	name: string;
+	rank: number | null;
+	overall: number;
+	summary: string | null;
+	isSelfEvaluated: boolean;
+	criteria: CriterionScore[];
+}
+
+export interface EvaluationView {
+	columns: ScoreColumn[];
+	criteria: string[];
+	headline: string | null;
+	verdict: string | null;
+}
+
+type Score = EvaluationWithScores['scores'][number];
+
+// Response refs (A, B, …) aren't stored on scores, so recover them through an unambiguous rank.
+function findRef(score: Score, run: EvaluationWithScores): string | null {
+	const sameRank = run.ranking.filter((entry) => entry.rank === score.rank);
+	return sameRank.length === 1 ? sameRank[0].responseRef : null;
+}
+
+function buildNames(run: EvaluationWithScores): Map<string, string> {
+	const modelNames = run.scores.map((s) => s.assistantResponse?.modelName ?? 'Unknown model');
+	return new Map(
+		run.scores.map((score, i) => {
+			const name = modelNames[i];
+			const isDuplicate = modelNames.filter((other) => other === name).length > 1;
+			return [score.id, isDuplicate ? `${name} (${findRef(score, run) ?? i + 1})` : name];
+		})
+	);
+}
+
+function buildHeadline(columns: ScoreColumn[]): string | null {
+	const winners = columns.filter((c) => c.rank === 1).map((c) => c.name);
+	if (winners.length === 0) return null;
+	return winners.length === 1 ? `${winners[0]} wins` : `Tie: ${winners.join(' and ')}`;
+}
+
+export function buildEvaluationView(run: EvaluationWithScores): EvaluationView {
+	const names = buildNames(run);
+	const nameByRef = new Map(run.scores.map((s) => [findRef(s, run), names.get(s.id)!]));
+	const withNames = (text: string): string =>
+		text.replace(/\b[Rr]esponse ([A-E])\b/g, (match, ref: string) => nameByRef.get(ref) ?? match);
+
+	const columns = run.scores
+		.map((score) => ({
+			id: score.id,
+			name: names.get(score.id)!,
+			rank: score.rank,
+			overall: score.overall,
+			summary: score.summary && withNames(score.summary),
+			isSelfEvaluated: score.isSelfEvaluated,
+			criteria: score.criteria.map((c) => ({ ...c, justification: withNames(c.justification) }))
+		}))
+		.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.overall - a.overall);
+
+	return {
+		columns,
+		criteria: [...new Set(columns.flatMap((c) => c.criteria.map((entry) => entry.criterion)))],
+		headline: buildHeadline(columns),
+		verdict: run.verdict && withNames(run.verdict)
+	};
+}

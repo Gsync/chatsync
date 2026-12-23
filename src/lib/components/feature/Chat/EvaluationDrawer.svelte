@@ -11,8 +11,9 @@
 	import { getAvailableModels } from '$lib/state/chatStore.svelte';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvaluationWithScores } from '$lib/types/database';
-	import RadarChart from './RadarChart.svelte';
-	import CriteriaBars from './CriteriaBars.svelte';
+	import { buildEvaluationView } from '$lib/utils/evaluationView';
+	import Markdown from 'svelte-exmarkdown';
+	import EvaluationTable from './EvaluationTable.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
@@ -28,7 +29,6 @@
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
 
-	let showBars = $state(false);
 	const pickerId = $props.id();
 	let runAfterSelect = $state(false);
 	let historyRuns = $state<EvaluationWithScores[]>([]);
@@ -55,27 +55,7 @@
 		return grouped;
 	});
 
-	// Radar/bars datasets — one per pane
-	const PANE_COLORS = ['#10b981', '#3b82f6', '#f59e0b'];
-
-	function paneLabel(score: EvaluationWithScores['scores'][number], index: number) {
-		const modelName = score.assistantResponse?.modelName;
-		return modelName ? `Pane ${index + 1} · ${modelName}` : `Pane ${index + 1}`;
-	}
-
-	let criteria = $derived.by(() => {
-		const first = displayedRun?.scores?.[0];
-		return first?.criteria.map((c) => c.criterion) ?? [];
-	});
-
-	let datasets = $derived.by(() => {
-		if (!displayedRun) return [];
-		return (displayedRun.scores ?? []).map((score, i) => ({
-			label: paneLabel(score, i),
-			scores: score.criteria.map((c) => c.score),
-			color: PANE_COLORS[i % PANE_COLORS.length]
-		}));
-	});
+	let view = $derived(displayedRun && buildEvaluationView(displayedRun));
 
 	async function loadHistory() {
 		if (historyLoaded) return;
@@ -140,7 +120,7 @@
 	aria-label="Evaluation comparison"
 >
 	<!-- Handle -->
-	<div class="sticky top-0 z-10 bg-zinc-950 px-4 pt-3 pb-2">
+	<div class="sticky top-0 z-10 mx-auto max-w-6xl bg-zinc-950 px-4 pt-3 pb-2">
 		<div class="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-700"></div>
 
 		<!-- Header row -->
@@ -149,25 +129,26 @@
 				<h2 class="text-sm font-semibold text-zinc-100">Evaluation</h2>
 
 				{#if displayedRun}
-					<span class="text-xs text-zinc-500">{formatDate(displayedRun.createdAt)}</span>
+					<span class="text-xs text-zinc-400">
+						{formatDate(displayedRun.createdAt)} · judged by {displayedRun.judgeModelName}
+					</span>
 				{/if}
 
 				<!-- History selector -->
-				<button
-					onclick={async () => {
-						await loadHistory();
-					}}
-					class="rounded px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
-					aria-label="Load evaluation history"
-				>
-					History
-				</button>
-
 				{#if historyLoading}
 					<span class="text-xs text-zinc-500">Loading…</span>
-				{:else if historyLoaded && historyRuns.length > 1}
+				{:else if !historyLoaded}
+					<button
+						onclick={loadHistory}
+						class="rounded px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+						aria-label="Load evaluation history"
+					>
+						History
+					</button>
+				{:else if historyRuns.length > 1}
 					<select
-						bind:value={selectedRunId}
+						value={displayedRun?.id}
+						onchange={(e) => (selectedRunId = e.currentTarget.value)}
 						class="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
 						aria-label="Select evaluation run"
 					>
@@ -175,6 +156,8 @@
 							<option value={run.id}>{formatDate(run.createdAt)} — {run.judgeModelName}</option>
 						{/each}
 					</select>
+				{:else}
+					<span class="text-xs text-zinc-500">No earlier runs</span>
 				{/if}
 			</div>
 
@@ -183,10 +166,10 @@
 					popovertarget={pickerId}
 					onclick={() => (runAfterSelect = false)}
 					disabled={evaluating}
-					class="max-w-40 truncate rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-40"
+					class="max-w-56 truncate rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800 disabled:opacity-40"
 					aria-label="Change judge model"
 				>
-					Judge: {availableModels.find((model) => model.id === judgeModelId)?.name ?? judgeModelId ?? 'none'}
+					Next judge: {availableModels.find((model) => model.id === judgeModelId)?.name ?? judgeModelId ?? 'none'}
 				</button>
 				<ModelSelector
 					popoverId={pickerId}
@@ -231,7 +214,7 @@
 	</div>
 
 	<!-- Body -->
-	<div class="px-4 pb-6">
+	<div class="mx-auto max-w-6xl px-4 pb-6">
 		{#if reEvalError}
 			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{reEvalError}</div>
 		{/if}
@@ -239,102 +222,20 @@
 		{#if evaluating}
 			<div class="py-8 text-center text-sm text-zinc-400">Evaluating…</div>
 		{/if}
-		{#if displayedRun}
+		{#if view}
 			<!-- Verdict -->
-			{#if displayedRun.verdict}
-				<p class="mb-4 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-300">
-					{displayedRun.verdict}
-				</p>
+			{#if view.headline || view.verdict}
+				<div class="my-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3">
+					{#if view.headline}
+						<p class="font-semibold text-zinc-100">{view.headline}</p>
+					{/if}
+					{#if view.verdict}
+						<div class="mt-1 text-sm text-zinc-300"><Markdown md={view.verdict} /></div>
+					{/if}
+				</div>
 			{/if}
 
-			<!-- Chart toggle -->
-			<div class="mb-3 flex items-center gap-2">
-				<button
-					onclick={() => (showBars = false)}
-					class="rounded px-2 py-0.5 text-xs transition-colors {!showBars
-						? 'bg-zinc-700 text-zinc-100'
-						: 'text-zinc-400 hover:bg-zinc-800'}"
-					aria-pressed={!showBars}
-				>
-					Radar
-				</button>
-				<button
-					onclick={() => (showBars = true)}
-					class="rounded px-2 py-0.5 text-xs transition-colors {showBars
-						? 'bg-zinc-700 text-zinc-100'
-						: 'text-zinc-400 hover:bg-zinc-800'}"
-					aria-pressed={showBars}
-				>
-					Bars
-				</button>
-			</div>
-
-			{#if !showBars}
-				<RadarChart {criteria} {datasets} />
-			{:else}
-				<CriteriaBars {criteria} {datasets} />
-			{/if}
-
-			<!-- Per-pane cards -->
-			<div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				{#each displayedRun.scores ?? [] as score, i (score.id)}
-					<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-3">
-						<div class="mb-2 flex items-center justify-between">
-							<span class="min-w-0 truncate text-xs font-medium text-zinc-300">{paneLabel(score, i)}</span>
-							<div class="flex items-center gap-1.5">
-								{#if score.rank !== null}
-									<span
-										class="rounded-full border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-xs tabular-nums text-zinc-300"
-									>
-										#{score.rank}
-									</span>
-								{/if}
-								<span
-									class="tabular-nums text-sm font-semibold {score.overall >= 4
-										? 'text-emerald-400'
-										: score.overall >= 3
-											? 'text-amber-400'
-											: 'text-red-400'}"
-								>
-									{score.overall}/5
-								</span>
-							</div>
-						</div>
-
-						{#if score.isSelfEvaluated}
-							<div
-								class="mb-2 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs text-zinc-500"
-							>
-								Self-evaluated
-							</div>
-						{/if}
-
-						{#if score.summary}
-							<p class="mb-2 text-xs text-zinc-400">{score.summary}</p>
-						{/if}
-
-						<div class="space-y-1">
-							{#each score.criteria as c (c.criterion)}
-								<div class="flex items-center justify-between gap-1">
-									<span class="min-w-0 truncate text-xs text-zinc-500">{c.criterion}</span>
-									<span
-										class="shrink-0 tabular-nums text-xs font-medium {c.score >= 4
-											? 'text-emerald-400'
-											: c.score >= 3
-												? 'text-amber-400'
-												: 'text-red-400'}"
-									>
-										{c.score}
-									</span>
-								</div>
-								{#if c.justification}
-									<p class="text-xs text-zinc-600 italic">{c.justification}</p>
-								{/if}
-							{/each}
-						</div>
-					</div>
-				{/each}
-			</div>
+			<EvaluationTable {view} />
 		{:else}
 			<p class="py-8 text-center text-sm text-zinc-500">No evaluation yet.</p>
 		{/if}
