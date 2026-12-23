@@ -1,6 +1,7 @@
 import { db } from '$lib/server/db';
 import { conversations, messages, assistantResponses, evaluations, evaluationScores } from '$lib/server/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
+import { WITH_SCORED_RESPONSES } from '$lib/server/services/evaluation';
 import type {
 	Conversation,
 	Message,
@@ -43,7 +44,7 @@ export async function getConversation(
 			const eval_ = await db.query.evaluations.findFirst({
 				where: eq(evaluations.messageId, messageId),
 				orderBy: [desc(evaluations.createdAt)],
-				with: { scores: { with: { assistantResponse: { columns: { modelName: true, createdAt: true } } } } }
+				with: WITH_SCORED_RESPONSES
 			});
 			if (eval_) latestEvalsByMessage.set(messageId, eval_ as EvaluationWithScores);
 		}

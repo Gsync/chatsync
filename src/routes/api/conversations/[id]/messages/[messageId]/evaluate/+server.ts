@@ -86,6 +86,10 @@ async function runJudge(options: {
 	}
 }
 
+function scoresEveryPane({ evaluations }: JudgeResult, panes: { ref: string }[]): boolean {
+	return panes.every(({ ref }) => evaluations.some((e) => e.responseRef === ref));
+}
+
 function evaluationResponse(
 	requestId: string,
 	generation: AbortController,
@@ -220,7 +224,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				abortSignal: signal
 			});
 			signal.throwIfAborted();
-			if (!judgeResult) {
+			if (!judgeResult || !scoresEveryPane(judgeResult, panes)) {
 				return apiFail(
 					'UPSTREAM',
 					"The judge model couldn't produce a valid evaluation — try a different judge.",
@@ -249,7 +253,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 						...s,
 						assistantResponse: {
 							modelName: response?.modelName,
-							createdAt: response?.createdAt
+							provider: response?.provider,
+							createdAt: response?.createdAt,
+							ttftMs: response?.ttftMs,
+							totalLatencyMs: response?.totalLatencyMs,
+							outputTokens: response?.outputTokens
 						},
 						modelId: paneModelIds.get(
 							[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''

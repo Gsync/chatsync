@@ -31,7 +31,10 @@ export type { ContentBlock, RubricCriterion, CriterionScore, RankingEntry };
 
 // Evaluation with scores (full result for a run)
 export type EvaluationWithScores = Evaluation & {
-	scores: (EvaluationScore & { assistantResponse?: { modelName: string; createdAt: Date } })[];
+	scores: (EvaluationScore & {
+		assistantResponse?: Pick<AssistantResponse, 'modelName' | 'createdAt'> &
+			Partial<Pick<AssistantResponse, 'provider' | 'ttftMs' | 'totalLatencyMs' | 'outputTokens'>>;
+	})[];
 };
 
 // Composite types for queries

@@ -28,7 +28,13 @@ vi.mock('$lib/server/services/evaluation', () => ({
 	addEvaluation: mocks.addEvaluation
 }));
 
-const verdict = { evaluations: [], ranking: [], verdict: 'Tie' };
+const verdict = {
+	evaluations: ['A', 'B'].map((responseRef) => ({
+		responseRef, criteria: [], overall: 4, summary: ''
+	})),
+	ranking: [],
+	verdict: 'Tie'
+};
 
 function evaluate(signal?: AbortSignal) {
 	const request = new Request('http://localhost/api/conversations/c/messages/m/evaluate', {
@@ -141,6 +147,17 @@ it('returns an upstream error envelope when both judge outputs fail', async () =
 	mocks.generateText.mockResolvedValue({ text: 'invalid' });
 	const response = await evaluate();
 	expect(response.status).toBe(200);
+	expect(await response.json()).toMatchObject({
+		ok: false, error: { code: 'UPSTREAM', requestId: 'test-id' }
+	});
+	expect(mocks.addEvaluation).not.toHaveBeenCalled();
+});
+
+it('rejects a judge result that does not score every response', async () => {
+	mocks.generateObject.mockResolvedValue({
+		object: { ...verdict, evaluations: verdict.evaluations.slice(0, 1) }
+	});
+	const response = await evaluate();
 	expect(await response.json()).toMatchObject({
 		ok: false, error: { code: 'UPSTREAM', requestId: 'test-id' }
 	});

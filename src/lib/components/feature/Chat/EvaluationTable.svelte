@@ -1,80 +1,156 @@
 <script lang="ts">
 	import Markdown from 'svelte-exmarkdown';
-	import type { EvaluationView } from '$lib/utils/evaluationView';
+	import InfoTooltip from '$lib/components/ui/InfoTooltip.svelte';
+	import type { CriterionRow, EvaluationView } from '$lib/utils/evaluationView';
 
-	let { view }: { view: EvaluationView } = $props();
+	let { view, showNotes }: { view: EvaluationView; showNotes: boolean } = $props();
 
-	const ROW_CLASS =
-		'grid gap-x-6 gap-y-3 py-4 md:grid-cols-[7rem_repeat(var(--columns),minmax(0,1fr))]';
-
-	function scoreColor(score: number): string {
-		if (score >= 4) return 'text-emerald-400';
-		if (score >= 3) return 'text-amber-400';
-		return 'text-red-400';
-	}
+	const CELL = 'border-t border-zinc-800 px-5 py-4 align-top font-normal';
+	const ROW_HEADER = 'border-t border-zinc-800 py-4 pr-5 align-top font-medium text-zinc-200';
+	const SECTION_HEADER = 'pt-8 pb-3 text-base font-semibold text-zinc-100';
 </script>
 
-<div class="divide-y divide-zinc-800" style:--columns={view.columns.length}>
-	<div class={ROW_CLASS}>
-		<div class="hidden md:block"></div>
-		{#each view.columns as column (column.id)}
-			<div class="min-w-0">
-				<div class="flex items-center gap-2">
-					{#if column.rank !== null}
-						<span class="text-xs text-zinc-400 tabular-nums">#{column.rank}</span>
-					{/if}
-					<h3 class="min-w-0 truncate text-sm font-semibold text-zinc-100" title={column.name}>
-						{column.name}
-					</h3>
-					{#if column.isSelfEvaluated}
-						<span
-							class="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300"
-							title="This model judged its own response, so its score may be biased"
-						>
-							Self-judged
-						</span>
-					{/if}
-					<span class="ml-auto text-sm font-semibold tabular-nums {scoreColor(column.overall)}">
-						{column.overall}/5
-					</span>
-				</div>
-				{#if column.summary}
-					<div class="mt-1 text-sm text-zinc-300"><Markdown md={column.summary} /></div>
-				{/if}
-			</div>
-		{/each}
-	</div>
+{#snippet notes(text: string)}
+	{#if showNotes && text}
+		<div class="mt-2 text-pretty text-zinc-400"><Markdown md={text} /></div>
+	{/if}
+{/snippet}
 
-	{#each view.criteria as criterion (criterion)}
-		<section class={ROW_CLASS}>
-			<h4 class="text-sm font-medium text-zinc-200">{criterion}</h4>
-			{#each view.columns as column (column.id)}
-				{@const entry = column.criteria.find((c) => c.criterion === criterion)}
-				<div class="min-w-0">
-					<div class="mb-0.5 truncate text-xs text-zinc-400 md:sr-only">{column.name}</div>
-					{#if entry}
-						<div class="flex items-center gap-2 {scoreColor(entry.score)}">
-							<div class="flex w-28 gap-1" aria-hidden="true">
-								{#each [1, 2, 3, 4, 5] as step (step)}
-									<span
-										class="h-1.5 flex-1 rounded-full {step <= entry.score
-											? 'bg-current'
-											: 'bg-zinc-800'}"
-									></span>
-								{/each}
-							</div>
-							<span class="text-sm font-medium tabular-nums">
-								{entry.score}<span class="sr-only"> out of 5</span>
-							</span>
-						</div>
-						{#if entry.justification}
-							<div class="mt-1 text-sm text-zinc-400"><Markdown md={entry.justification} /></div>
-						{/if}
-					{:else}
-						<span class="text-sm text-zinc-500">Not scored</span>
+{#snippet differenceRow(row: CriterionRow, isLast: boolean)}
+	<tr>
+		<th scope="row" class={ROW_HEADER}>{row.criterion}</th>
+		{#each view.columns as column, i (column.id)}
+			{@const entry = row.entries[i]}
+			<td
+				class="{CELL} {column.rank === 1 ? 'bg-emerald-400/10' : ''} {isLast ? 'rounded-b-xl' : ''}"
+			>
+				{#if entry}
+					<strong class="text-lg font-bold tabular-nums {entry.isBest ? 'text-emerald-300' : ''}">
+						{entry.score}<span class="sr-only"> out of 5</span>
+					</strong>
+					{#if entry.behind > 0}
+						<span class="text-zinc-400">{entry.behind} behind</span>
 					{/if}
-				</div>
+					{@render notes(entry.justification)}
+				{:else}
+					<span class="text-zinc-400">Not scored</span>
+				{/if}
+			</td>
+		{/each}
+	</tr>
+{/snippet}
+
+<div class="overflow-x-auto">
+	<table
+		class="w-full min-w-[calc(7rem+var(--columns)*14rem)] table-fixed border-separate border-spacing-0 text-left text-sm text-zinc-100"
+		style:--columns={view.columns.length}
+	>
+		<thead>
+			<tr>
+				<th scope="col" class="w-[16%] py-4 pr-5 align-top font-normal text-zinc-400">Overall</th>
+				{#each view.columns as column (column.id)}
+					<th
+						scope="col"
+						class="px-5 py-4 align-top font-normal {column.rank === 1
+							? 'rounded-t-xl bg-emerald-400/10'
+							: ''} {view.differences.length === 0 ? 'rounded-b-xl' : ''}"
+					>
+						<div class="flex items-center gap-1">
+							<span class="min-w-0 truncate text-[15px] font-semibold" title={column.name}>
+								{column.name}
+							</span>
+							{#if column.summary}
+								<InfoTooltip label="Judge's summary of {column.name}">
+									<Markdown md={column.summary} />
+								</InfoTooltip>
+							{/if}
+						</div>
+						<div
+							class="mt-1 text-[28px] leading-tight font-semibold tabular-nums {column.rank === 1
+								? 'text-emerald-300'
+								: 'text-zinc-300'}"
+						>
+							{column.overall}<span class="sr-only"> out of 5</span>
+						</div>
+						<div class="mt-1 {column.rank === 1 ? 'text-emerald-300' : 'text-zinc-400'}">
+							{column.rankLabel}{#if column.isSelfEvaluated}{column.rankLabel ? ', ' : ''}<span
+									class="text-amber-200">self-judged</span
+								>{/if}
+						</div>
+					</th>
+				{/each}
+			</tr>
+		</thead>
+
+		<tbody>
+			{#each view.differences as row, i (row.criterion)}
+				{@render differenceRow(row, i === view.differences.length - 1)}
 			{/each}
-		</section>
-	{/each}
+		</tbody>
+
+		{#if view.ties.length > 0}
+			<tbody>
+				<tr>
+					<th scope="rowgroup" colspan={view.columns.length + 1} class={SECTION_HEADER}>
+						{view.tiesHeading}
+					</th>
+				</tr>
+				{#each view.ties as row (row.criterion)}
+					<tr>
+						<th scope="row" class={ROW_HEADER}>{row.criterion}</th>
+						{#each view.columns as column, i (column.id)}
+							<td class={CELL}>
+								<strong class="font-bold tabular-nums">
+									{row.entries[i]?.score}<span class="sr-only"> out of 5</span>
+								</strong>
+								{@render notes(row.entries[i]?.justification ?? '')}
+							</td>
+						{/each}
+					</tr>
+				{/each}
+			</tbody>
+		{/if}
+
+		{#if view.metrics.length > 0}
+			<tbody>
+				<tr>
+					<th scope="rowgroup" colspan={view.columns.length + 1} class={SECTION_HEADER}>
+						Speed and length
+						{#if view.hasSharedLocalTiming}
+							<p class="mt-1 text-sm font-normal text-zinc-400">
+								Local models ran at the same time, so these times may not reflect their speed alone.
+							</p>
+						{/if}
+					</th>
+				</tr>
+				{#each view.metrics as metric (metric.label)}
+					<tr>
+						<th scope="row" class={ROW_HEADER}>{metric.label}</th>
+						{#each view.columns as column, i (column.id)}
+							{@const cell = metric.cells[i]}
+							<td class={CELL}>
+								{#if cell}
+									<div class="flex items-center gap-3 tabular-nums">
+										<span class={cell.isBest ? 'font-bold text-emerald-300' : ''}>{cell.text}</span>
+										{#if metric.label === 'Total time'}
+											<span class="flex-1" aria-hidden="true">
+												<span
+													class="block h-1.5 rounded-r {cell.isBest
+														? 'bg-emerald-400'
+														: 'bg-zinc-500'}"
+													style:width="{cell.share * 100}%"
+												></span>
+											</span>
+										{/if}
+									</div>
+								{:else}
+									<span class="text-zinc-400">Not recorded</span>
+								{/if}
+							</td>
+						{/each}
+					</tr>
+				{/each}
+			</tbody>
+		{/if}
+	</table>
 </div>

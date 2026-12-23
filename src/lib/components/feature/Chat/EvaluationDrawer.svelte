@@ -35,6 +35,7 @@
 	let historyLoaded = $state(false);
 	let selectedRunId = $state<string | null>(null);
 	let reEvalError = $state<string | null>(null);
+	let showNotes = $state(false);
 
 	// Derive displayed run (from history or current)
 	let displayedRun = $derived.by(() => {
@@ -117,27 +118,27 @@
 	aria-label="Evaluation comparison"
 >
 	<!-- Handle -->
-	<div class="sticky top-0 z-10 bg-zinc-950 px-4 pt-3 pb-2">
-		<div class="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-700"></div>
+	<div class="sticky top-0 z-10 bg-zinc-950 px-4 pt-3 pb-2 md:px-6">
+		<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-700"></div>
 
 		<!-- Header row -->
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<h2 class="text-sm font-semibold text-zinc-100">Evaluation</h2>
 
 				{#if displayedRun}
-					<span class="text-xs text-zinc-400">
+					<span class="text-sm text-zinc-400">
 						{formatDate(displayedRun.createdAt)} · judged by {displayedRun.judgeModelName}
 					</span>
 				{/if}
 
 				<!-- History selector -->
 				{#if historyLoading}
-					<span class="text-xs text-zinc-500">Loading…</span>
+					<span class="text-sm text-zinc-400">Loading…</span>
 				{:else if !historyLoaded}
 					<button
 						onclick={loadHistory}
-						class="rounded px-2 py-0.5 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+						class="min-h-11 cursor-pointer rounded-lg px-2.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
 						aria-label="Load evaluation history"
 					>
 						History
@@ -146,7 +147,7 @@
 					<select
 						value={displayedRun?.id}
 						onchange={(e) => (selectedRunId = e.currentTarget.value)}
-						class="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+						class="min-h-11 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 text-sm text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
 						aria-label="Select evaluation run"
 					>
 						{#each historyRuns as run (run.id)}
@@ -154,11 +155,11 @@
 						{/each}
 					</select>
 				{:else}
-					<span class="text-xs text-zinc-500">No earlier runs</span>
+					<span class="text-sm text-zinc-400">No earlier runs</span>
 				{/if}
 			</div>
 
-			<div class="flex items-center gap-2">
+			<div class="flex items-center gap-1">
 				<ModelSelector
 					popoverId={pickerId}
 					{modelsByProvider}
@@ -169,14 +170,14 @@
 				{#if evaluating}
 					<button
 						onclick={() => cancelEvaluation(messageId)}
-						class="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800"
+						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 hover:bg-zinc-800"
 					>
 						Cancel
 					</button>
 				{:else}
 					<button
 						popovertarget={pickerId}
-						class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
 					>
 						Re-evaluate
 					</button>
@@ -184,7 +185,7 @@
 
 				<button
 					onclick={closeDrawer}
-					class="rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+					class="flex size-11 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
 					aria-label="Close evaluation drawer"
 				>
 					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -201,7 +202,7 @@
 	</div>
 
 	<!-- Body -->
-	<div class="px-4 pb-6">
+	<div class="px-4 pb-10 md:px-6">
 		{#if reEvalError}
 			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{reEvalError}</div>
 		{/if}
@@ -226,19 +227,64 @@
 			</div>
 		{/if}
 		{#if view}
-			<!-- Verdict -->
-			{#if view.headline || view.verdict}
-				<div class="my-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3">
-					{#if view.headline}
-						<p class="font-semibold text-zinc-100">{view.headline}</p>
-					{/if}
-					{#if view.verdict}
-						<div class="mt-1 text-sm text-zinc-300"><Markdown md={view.verdict} /></div>
-					{/if}
+			<div class="flex flex-col gap-6 pt-4">
+				<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+					<div class="flex max-w-[700px] flex-[1_1_480px] flex-col gap-2">
+						{#if view.headline}
+							<h3 class="text-[28px] leading-tight font-semibold tracking-tight text-balance text-zinc-100">
+								{view.headline}
+							</h3>
+						{/if}
+						{#if view.verdict}
+							<div class="text-base text-pretty text-zinc-300"><Markdown md={view.verdict} /></div>
+						{/if}
+					</div>
+					<button
+						type="button"
+						onclick={() => (showNotes = !showNotes)}
+						aria-expanded={showNotes}
+						class="min-h-11 cursor-pointer rounded-lg border border-zinc-700 px-4.5 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+					>
+						{showNotes ? 'Hide notes' : 'Show notes'}
+					</button>
 				</div>
-			{/if}
 
-			<EvaluationTable {view} />
+				{#if view.columns.some((column) => column.isSelfEvaluated)}
+					<div
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-amber-400/10 py-1 pr-2 pl-4 text-sm text-amber-200"
+					>
+						<div class="flex min-h-11 items-center gap-2.5">
+							<svg
+								class="h-4.5 w-4.5 shrink-0"
+								fill="none"
+								stroke="currentColor"
+								viewBox="0 0 24 24"
+								aria-hidden="true"
+							>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"
+								/>
+							</svg>
+							<span>
+								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
+							</span>
+						</div>
+						{#if !evaluating}
+							<button
+								popovertarget={pickerId}
+								class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"
+							>
+								Try another judge
+							</button>
+						{/if}
+					</div>
+				{/if}
+
+				<EvaluationTable {view} {showNotes} />
+			</div>
 		{:else}
 			<p class="py-8 text-center text-sm text-zinc-500">No evaluation yet.</p>
 		{/if}

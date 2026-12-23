@@ -11,6 +11,23 @@ import type { RubricCriterion, EvaluationWithScores } from '$lib/types/database'
 import { DEFAULT_RUBRIC } from './schema';
 import type { JudgeResult } from './schema';
 
+export const WITH_SCORED_RESPONSES = {
+	scores: {
+		with: {
+			assistantResponse: {
+				columns: {
+					modelName: true,
+					provider: true,
+					createdAt: true,
+					ttftMs: true,
+					totalLatencyMs: true,
+					outputTokens: true
+				}
+			}
+		}
+	}
+} as const;
+
 export async function getUserRubric(userId: string): Promise<RubricCriterion[]> {
 	const prefs = await db.query.userPreferences.findFirst({
 		where: eq(userPreferences.userId, userId)
@@ -82,7 +99,7 @@ export async function getLatestEvaluationForMessage(
 	const result = await db.query.evaluations.findFirst({
 		where: eq(evaluations.messageId, messageId),
 		orderBy: [desc(evaluations.createdAt)],
-		with: { scores: { with: { assistantResponse: { columns: { modelName: true, createdAt: true } } } } }
+		with: WITH_SCORED_RESPONSES
 	});
 	return result ?? null;
 }
@@ -93,7 +110,7 @@ export async function getEvaluationsForMessage(
 	const results = await db.query.evaluations.findMany({
 		where: eq(evaluations.messageId, messageId),
 		orderBy: [desc(evaluations.createdAt)],
-		with: { scores: { with: { assistantResponse: { columns: { modelName: true, createdAt: true } } } } }
+		with: WITH_SCORED_RESPONSES
 	});
 	return results;
 }
@@ -108,8 +125,12 @@ export async function getMessageWithResponses(
 		id: string;
 		modelId: string;
 		modelName: string;
+		provider: string;
 		content: string;
 		createdAt: Date;
+		ttftMs: number | null;
+		totalLatencyMs: number | null;
+		outputTokens: number | null;
 	}[];
 } | null> {
 	const msg = await db.query.messages.findFirst({
@@ -129,11 +150,15 @@ export async function getMessageWithResponses(
 			id: r.id,
 			modelId: r.modelId,
 			modelName: r.modelName,
+			provider: r.provider,
 			content: r.content
 				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
 				.map((b) => b.text)
 				.join('\n'),
-			createdAt: r.createdAt
+			createdAt: r.createdAt,
+			ttftMs: r.ttftMs,
+			totalLatencyMs: r.totalLatencyMs,
+			outputTokens: r.outputTokens
 		}))
 	};
 }
