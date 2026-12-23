@@ -179,7 +179,55 @@
 			Back
 		</a>
 
-		<h1 class="mb-6 text-xl font-bold text-zinc-100">API Keys</h1>
+		<h2 class="mb-3 text-xl font-bold text-zinc-100">Local Providers</h2>
+
+		{#if localProvidersLoading}
+			<p class="text-sm text-zinc-500">Checking status...</p>
+		{:else}
+			<div class="space-y-3">
+				{#each Object.entries(localProviders) as [key, status]}
+					<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+						<div class="flex items-center justify-between">
+							<div>
+								<h3 class="text-sm font-medium text-zinc-100">{localProviderNames[key] ?? key}</h3>
+								{#if status.baseUrl}
+									<p class="mt-0.5 text-xs text-zinc-500">{status.baseUrl}</p>
+								{/if}
+							</div>
+							<div class="flex items-center gap-2">
+								{#if !status.configured}
+									<span class="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+										<span class="h-2 w-2 rounded-full bg-zinc-600"></span>
+										Not configured
+									</span>
+								{:else if status.running}
+									<span class="inline-flex items-center gap-1.5 text-xs text-green-400">
+										<span class="h-2 w-2 rounded-full bg-green-400"></span>
+										Running
+									</span>
+								{:else}
+									<span class="inline-flex items-center gap-1.5 text-xs text-red-400">
+										<span class="h-2 w-2 rounded-full bg-red-400"></span>
+										Not running
+									</span>
+								{/if}
+								<button
+									onclick={checkLocalProviders}
+									class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
+									title="Refresh status"
+								>
+									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+									</svg>
+								</button>
+							</div>
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
+
+		<h1 class="mb-6 mt-8 text-xl font-bold text-zinc-100">API Keys</h1>
 
 		{#if toastMessage}
 			<div
@@ -329,53 +377,5 @@
 				Reset to defaults
 			</button>
 		</div>
-
-		<h2 class="mb-3 mt-8 text-xl font-bold text-zinc-100">Local Providers</h2>
-
-		{#if localProvidersLoading}
-			<p class="text-sm text-zinc-500">Checking status...</p>
-		{:else}
-			<div class="space-y-3">
-				{#each Object.entries(localProviders) as [key, status]}
-					<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-						<div class="flex items-center justify-between">
-							<div>
-								<h3 class="text-sm font-medium text-zinc-100">{localProviderNames[key] ?? key}</h3>
-								{#if status.baseUrl}
-									<p class="mt-0.5 text-xs text-zinc-500">{status.baseUrl}</p>
-								{/if}
-							</div>
-							<div class="flex items-center gap-2">
-								{#if !status.configured}
-									<span class="inline-flex items-center gap-1.5 text-xs text-zinc-500">
-										<span class="h-2 w-2 rounded-full bg-zinc-600"></span>
-										Not configured
-									</span>
-								{:else if status.running}
-									<span class="inline-flex items-center gap-1.5 text-xs text-green-400">
-										<span class="h-2 w-2 rounded-full bg-green-400"></span>
-										Running
-									</span>
-								{:else}
-									<span class="inline-flex items-center gap-1.5 text-xs text-red-400">
-										<span class="h-2 w-2 rounded-full bg-red-400"></span>
-										Not running
-									</span>
-								{/if}
-								<button
-									onclick={checkLocalProviders}
-									class="rounded px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-zinc-800"
-									title="Refresh status"
-								>
-									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-									</svg>
-								</button>
-							</div>
-						</div>
-					</div>
-				{/each}
-			</div>
-		{/if}
 	</div>
 </div>
