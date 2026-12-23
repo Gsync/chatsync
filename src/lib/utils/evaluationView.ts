@@ -51,6 +51,13 @@ export function sortByPane(scores: Score[]): Score[] {
 	return [...scores].sort((a, b) => savedAt(a) - savedAt(b));
 }
 
+// The judge's own overall often contradicts its criteria, so average them instead.
+export function overallScore({ criteria, overall }: Score): number {
+	if (criteria.length === 0) return overall;
+	const total = criteria.reduce((sum, entry) => sum + entry.score, 0);
+	return Math.round((total / criteria.length) * 10) / 10;
+}
+
 export function buildEvaluationView(run: EvaluationWithScores): EvaluationView {
 	const names = buildNames(run);
 	const nameByRef = new Map(run.scores.map((s) => [findRef(s, run), names.get(s.id)!]));
@@ -61,7 +68,7 @@ export function buildEvaluationView(run: EvaluationWithScores): EvaluationView {
 		id: score.id,
 		name: names.get(score.id)!,
 		rank: score.rank,
-		overall: score.overall,
+		overall: overallScore(score),
 		summary: score.summary && withNames(score.summary),
 		isSelfEvaluated: score.isSelfEvaluated,
 		criteria: score.criteria.map((c) => ({ ...c, justification: withNames(c.justification) }))

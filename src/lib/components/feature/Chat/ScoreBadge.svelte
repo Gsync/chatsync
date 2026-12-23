@@ -4,7 +4,7 @@
 		isEvaluating,
 		openDrawer
 	} from '$lib/state/evaluation.svelte';
-	import { sortByPane } from '$lib/utils/evaluationView';
+	import { overallScore, sortByPane } from '$lib/utils/evaluationView';
 
 	interface Props {
 		messageId: string;
@@ -16,7 +16,7 @@
 	let evaluation = $derived(getEvaluation(messageId));
 	let evaluating = $derived(isEvaluating(messageId));
 	let score = $derived((evaluation && sortByPane(evaluation.scores)[paneIndex]) ?? null);
-	let overall = $derived(score?.overall ?? null);
+	let overall = $derived(score && overallScore(score));
 	let rank = $derived(score?.rank ?? null);
 	let isSelfEvaluated = $derived(score?.isSelfEvaluated ?? false);
 
