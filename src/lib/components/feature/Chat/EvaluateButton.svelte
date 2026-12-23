@@ -26,6 +26,8 @@
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
 
+	let evaluateError = $state<string | null>(null);
+
 	const pickerId = $props.id();
 	let needsPicker = $derived(!!evaluation || !judgeModelId);
 
@@ -41,16 +43,21 @@
 		return grouped;
 	});
 
+	async function runEvaluation(modelId: string) {
+		evaluateError = null;
+		const result = await evaluateTurn(conversationId, messageId, modelId);
+		if (result.ok) openDrawer(messageId);
+		else if (result.error !== 'Cancelled') evaluateError = result.error ?? 'Evaluation failed';
+	}
+
 	async function handleEvaluate() {
 		if (!canEvaluate || !judgeModelId) return;
-		const result = await evaluateTurn(conversationId, messageId, judgeModelId);
-		if (result.ok) openDrawer(messageId);
+		await runEvaluation(judgeModelId);
 	}
 
 	async function handleJudgeSelect(modelId: string) {
 		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
-		const result = await evaluateTurn(conversationId, messageId, modelId);
-		if (result.ok) openDrawer(messageId);
+		await runEvaluation(modelId);
 	}
 </script>
 
@@ -100,6 +107,10 @@
 				</svg>
 				{evaluation ? 'Re-evaluate' : 'Evaluate'}
 			</button>
+		{/if}
+
+		{#if evaluateError}
+			<p role="alert" class="mt-1 px-2 text-xs text-red-300">{evaluateError}</p>
 		{/if}
 
 		{#if needsPicker}

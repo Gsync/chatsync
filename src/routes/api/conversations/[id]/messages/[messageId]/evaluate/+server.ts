@@ -12,6 +12,8 @@ import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import type { RequestHandler } from './$types';
 import type { RubricCriterion } from '$lib/types/database';
 
+const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
+
 function buildJudgePrompt(
 	conversationHistory: { role: string; text: string }[],
 	panes: { ref: string; modelId: string; content: string }[],
@@ -92,6 +94,13 @@ function evaluationResponse(
 		async pull(controller) {
 			const result = await evaluate().catch((error: unknown) => {
 				if (generation.signal.aborted) return;
+				if (error instanceof DOMException && error.name === 'TimeoutError') {
+					return apiFail(
+						'UPSTREAM',
+						'The judge model took too long. Try a smaller or faster model.',
+						{ requestId }
+					);
+				}
 				console.error(`[${requestId}] Evaluation failed:`, error);
 				return apiFail('INTERNAL', 'Evaluation failed', { requestId });
 			});
@@ -191,8 +200,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		// Resolve judge model
 		const generation = new AbortController();
-		const signal = AbortSignal.any([request.signal, generation.signal]);
-		const resolved = await resolveModel(judgeModelId, userId, { requestId, signal });
+		const signal = AbortSignal.any([
+			request.signal,
+			generation.signal,
+			AbortSignal.timeout(JUDGE_TIMEOUT_MS)
+		]);
+		// Ollama thinks by default, which can push a judge past JUDGE_TIMEOUT_MS.
+		const resolved = await resolveModel(judgeModelId, userId, { requestId, signal, think: false });
 		if (!resolved.ok) return resolved.response;
 
 		const { model, provider: judgeProvider, modelName: judgeModelName } = resolved;

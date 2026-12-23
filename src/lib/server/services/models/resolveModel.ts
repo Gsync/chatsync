@@ -58,7 +58,7 @@ export type ResolveModelResult =
 export async function resolveModel(
 	modelId: string,
 	userId: string,
-	{ requestId, signal }: { requestId: string; signal: AbortSignal }
+	{ requestId, signal, think }: { requestId: string; signal: AbortSignal; think?: boolean }
 ): Promise<ResolveModelResult> {
 	const [provider, ...modelParts] = modelId.split(':');
 	const modelName = modelParts.join(':');
@@ -98,7 +98,7 @@ export async function resolveModel(
 				signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
 			})
 		});
-		return { ok: true, model: ollama(modelName), provider, modelName };
+		return { ok: true, model: ollama(modelName, { think }), provider, modelName };
 	}
 
 	if (provider === 'lmstudio') {

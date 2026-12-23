@@ -96,6 +96,30 @@ it.each([false, true])('saves one valid evaluation (fallback %s)', async (fallba
 	expect(mocks.addEvaluation.mock.lastCall![6]).toEqual(verdict);
 });
 
+it('disables thinking for the judge model', async () => {
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	await evaluate();
+	expect(mocks.resolveModel.mock.lastCall![2].think).toBe(false);
+});
+
+it('stops the whole evaluation after 3 minutes without retrying or saving', async () => {
+	const deadline = new AbortController();
+	const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+	const pending = Promise.withResolvers<never>();
+	mocks.generateObject.mockReturnValue(pending.promise);
+	const response = await evaluate();
+	expect(timeout).toHaveBeenCalledWith(180_000);
+
+	deadline.abort(new DOMException('Timed out', 'TimeoutError'));
+	pending.reject(new Error('Object generation failed after 3 attempts'));
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: { code: 'UPSTREAM', message: expect.stringContaining('took too long'), requestId: 'test-id' }
+	});
+	expect(mocks.generateText).not.toHaveBeenCalled();
+	expect(mocks.addEvaluation).not.toHaveBeenCalled();
+});
+
 it('names the model that produced each scored response', async () => {
 	mocks.generateObject.mockResolvedValue({ object: verdict });
 	mocks.addEvaluation.mockResolvedValue({ id: 'saved', scores: [{ assistantResponseId: 'b' }] });
