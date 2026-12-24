@@ -1,7 +1,8 @@
 import { db } from '$lib/server/db';
 import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
-import type { RubricCriterion, EvaluationWithScores } from '$lib/types/database';
+import type { EvaluationWithScores, RankingEntry } from '$lib/types/database';
+import type { JudgedPane } from './judgeInput';
 import { resolveRubric, type CompleteCriterion } from './rubric';
 import type { JudgeResult } from './schema';
 
@@ -39,48 +40,43 @@ export async function saveUserRubric(
 		.onConflictDoUpdate({ target: userPreferences.userId, set: { evalRubric: rubric } });
 }
 
-export async function addEvaluation(
-	messageId: string,
-	conversationId: string,
-	judgeModelId: string,
-	judgeProvider: string,
-	judgeModelName: string,
-	rubric: RubricCriterion[],
-	judgeResult: JudgeResult,
-	refToResponseId: Map<string, string>,
-	paneModelIds: Map<string, string>
-): Promise<EvaluationWithScores> {
+export async function addEvaluation(input: {
+	messageId: string;
+	conversationId: string;
+	judge: { modelId: string; provider: string; name: string };
+	rubric: CompleteCriterion[];
+	result: JudgeResult;
+	ranking: RankingEntry[];
+	panes: JudgedPane[];
+}): Promise<EvaluationWithScores> {
+	const { messageId, conversationId, judge, rubric, result, ranking, panes } = input;
 	return await db.transaction(async (tx) => {
 		const [evaluation] = await tx
 			.insert(evaluations)
 			.values({
 				messageId,
 				conversationId,
-				judgeModelId,
-				judgeProvider,
-				judgeModelName,
+				judgeModelId: judge.modelId,
+				judgeProvider: judge.provider,
+				judgeModelName: judge.name,
 				rubric,
-				ranking: judgeResult.ranking.map((entry) => ({
-					...entry,
-					assistantResponseId: refToResponseId.get(entry.responseRef)
-				})),
-				verdict: judgeResult.verdict
+				ranking,
+				verdict: result.verdict
 			})
 			.returning();
 
-		const rankMap = new Map(judgeResult.ranking.map((r) => [r.responseRef, r.rank]));
-
-		const scoreRows = judgeResult.evaluations.map((paneEval) => {
-			const assistantResponseId = refToResponseId.get(paneEval.responseRef)!;
-			const paneModelId = paneModelIds.get(paneEval.responseRef) ?? '';
+		const scoreRows = result.evaluations.map(({ responseRef, criteria, summary }) => {
+			const { response } = panes.find((p) => p.ref === responseRef)!;
+			const { overall, rank } = ranking.find((r) => r.responseRef === responseRef)!;
 			return {
 				evaluationId: evaluation.id,
-				assistantResponseId,
-				criteria: paneEval.criteria,
-				overall: paneEval.overall,
-				rank: rankMap.get(paneEval.responseRef) ?? null,
-				isSelfEvaluated: paneModelId === judgeModelId,
-				summary: paneEval.summary
+				assistantResponseId: response.id,
+				criteria,
+				// This column is an integer. The exact score is in `ranking`.
+				overall: Math.round(overall!),
+				rank,
+				isSelfEvaluated: response.modelId === judge.modelId,
+				summary
 			};
 		});
 

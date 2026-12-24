@@ -12,7 +12,7 @@ import {
 } from './evaluationLimit';
 
 it('has a lower default for local judges', () => {
-	expect(DEFAULT_EVAL_LIMITS).toEqual({ local: 32_000, cloud: 100_000 });
+	expect(DEFAULT_EVAL_LIMITS).toEqual({ local: 8_000, cloud: 100_000 });
 	expect(MIN_EVAL_LIMIT).toBe(8_000);
 });
 

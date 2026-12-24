@@ -27,6 +27,8 @@ export type RankingEntry = {
 	responseRef: string;
 	rank: number;
 	assistantResponseId?: string;
+	overall?: number;
+	cappedBy?: string | null;
 };
 
 // better-auth managed tables

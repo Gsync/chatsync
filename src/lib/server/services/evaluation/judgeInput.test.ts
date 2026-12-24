@@ -226,6 +226,25 @@ describe('buildJudgePrompt', () => {
 		);
 	});
 
+	it('asks for scores and reasons, but no overall score or ranking', () => {
+		const prompt = promptFor([message('Hi', [])]);
+		expect(prompt).toContain('- Write each justification before its score.');
+		expect(prompt).toContain(
+			"- In the verdict, explain the main differences. Don't name a winner."
+		);
+		expect(prompt).toContain(`{
+  "evaluations": [
+    {
+      "responseRef": "A",
+      "criteria": [{ "criterion": "Correctness", "justification": "...", "score": 4 }],
+      "summary": "..."
+    }
+  ],
+  "verdict": "..."
+}`);
+		expect(prompt).not.toMatch(/overall|rank/i);
+	});
+
 	it("doesn't tell the judge the weights or must-pass settings", () => {
 		const prompt = promptFor([message('Hi', [])], refByModelId, [
 			{ name: 'Accuracy', description: 'Right.', weight: 3, mustPass: true },

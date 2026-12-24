@@ -1,4 +1,5 @@
 import { generateObject, generateText, type LanguageModel } from 'ai';
+import type { ZodType } from 'zod';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { getConversation } from '$lib/server/services/conversation';
@@ -12,16 +13,24 @@ import { fitJudge } from '$lib/server/services/evaluation/judgeFit';
 import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooLong';
 import { findDuplicateName } from '$lib/server/services/evaluation/rubric';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
-import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
+import { rankRun } from '$lib/server/services/evaluation/scoring';
+import {
+	buildJudgeResultSchema,
+	type JudgeResult
+} from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import { DEFAULT_EVAL_LIMITS } from '$lib/utils/evaluationLimit';
 import type { RequestHandler } from './$types';
 
 const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
 
-async function runJudge(options: {
+async function runJudge({
+	schema,
+	...options
+}: {
 	model: LanguageModel;
 	prompt: string;
+	schema: ZodType<JudgeResult>;
 	maxOutputTokens: number;
 	abortSignal: AbortSignal;
 }): Promise<JudgeResult | null> {
@@ -32,7 +41,7 @@ async function runJudge(options: {
 	};
 
 	try {
-		const result = await generateObject({ ...input, schema: JudgeResultSchema });
+		const result = await generateObject({ ...input, schema });
 		return result.object;
 	} catch (error) {
 		options.abortSignal.throwIfAborted();
@@ -41,16 +50,12 @@ async function runJudge(options: {
 
 	try {
 		const result = await generateText(input);
-		return JudgeResultSchema.safeParse(extractJson(result.text)).data ?? null;
+		return schema.safeParse(extractJson(result.text)).data ?? null;
 	} catch (error) {
 		options.abortSignal.throwIfAborted();
 		if (isPromptTooLongError(error)) throw error;
 		return null;
 	}
-}
-
-function scoresEveryPane({ evaluations }: JudgeResult, panes: { ref: string }[]): boolean {
-	return panes.every(({ ref }) => evaluations.some((e) => e.responseRef === ref));
 }
 
 function evaluationResponse(
@@ -152,6 +157,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const prompt = buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric });
 
+		const schema = buildJudgeResultSchema(
+			panes.map(({ ref }) => ref),
+			rubric
+		);
+
 		const generation = new AbortController();
 		const signal = AbortSignal.any([
 			request.signal,
@@ -182,11 +192,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const judgeResult = await runJudge({
 				model,
 				prompt,
+				schema,
 				maxOutputTokens: fit.maxOutputTokens,
 				abortSignal: signal
 			});
 			signal.throwIfAborted();
-			if (!judgeResult || !scoresEveryPane(judgeResult, panes)) {
+			if (!judgeResult) {
 				return apiFail(
 					'UPSTREAM',
 					"The judge model couldn't produce a valid evaluation — try a different judge.",
@@ -194,17 +205,15 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				);
 			}
 
-			const evaluation = await addEvaluation(
-				params.messageId,
-				params.id,
-				judgeModelId,
-				judgeProvider,
-				judgeModelName,
+			const evaluation = await addEvaluation({
+				messageId: params.messageId,
+				conversationId: params.id,
+				judge: { modelId: judgeModelId, provider: judgeProvider, name: judgeModelName },
 				rubric,
-				judgeResult,
-				new Map(panes.map(({ ref, response }) => [ref, response.id])),
-				new Map(panes.map(({ ref, response }) => [ref, response.modelId]))
-			);
+				result: judgeResult,
+				ranking: rankRun(judgeResult, rubric, panes),
+				panes
+			});
 
 			// Map refs back to real response IDs in the result
 			const responseWithIds = {

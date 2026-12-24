@@ -2,7 +2,7 @@ export type JudgeKind = 'local' | 'cloud';
 export type EvalLimits = Record<JudgeKind, number>;
 export type LimitCheck = { needed: number; status: 'ok' | 'warning' | 'over' };
 
-export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 32_000, cloud: 100_000 };
+export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 8_000, cloud: 100_000 };
 export const MIN_EVAL_LIMIT = 8_000;
 
 const CHARS_PER_TOKEN = 3.5;

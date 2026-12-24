@@ -27,13 +27,29 @@ vi.mock('$lib/server/services/evaluation', () => ({
 	addEvaluation: mocks.addEvaluation
 }));
 
-const verdict = {
-	evaluations: ['A', 'B'].map((responseRef) => ({
-		responseRef, criteria: [], overall: 4, summary: ''
-	})),
-	ranking: [],
-	verdict: 'Tie'
-};
+const rubric = [
+	{ name: 'Correctness', description: 'Right.', weight: 2, mustPass: true },
+	{ name: 'Clarity', description: 'Clear.', weight: 1, mustPass: false }
+];
+
+function scored(responseRef: string, correctness: number, clarity: number) {
+	return {
+		responseRef,
+		criteria: [
+			{ criterion: 'Correctness', justification: '', score: correctness },
+			{ criterion: 'Clarity', justification: '', score: clarity }
+		],
+		summary: ''
+	};
+}
+
+const verdict = { evaluations: [scored('A', 2, 5), scored('B', 4, 4)], verdict: 'B is right.' };
+const [scoredA, scoredB] = verdict.evaluations;
+
+// The SDK validates the judge's output against the schema, so the mock does too.
+function judgeReturns(raw: unknown): void {
+	mocks.generateObject.mockImplementation(async ({ schema }) => ({ object: schema.parse(raw) }));
+}
 
 function reply(id: string, model: string, text: string) {
 	return {
@@ -73,7 +89,7 @@ beforeEach(() => {
 	mocks.getConversation.mockResolvedValue({
 		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])]
 	});
-	mocks.getUserRubric.mockResolvedValue([]);
+	mocks.getUserRubric.mockResolvedValue(rubric);
 	mocks.resolveModel.mockResolvedValue({
 		ok: true, provider: 'ollama', modelName: 'judge', model: 'judge'
 	});
@@ -116,7 +132,7 @@ it('discards a fallback result delivered after disconnect', async () => {
 
 it.each([false, true])('saves one valid evaluation (fallback %s)', async (fallback) => {
 	if (fallback) mocks.generateObject.mockRejectedValue(new Error('Invalid object'));
-	else mocks.generateObject.mockResolvedValue({ object: verdict });
+	else judgeReturns(verdict);
 	mocks.generateText.mockResolvedValue({ text: JSON.stringify(verdict) });
 
 	const response = await evaluate();
@@ -125,24 +141,24 @@ it.each([false, true])('saves one valid evaluation (fallback %s)', async (fallba
 	});
 	expect(mocks.generateText).toHaveBeenCalledTimes(fallback ? 1 : 0);
 	expect(mocks.addEvaluation).toHaveBeenCalledOnce();
-	expect(mocks.addEvaluation.mock.lastCall![6]).toEqual(verdict);
+	expect(mocks.addEvaluation.mock.lastCall![0].result).toEqual(verdict);
 });
 
 it('disables thinking for the judge model', async () => {
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	await evaluate();
 	expect(mocks.resolveModel.mock.lastCall![2].think).toBe(false);
 });
 
 it('hides model identities from the judge', async () => {
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	await evaluate();
 	expect(judgePrompt()).toContain('Turn 1\nUser: Hi\nResponse A: One\nResponse B: Two');
 	expect(judgePrompt()).not.toMatch(/first|second/i);
 });
 
 it('evaluates every turn up to the message and none after it', async () => {
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	mocks.getConversation.mockResolvedValue({
 		messages: [
 			savedTurn('m1', 'Q1', [reply('a1', 'First', 'One'), reply('b1', 'Second', 'Two')]),
@@ -159,7 +175,7 @@ it('evaluates every turn up to the message and none after it', async () => {
 });
 
 it('scores an empty reply', async () => {
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	mocks.getConversation.mockResolvedValue({
 		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', ' ')])]
 	});
@@ -189,13 +205,24 @@ it('needs two models with one reply each in the last turn', async () => {
 
 it('saves the right response for each letter after shuffling', async () => {
 	vi.spyOn(Math, 'random').mockReturnValue(0);
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	const response = await evaluate();
 	await response.json();
 	expect(judgePrompt()).toContain('Response A: Two\nResponse B: One');
-	const [refToResponseId, modelIdByRef] = mocks.addEvaluation.mock.lastCall!.slice(7);
-	expect([...refToResponseId]).toEqual([['A', 'b'], ['B', 'a']]);
-	expect([...modelIdByRef]).toEqual([['A', 'second'], ['B', 'first']]);
+	expect(mocks.addEvaluation.mock.lastCall![0]).toMatchObject({
+		messageId: 'm',
+		conversationId: 'c',
+		judge: { modelId: 'ollama:judge', provider: 'ollama', name: 'judge' },
+		rubric,
+		ranking: [
+			{ responseRef: 'A', rank: 2, assistantResponseId: 'b', overall: 2, cappedBy: 'Correctness' },
+			{ responseRef: 'B', rank: 1, assistantResponseId: 'a', overall: 4, cappedBy: null }
+		],
+		panes: [
+			{ ref: 'A', response: { id: 'b', modelId: 'second' } },
+			{ ref: 'B', response: { id: 'a', modelId: 'first' } }
+		]
+	});
 });
 
 it("returns 404 when the message isn't in the conversation", async () => {
@@ -230,7 +257,7 @@ it('stops the whole evaluation after 3 minutes without retrying or saving', asyn
 });
 
 it('names the model that produced each scored response', async () => {
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	mocks.addEvaluation.mockResolvedValue({ id: 'saved', scores: [{ assistantResponseId: 'b' }] });
 	const response = await evaluate();
 	expect((await response.json()).data.scores[0].assistantResponse).toEqual({ modelName: 'Second' });
@@ -247,14 +274,35 @@ it('returns an upstream error envelope when both judge outputs fail', async () =
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
 
-it('rejects a judge result that does not score every response', async () => {
-	mocks.generateObject.mockResolvedValue({
-		object: { ...verdict, evaluations: verdict.evaluations.slice(0, 1) }
-	});
+const [correctness, clarity] = scoredB.criteria;
+
+it.each([
+	['missing criterion', [scoredA, { ...scoredB, criteria: [correctness] }]],
+	['repeated criterion', [scoredA, { ...scoredB, criteria: [correctness, clarity, clarity] }]],
+	['missing model', [scoredA]]
+])('tries once more after a %s', async (_, evaluations) => {
+	judgeReturns({ ...verdict, evaluations });
+	mocks.generateText.mockResolvedValue({ text: JSON.stringify(verdict) });
+	const response = await evaluate();
+	expect(await response.json()).toMatchObject({ ok: true });
+	expect(mocks.generateText).toHaveBeenCalledOnce();
+	expect(mocks.addEvaluation.mock.lastCall![0].result).toEqual(verdict);
+});
+
+it('saves nothing when both attempts are incomplete', async () => {
+	const incomplete = { ...verdict, evaluations: [scoredA] };
+	judgeReturns(incomplete);
+	mocks.generateText.mockResolvedValue({ text: JSON.stringify(incomplete) });
 	const response = await evaluate();
 	expect(await response.json()).toMatchObject({
-		ok: false, error: { code: 'UPSTREAM', requestId: 'test-id' }
+		ok: false,
+		error: {
+			code: 'UPSTREAM',
+			message: expect.stringContaining("couldn't produce a valid evaluation"),
+			requestId: 'test-id'
+		}
 	});
+	expect(mocks.generateText).toHaveBeenCalledOnce();
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
 
@@ -266,7 +314,7 @@ it('refuses a chat over the local limit before calling a local judge', async () 
 		ok: false,
 		error: {
 			code: 'BAD_REQUEST',
-			message: expect.stringContaining('over the 32k limit for local judges')
+			message: expect.stringContaining('over the 8k limit for local judges')
 		}
 	});
 	expect(mocks.resolveModel).not.toHaveBeenCalled();
@@ -275,7 +323,7 @@ it('refuses a chat over the local limit before calling a local judge', async () 
 
 it('evaluates a chat over the local limit with a cloud judge', async () => {
 	mocks.getConversation.mockResolvedValue(longChat(120_000));
-	mocks.generateObject.mockResolvedValue({ object: verdict });
+	judgeReturns(verdict);
 	const response = await evaluate(undefined, 'google:gemini');
 	expect(await response.json()).toMatchObject({ ok: true });
 	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(100_000);
@@ -311,7 +359,7 @@ it("caps both attempts' replies and sets the judge's context size", async () => 
 	mocks.generateObject.mockRejectedValue(new Error('Invalid object'));
 	mocks.generateText.mockResolvedValue({ text: JSON.stringify(verdict) });
 	await (await evaluate()).json();
-	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(32_000);
+	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(8_000);
 	expect(mocks.generateObject.mock.lastCall![0].maxOutputTokens).toBe(4_000);
 	expect(mocks.generateText.mock.lastCall![0].maxOutputTokens).toBe(4_000);
 });

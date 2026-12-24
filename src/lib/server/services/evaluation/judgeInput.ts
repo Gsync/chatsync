@@ -103,7 +103,8 @@ ${rubricText}
 - Use the full scale.
 - Don't reward length.
 - Cite specific evidence, and name the turn it comes from, such as "Turn 2: wrong date".
-- Score each criterion from 1 to 5, then rank the models.
+- Write each justification before its score.
+- In the verdict, explain the main differences. Don't name a winner.
 - Refer to models in full as "Response A", "Response B" and so on, never as a bare letter.
 
 Respond with ONLY a JSON object matching this exact shape:
@@ -111,12 +112,10 @@ Respond with ONLY a JSON object matching this exact shape:
   "evaluations": [
     {
       "responseRef": "A",
-      "criteria": [{ "criterion": "Correctness", "score": 4, "justification": "..." }],
-      "overall": 4,
+      "criteria": [{ "criterion": "Correctness", "justification": "...", "score": 4 }],
       "summary": "..."
     }
   ],
-  "ranking": [{ "responseRef": "A", "rank": 1 }],
-  "verdict": "One or two sentence overall comparison."
+  "verdict": "..."
 }`;
 }
