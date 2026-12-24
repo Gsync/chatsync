@@ -2,7 +2,7 @@ import { db } from '$lib/server/db';
 import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import type { RubricCriterion, EvaluationWithScores } from '$lib/types/database';
-import { DEFAULT_RUBRIC } from './schema';
+import { resolveRubric, type CompleteCriterion } from './rubric';
 import type { JudgeResult } from './schema';
 
 export const WITH_SCORED_RESPONSES = {
@@ -22,14 +22,17 @@ export const WITH_SCORED_RESPONSES = {
 	}
 } as const;
 
-export async function getUserRubric(userId: string): Promise<RubricCriterion[]> {
+export async function getUserRubric(userId: string): Promise<CompleteCriterion[]> {
 	const prefs = await db.query.userPreferences.findFirst({
 		where: eq(userPreferences.userId, userId)
 	});
-	return (prefs?.evalRubric as RubricCriterion[] | null) ?? [...DEFAULT_RUBRIC];
+	return resolveRubric(prefs?.evalRubric ?? null);
 }
 
-export async function saveUserRubric(userId: string, rubric: RubricCriterion[]): Promise<void> {
+export async function saveUserRubric(
+	userId: string,
+	rubric: CompleteCriterion[] | null
+): Promise<void> {
 	await db
 		.insert(userPreferences)
 		.values({ userId, evalRubric: rubric })

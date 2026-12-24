@@ -91,8 +91,18 @@ ${turnsText}
 ## Rubric
 ${rubricText}
 
+## Scale
+5: Fully satisfies the criterion with no meaningful deficiencies.
+4: Minor deficiencies that don't materially affect the answers.
+3: Acceptable, with noticeable room for improvement.
+2: Significant deficiencies that reduce usefulness.
+1: Fundamentally fails the criterion.
+
 ## How to judge
 - Give each model one set of scores for all its replies, not just the last one.
+- Use the full scale.
+- Don't reward length.
+- Cite specific evidence, and name the turn it comes from, such as "Turn 2: wrong date".
 - Score each criterion from 1 to 5, then rank the models.
 - Refer to models in full as "Response A", "Response B" and so on, never as a bare letter.
 

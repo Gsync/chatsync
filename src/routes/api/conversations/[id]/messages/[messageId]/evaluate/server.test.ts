@@ -290,6 +290,23 @@ it('counts a long rubric towards the limit', async () => {
 	expect(mocks.resolveModel).not.toHaveBeenCalled();
 });
 
+it('refuses a saved rubric with duplicate names', async () => {
+	mocks.getUserRubric.mockResolvedValue([
+		{ name: 'tone', description: '', weight: 1, mustPass: false },
+		{ name: 'Tone ', description: '', weight: 1, mustPass: false }
+	]);
+	const response = await evaluate();
+	expect(response.status).toBe(400);
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: {
+			code: 'BAD_REQUEST',
+			message: 'Your rubric has two criteria named "Tone". Rename one in Settings.'
+		}
+	});
+	expect(mocks.resolveModel).not.toHaveBeenCalled();
+});
+
 it("caps both attempts' replies and sets the judge's context size", async () => {
 	mocks.generateObject.mockRejectedValue(new Error('Invalid object'));
 	mocks.generateText.mockResolvedValue({ text: JSON.stringify(verdict) });

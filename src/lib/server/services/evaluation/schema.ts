@@ -25,11 +25,3 @@ export const JudgeResultSchema = z.object({
 });
 
 export type JudgeResult = z.infer<typeof JudgeResultSchema>;
-
-export const DEFAULT_RUBRIC = [
-	{ name: 'Correctness', description: 'Factual and logical accuracy.' },
-	{ name: 'Relevance', description: 'Addresses what was actually asked.' },
-	{ name: 'Completeness', description: 'Covers the necessary scope.' },
-	{ name: 'Clarity', description: 'Well-structured and understandable.' },
-	{ name: 'Conciseness', description: 'No unnecessary padding.' }
-] as const;

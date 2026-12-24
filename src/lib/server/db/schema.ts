@@ -13,6 +13,8 @@ import { relations } from 'drizzle-orm';
 export type RubricCriterion = {
 	name: string;
 	description: string;
+	weight?: 1 | 2 | 3;
+	mustPass?: boolean;
 };
 
 export type CriterionScore = {

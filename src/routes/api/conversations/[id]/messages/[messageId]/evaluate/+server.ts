@@ -10,6 +10,7 @@ import {
 } from '$lib/server/services/evaluation/judgeInput';
 import { fitJudge } from '$lib/server/services/evaluation/judgeFit';
 import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooLong';
+import { findDuplicateName } from '$lib/server/services/evaluation/rubric';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
@@ -106,6 +107,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const { judgeModelId } = body as { judgeModelId: string };
 
+		const rubric = await getUserRubric(userId);
+		const duplicate = findDuplicateName(rubric);
+		if (duplicate) {
+			return apiFail(
+				'BAD_REQUEST',
+				`Your rubric has two criteria named "${duplicate}". Rename one in Settings.`,
+				{ status: 400, headers: { 'x-request-id': requestId }, requestId }
+			);
+		}
+
 		// Auth + ownership
 		const conversation = await getConversation(params.id, userId);
 		if (!conversation) {
@@ -139,8 +150,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			new Map(panes.map(({ ref, response }) => [response.modelId, ref]))
 		);
 
-		// Load rubric
-		const rubric = await getUserRubric(userId);
 		const prompt = buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric });
 
 		const generation = new AbortController();

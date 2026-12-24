@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
-import type { AssistantResponse, ConversationWithMessages } from '$lib/types/database';
+import type {
+	AssistantResponse,
+	ConversationWithMessages,
+	RubricCriterion
+} from '$lib/types/database';
 import { assignRefs, buildJudgePrompt, buildTurns, shuffle } from './judgeInput';
 
 type SavedMessage = ConversationWithMessages['messages'][number];
 
-const rubric = [{ name: 'Correctness', description: 'Factual and logical accuracy.' }];
+const rubric: RubricCriterion[] = [{ name: 'Correctness', description: 'Factual and logical accuracy.' }];
 const refByModelId = new Map([
 	['ollama:red', 'A'],
 	['ollama:green', 'B'],
@@ -43,11 +47,15 @@ function message(text: string, assistantResponses: AssistantResponse[]): SavedMe
 	};
 }
 
-function promptFor(messages: SavedMessage[], refs = refByModelId): string {
+function promptFor(
+	messages: SavedMessage[],
+	refs = refByModelId,
+	criteria = rubric
+): string {
 	return buildJudgePrompt({
 		systemInstructions: CHAT_SYSTEM_PROMPT,
 		turns: buildTurns(messages, refs),
-		rubric
+		rubric: criteria
 	});
 }
 
@@ -197,5 +205,34 @@ describe('buildJudgePrompt', () => {
 			message('Hi', [reply('ollama:red', 'One'), reply('ollama:green', 'Two')])
 		]);
 		expect(prompt).not.toMatch(/ollama|\b(red|green|blue)\b/i);
+	});
+
+	it('defines the scale and how to use it', () => {
+		const prompt = promptFor([message('Hi', [])]);
+		expect(prompt).toContain(
+			[
+				'## Scale',
+				'5: Fully satisfies the criterion with no meaningful deficiencies.',
+				"4: Minor deficiencies that don't materially affect the answers.",
+				'3: Acceptable, with noticeable room for improvement.',
+				'2: Significant deficiencies that reduce usefulness.',
+				'1: Fundamentally fails the criterion.'
+			].join('\n')
+		);
+		expect(prompt).toContain('- Use the full scale.');
+		expect(prompt).toContain("- Don't reward length.");
+		expect(prompt).toContain(
+			'- Cite specific evidence, and name the turn it comes from, such as "Turn 2: wrong date".'
+		);
+	});
+
+	it("doesn't tell the judge the weights or must-pass settings", () => {
+		const prompt = promptFor([message('Hi', [])], refByModelId, [
+			{ name: 'Accuracy', description: 'Right.', weight: 3, mustPass: true },
+			{ name: 'Tone', description: 'Friendly.', weight: 2, mustPass: false },
+			{ name: 'Brevity', description: 'Short.', weight: 1, mustPass: true }
+		]);
+		expect(prompt).toContain('1. **Accuracy**: Right.');
+		expect(prompt).not.toMatch(/weight|must[- ]pass|[123]x/i);
 	});
 });
