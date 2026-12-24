@@ -16,9 +16,18 @@
 	{/if}
 {/snippet}
 
+{#snippet criterionHeader(row: CriterionRow)}
+	<th scope="row" class={ROW_HEADER}>
+		{row.criterion}
+		{#if row.weight}
+			<span class="font-normal text-zinc-400">{row.weight}x</span>
+		{/if}
+	</th>
+{/snippet}
+
 {#snippet differenceRow(row: CriterionRow, isLast: boolean)}
 	<tr>
-		<th scope="row" class={ROW_HEADER}>{row.criterion}</th>
+		{@render criterionHeader(row)}
 		{#each view.columns as column, i (column.id)}
 			{@const entry = row.entries[i]}
 			<td
@@ -77,6 +86,9 @@
 									class="text-amber-200">self-judged</span
 								>{/if}
 						</div>
+						{#if column.cappedBy}
+							<div class="mt-1 text-zinc-400">Capped by {column.cappedBy}</div>
+						{/if}
 					</th>
 				{/each}
 			</tr>
@@ -97,7 +109,7 @@
 				</tr>
 				{#each view.ties as row (row.criterion)}
 					<tr>
-						<th scope="row" class={ROW_HEADER}>{row.criterion}</th>
+						{@render criterionHeader(row)}
 						{#each view.columns as column, i (column.id)}
 							<td class={CELL}>
 								<strong class="font-bold tabular-nums">
@@ -115,7 +127,7 @@
 			<tbody>
 				<tr>
 					<th scope="rowgroup" colspan={view.columns.length + 1} class={SECTION_HEADER}>
-						Speed and length
+						Speed and length{view.lastTurn ? `, turn ${view.lastTurn}` : ''}
 						{#if view.hasSharedLocalTiming}
 							<p class="mt-1 text-sm font-normal text-zinc-400">
 								Local models ran at the same time, so these times may not reflect their speed alone.

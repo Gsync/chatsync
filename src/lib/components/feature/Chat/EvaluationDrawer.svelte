@@ -8,10 +8,10 @@
 		setConversationJudge,
 		getConversationJudgeModelId
 	} from '$lib/state/evaluation.svelte';
-	import { getAvailableModels } from '$lib/state/chatStore.svelte';
+	import { getAvailableModels, getTurnMessageIds } from '$lib/state/chatStore.svelte';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvaluationWithScores } from '$lib/types/database';
-	import { buildEvaluationView } from '$lib/utils/evaluationView';
+	import { buildEvaluationView, currentCoverageLabel } from '$lib/utils/evaluationView';
 	import Markdown from 'svelte-exmarkdown';
 	import EvaluationTable from './EvaluationTable.svelte';
 	import ModelSelector from './ModelSelector.svelte';
@@ -55,7 +55,9 @@
 		return grouped;
 	});
 
-	let view = $derived(displayedRun && buildEvaluationView(displayedRun));
+	let turnIds = $derived(getTurnMessageIds());
+	let view = $derived(displayedRun && buildEvaluationView(displayedRun, turnIds));
+	let coverage = $derived(displayedRun && currentCoverageLabel(displayedRun, turnIds));
 
 	async function loadHistory() {
 		if (historyLoaded) return;
@@ -129,6 +131,7 @@
 				{#if displayedRun}
 					<span class="text-sm text-zinc-400">
 						{formatDate(displayedRun.createdAt)} · judged by {displayedRun.judgeModelName}
+						{#if coverage}· {coverage}{/if}
 					</span>
 				{/if}
 
@@ -236,7 +239,12 @@
 							</h3>
 						{/if}
 						{#if view.verdict}
-							<div class="text-base text-pretty text-zinc-300"><Markdown md={view.verdict} /></div>
+							<div>
+								<p class="text-sm text-zinc-400">Judge's analysis</p>
+								<div class="text-base text-pretty text-zinc-300">
+									<Markdown md={view.verdict} />
+								</div>
+							</div>
 						{/if}
 					</div>
 					<button

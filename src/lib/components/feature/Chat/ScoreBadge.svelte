@@ -16,7 +16,7 @@
 	let evaluation = $derived(getEvaluation(messageId));
 	let evaluating = $derived(isEvaluating(messageId));
 	let score = $derived((evaluation && sortByPane(evaluation.scores)[paneIndex]) ?? null);
-	let overall = $derived(score && overallScore(score));
+	let overall = $derived(evaluation && score && overallScore(score, evaluation));
 	let rank = $derived(score?.rank ?? null);
 	let isSelfEvaluated = $derived(score?.isSelfEvaluated ?? false);
 
