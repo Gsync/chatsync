@@ -8,9 +8,12 @@ import {
 	buildJudgePrompt,
 	buildTurns
 } from '$lib/server/services/evaluation/judgeInput';
+import { fitJudge } from '$lib/server/services/evaluation/judgeFit';
+import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooLong';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
+import { DEFAULT_EVAL_LIMITS } from '$lib/utils/evaluationLimit';
 import type { RequestHandler } from './$types';
 
 const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
@@ -18,6 +21,7 @@ const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
 async function runJudge(options: {
 	model: LanguageModel;
 	prompt: string;
+	maxOutputTokens: number;
 	abortSignal: AbortSignal;
 }): Promise<JudgeResult | null> {
 	const input = {
@@ -29,15 +33,17 @@ async function runJudge(options: {
 	try {
 		const result = await generateObject({ ...input, schema: JudgeResultSchema });
 		return result.object;
-	} catch {
+	} catch (error) {
 		options.abortSignal.throwIfAborted();
+		if (isPromptTooLongError(error)) throw error;
 	}
 
 	try {
 		const result = await generateText(input);
 		return JudgeResultSchema.safeParse(extractJson(result.text)).data ?? null;
-	} catch {
+	} catch (error) {
 		options.abortSignal.throwIfAborted();
+		if (isPromptTooLongError(error)) throw error;
 		return null;
 	}
 }
@@ -62,6 +68,9 @@ function evaluationResponse(
 						'The judge model took too long. Try a smaller or faster model.',
 						{ requestId }
 					);
+				}
+				if (isPromptTooLongError(error)) {
+					return apiFail('UPSTREAM', 'This chat is too long for this judge', { requestId });
 				}
 				console.error(`[${requestId}] Evaluation failed:`, error);
 				return apiFail('INTERNAL', 'Evaluation failed', { requestId });
@@ -132,16 +141,30 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		// Load rubric
 		const rubric = await getUserRubric(userId);
+		const prompt = buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric });
 
-		// Resolve judge model
 		const generation = new AbortController();
 		const signal = AbortSignal.any([
 			request.signal,
 			generation.signal,
 			AbortSignal.timeout(JUDGE_TIMEOUT_MS)
 		]);
+		const fit = await fitJudge({ prompt, judgeModelId, limits: DEFAULT_EVAL_LIMITS, signal });
+		if (!fit.ok) {
+			return apiFail('BAD_REQUEST', fit.message, {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
 		// Ollama thinks by default, which can push a judge past JUDGE_TIMEOUT_MS.
-		const resolved = await resolveModel(judgeModelId, userId, { requestId, signal, think: false });
+		const resolved = await resolveModel(judgeModelId, userId, {
+			requestId,
+			signal,
+			think: false,
+			contextSize: fit.contextSize
+		});
 		if (!resolved.ok) return resolved.response;
 
 		const { model, provider: judgeProvider, modelName: judgeModelName } = resolved;
@@ -149,7 +172,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		return evaluationResponse(requestId, generation, async () => {
 			const judgeResult = await runJudge({
 				model,
-				prompt: buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric }),
+				prompt,
+				maxOutputTokens: fit.maxOutputTokens,
 				abortSignal: signal
 			});
 			signal.throwIfAborted();

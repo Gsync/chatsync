@@ -51,6 +51,12 @@ function isConnectionError(error: unknown): boolean {
 	);
 }
 
+// ai-sdk-ollama has no settings for these. Without them, Ollama silently cuts what doesn't fit.
+function refuseOverflow(body: RequestInit['body']): RequestInit['body'] {
+	if (typeof body !== 'string') return body;
+	return JSON.stringify({ ...JSON.parse(body), truncate: false, shift: false });
+}
+
 export type ResolveModelResult =
 	| { ok: true; model: LanguageModel; provider: string; modelName: string }
 	| { ok: false; response: Response };
@@ -58,7 +64,12 @@ export type ResolveModelResult =
 export async function resolveModel(
 	modelId: string,
 	userId: string,
-	{ requestId, signal, think }: { requestId: string; signal: AbortSignal; think?: boolean }
+	{
+		requestId,
+		signal,
+		think,
+		contextSize
+	}: { requestId: string; signal: AbortSignal; think?: boolean; contextSize?: number }
 ): Promise<ResolveModelResult> {
 	const [provider, ...modelParts] = modelId.split(':');
 	const modelName = modelParts.join(':');
@@ -95,10 +106,20 @@ export async function resolveModel(
 			// The Ollama provider does not forward the AI SDK's abort signal.
 			fetch: (input, init) => fetch(input, {
 				...init,
+				body: contextSize ? refuseOverflow(init?.body) : init?.body,
 				signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
 			})
 		});
-		return { ok: true, model: ollama(modelName, { think }), provider, modelName };
+		// By default, the provider hides up to three attempts and then makes up an empty object.
+		const judgeSettings = contextSize
+			? { options: { num_ctx: contextSize }, reliableObjectGeneration: false }
+			: {};
+		return {
+			ok: true,
+			model: ollama(modelName, { think, ...judgeSettings }),
+			provider,
+			modelName
+		};
 	}
 
 	if (provider === 'lmstudio') {

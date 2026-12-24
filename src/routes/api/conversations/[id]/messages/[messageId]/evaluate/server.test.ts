@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	generateText: vi.fn(),
 	addEvaluation: vi.fn(),
 	getConversation: vi.fn(),
+	getUserRubric: vi.fn(),
 	resolveModel: vi.fn()
 }));
 
@@ -15,11 +16,14 @@ vi.mock('ai', () => ({
 	generateText: mocks.generateText
 }));
 vi.mock('$lib/server/services/models/resolveModel', () => ({ resolveModel: mocks.resolveModel }));
+vi.mock('$lib/server/services/models/contextSize', () => ({
+	getOllamaMaxContext: async () => null
+}));
 vi.mock('$lib/server/services/conversation', () => ({
 	getConversation: mocks.getConversation
 }));
 vi.mock('$lib/server/services/evaluation', () => ({
-	getUserRubric: async () => [],
+	getUserRubric: mocks.getUserRubric,
 	addEvaluation: mocks.addEvaluation
 }));
 
@@ -48,11 +52,16 @@ function judgePrompt(): string {
 	return mocks.generateObject.mock.lastCall![0].prompt;
 }
 
-function evaluate(signal?: AbortSignal) {
+function longChat(characters: number) {
+	const replies = [reply('a', 'First', 'x'.repeat(characters)), reply('b', 'Second', 'Two')];
+	return { messages: [savedTurn('m', 'Hi', replies)] };
+}
+
+function evaluate(signal?: AbortSignal, judgeModelId = 'ollama:judge') {
 	const request = new Request('http://localhost/api/conversations/c/messages/m/evaluate', {
 		method: 'POST',
 		headers: { 'x-request-id': 'test-id' },
-		body: JSON.stringify({ judgeModelId: 'ollama:judge' }),
+		body: JSON.stringify({ judgeModelId }),
 		signal
 	});
 	return POST({ request, params: { id: 'c', messageId: 'm' }, locals: { user: { id: 'u' } } } as never);
@@ -64,6 +73,7 @@ beforeEach(() => {
 	mocks.getConversation.mockResolvedValue({
 		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])]
 	});
+	mocks.getUserRubric.mockResolvedValue([]);
 	mocks.resolveModel.mockResolvedValue({
 		ok: true, provider: 'ollama', modelName: 'judge', model: 'judge'
 	});
@@ -245,5 +255,66 @@ it('rejects a judge result that does not score every response', async () => {
 	expect(await response.json()).toMatchObject({
 		ok: false, error: { code: 'UPSTREAM', requestId: 'test-id' }
 	});
+	expect(mocks.addEvaluation).not.toHaveBeenCalled();
+});
+
+it('refuses a chat over the local limit before calling a local judge', async () => {
+	mocks.getConversation.mockResolvedValue(longChat(120_000));
+	const response = await evaluate();
+	expect(response.status).toBe(400);
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: {
+			code: 'BAD_REQUEST',
+			message: expect.stringContaining('over the 32k limit for local judges')
+		}
+	});
+	expect(mocks.resolveModel).not.toHaveBeenCalled();
+	expect(mocks.generateObject).not.toHaveBeenCalled();
+});
+
+it('evaluates a chat over the local limit with a cloud judge', async () => {
+	mocks.getConversation.mockResolvedValue(longChat(120_000));
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	const response = await evaluate(undefined, 'google:gemini');
+	expect(await response.json()).toMatchObject({ ok: true });
+	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(100_000);
+});
+
+it('counts a long rubric towards the limit', async () => {
+	mocks.getUserRubric.mockResolvedValue([
+		{ name: 'Tone', description: 'x'.repeat(120_000) }
+	]);
+	const response = await evaluate();
+	expect(response.status).toBe(400);
+	expect(mocks.resolveModel).not.toHaveBeenCalled();
+});
+
+it("caps both attempts' replies and sets the judge's context size", async () => {
+	mocks.generateObject.mockRejectedValue(new Error('Invalid object'));
+	mocks.generateText.mockResolvedValue({ text: JSON.stringify(verdict) });
+	await (await evaluate()).json();
+	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(32_000);
+	expect(mocks.generateObject.mock.lastCall![0].maxOutputTokens).toBe(4_000);
+	expect(mocks.generateText.mock.lastCall![0].maxOutputTokens).toBe(4_000);
+});
+
+it.each([
+	['first', 0],
+	['fallback', 1]
+])('reports a chat that is too long for the judge (%s attempt)', async (attempt, fallbackCalls) => {
+	const tooLong = new Error('the prompt is longer than the context length');
+	mocks.generateObject.mockRejectedValue(attempt === 'first' ? tooLong : new Error('Invalid object'));
+	mocks.generateText.mockRejectedValue(tooLong);
+	const response = await evaluate();
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: {
+			code: 'UPSTREAM',
+			message: 'This chat is too long for this judge',
+			requestId: 'test-id'
+		}
+	});
+	expect(mocks.generateText).toHaveBeenCalledTimes(fallbackCalls);
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
