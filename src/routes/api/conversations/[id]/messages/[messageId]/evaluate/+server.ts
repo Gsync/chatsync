@@ -1,63 +1,19 @@
 import { generateObject, generateText, type LanguageModel } from 'ai';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
+import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { getConversation } from '$lib/server/services/conversation';
+import { getUserRubric, addEvaluation } from '$lib/server/services/evaluation';
 import {
-	getUserRubric,
-	addEvaluation,
-	getMessageWithResponses
-} from '$lib/server/services/evaluation';
+	assignRefs,
+	buildJudgePrompt,
+	buildTurns
+} from '$lib/server/services/evaluation/judgeInput';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import type { RequestHandler } from './$types';
-import type { RubricCriterion } from '$lib/types/database';
 
 const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
-
-function buildJudgePrompt(
-	conversationHistory: { role: string; text: string }[],
-	panes: { ref: string; content: string }[],
-	rubric: RubricCriterion[]
-): string {
-	const historyText = conversationHistory
-		.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
-		.join('\n\n');
-
-	const rubricText = rubric
-		.map((c, i) => `${i + 1}. **${c.name}**: ${c.description}`)
-		.join('\n');
-
-	const responsesText = panes
-		.map((p) => `### Response ${p.ref}\n${p.content}`)
-		.join('\n\n');
-
-	return `You are an impartial judge evaluating LLM responses. Score each response on the rubric below (1–5 per criterion) and rank them.
-
-## Conversation History
-${historyText}
-
-## Responses to Evaluate
-${responsesText}
-
-## Rubric
-${rubricText}
-
-In every justification, summary and verdict, refer to responses in full as "Response A", "Response B" and so on, never as a bare letter.
-
-Respond with ONLY a JSON object matching this exact shape:
-{
-  "evaluations": [
-    {
-      "responseRef": "A",
-      "criteria": [{ "criterion": "Correctness", "score": 4, "justification": "..." }],
-      "overall": 4,
-      "summary": "..."
-    }
-  ],
-  "ranking": [{ "responseRef": "A", "rank": 1 }],
-  "verdict": "One or two sentence overall comparison."
-}`;
-}
 
 async function runJudge(options: {
 	model: LanguageModel;
@@ -151,9 +107,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		// Load turn responses
-		const turn = await getMessageWithResponses(params.messageId, params.id);
-		if (!turn) {
+		const messageIndex = conversation.messages.findIndex((m) => m.id === params.messageId);
+		if (messageIndex === -1) {
 			return apiFail('NOT_FOUND', 'Message not found', {
 				status: 404,
 				headers: { 'x-request-id': requestId },
@@ -161,7 +116,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		if (turn.responses.length < 2) {
+		const panes = assignRefs(conversation.messages[messageIndex].assistantResponses);
+		if (panes.length < 2) {
 			return apiFail('BAD_REQUEST', 'Evaluation requires at least 2 pane responses', {
 				status: 400,
 				headers: { 'x-request-id': requestId },
@@ -169,37 +125,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		const emptyResponse = turn.responses.find((r) => !r.content.trim());
-		if (emptyResponse) {
-			return apiFail('BAD_REQUEST', 'All pane responses must be non-empty', {
-				status: 400,
-				headers: { 'x-request-id': requestId },
-				requestId
-			});
-		}
-
-		// Build conversation history up to this turn
-		const msgIdx = conversation.messages.findIndex((m) => m.id === params.messageId);
-		const priorMessages = conversation.messages.slice(0, msgIdx + 1);
-		const history: { role: string; text: string }[] = [];
-		for (const msg of priorMessages) {
-			const text = msg.content
-				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-				.map((b) => b.text)
-				.join('\n');
-			history.push({ role: msg.role, text });
-		}
-
-		// Assign opaque refs
-		const refs = ['A', 'B', 'C', 'D', 'E'];
-		const refToResponseId = new Map<string, string>();
-		const paneModelIds = new Map<string, string>();
-		const panes = turn.responses.map((r, i) => {
-			const ref = refs[i];
-			refToResponseId.set(ref, r.id);
-			paneModelIds.set(ref, r.modelId);
-			return { ref, content: r.content };
-		});
+		const turns = buildTurns(
+			conversation.messages.slice(0, messageIndex + 1),
+			new Map(panes.map(({ ref, response }) => [response.modelId, ref]))
+		);
 
 		// Load rubric
 		const rubric = await getUserRubric(userId);
@@ -220,7 +149,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		return evaluationResponse(requestId, generation, async () => {
 			const judgeResult = await runJudge({
 				model,
-				prompt: buildJudgePrompt(history, panes, rubric),
+				prompt: buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric }),
 				abortSignal: signal
 			});
 			signal.throwIfAborted();
@@ -240,15 +169,15 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				judgeModelName,
 				rubric,
 				judgeResult,
-				refToResponseId,
-				paneModelIds
+				new Map(panes.map(({ ref, response }) => [ref, response.id])),
+				new Map(panes.map(({ ref, response }) => [ref, response.modelId]))
 			);
 
 			// Map refs back to real response IDs in the result
 			const responseWithIds = {
 				...evaluation,
 				scores: evaluation.scores.map((s) => {
-					const response = turn.responses.find((r) => r.id === s.assistantResponseId);
+					const response = panes.find((p) => p.response.id === s.assistantResponseId)?.response;
 					return {
 						...s,
 						assistantResponse: {
@@ -259,9 +188,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 							totalLatencyMs: response?.totalLatencyMs,
 							outputTokens: response?.outputTokens
 						},
-						modelId: paneModelIds.get(
-							[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
-						)
+						modelId: response?.modelId
 					};
 				})
 			};

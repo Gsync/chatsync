@@ -1,11 +1,5 @@
 import { db } from '$lib/server/db';
-import {
-	evaluations,
-	evaluationScores,
-	userPreferences,
-	messages,
-	assistantResponses
-} from '$lib/server/db/schema';
+import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import type { RubricCriterion, EvaluationWithScores } from '$lib/types/database';
 import { DEFAULT_RUBRIC } from './schema';
@@ -113,54 +107,6 @@ export async function getEvaluationsForMessage(
 		with: WITH_SCORED_RESPONSES
 	});
 	return results;
-}
-
-export async function getMessageWithResponses(
-	messageId: string,
-	conversationId: string
-): Promise<{
-	messageId: string;
-	conversationId: string;
-	responses: {
-		id: string;
-		modelId: string;
-		modelName: string;
-		provider: string;
-		content: string;
-		createdAt: Date;
-		ttftMs: number | null;
-		totalLatencyMs: number | null;
-		outputTokens: number | null;
-	}[];
-} | null> {
-	const msg = await db.query.messages.findFirst({
-		where: and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)),
-		with: {
-			assistantResponses: {
-				orderBy: [desc(assistantResponses.createdAt)]
-			}
-		}
-	});
-	if (!msg) return null;
-
-	return {
-		messageId: msg.id,
-		conversationId: msg.conversationId,
-		responses: msg.assistantResponses.map((r) => ({
-			id: r.id,
-			modelId: r.modelId,
-			modelName: r.modelName,
-			provider: r.provider,
-			content: r.content
-				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-				.map((b) => b.text)
-				.join('\n'),
-			createdAt: r.createdAt,
-			ttftMs: r.ttftMs,
-			totalLatencyMs: r.totalLatencyMs,
-			outputTokens: r.outputTokens
-		}))
-	};
 }
 
 export async function updateConversationJudge(

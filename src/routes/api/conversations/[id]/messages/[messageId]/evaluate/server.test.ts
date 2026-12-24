@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 	generateObject: vi.fn(),
 	generateText: vi.fn(),
 	addEvaluation: vi.fn(),
+	getConversation: vi.fn(),
 	resolveModel: vi.fn()
 }));
 
@@ -15,16 +16,10 @@ vi.mock('ai', () => ({
 }));
 vi.mock('$lib/server/services/models/resolveModel', () => ({ resolveModel: mocks.resolveModel }));
 vi.mock('$lib/server/services/conversation', () => ({
-	getConversation: async () => ({ messages: [] })
+	getConversation: mocks.getConversation
 }));
 vi.mock('$lib/server/services/evaluation', () => ({
 	getUserRubric: async () => [],
-	getMessageWithResponses: async () => ({
-		responses: [
-			{ id: 'a', modelId: 'first', modelName: 'First', content: 'One' },
-			{ id: 'b', modelId: 'second', modelName: 'Second', content: 'Two' }
-		]
-	}),
 	addEvaluation: mocks.addEvaluation
 }));
 
@@ -35,6 +30,23 @@ const verdict = {
 	ranking: [],
 	verdict: 'Tie'
 };
+
+function reply(id: string, model: string, text: string) {
+	return {
+		id,
+		modelId: model.toLowerCase(),
+		modelName: model,
+		content: [{ type: 'text', text }]
+	};
+}
+
+function savedTurn(id: string, request: string, assistantResponses: ReturnType<typeof reply>[]) {
+	return { id, content: [{ type: 'text', text: request }], assistantResponses };
+}
+
+function judgePrompt(): string {
+	return mocks.generateObject.mock.lastCall![0].prompt;
+}
 
 function evaluate(signal?: AbortSignal) {
 	const request = new Request('http://localhost/api/conversations/c/messages/m/evaluate', {
@@ -48,6 +60,10 @@ function evaluate(signal?: AbortSignal) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	vi.spyOn(Math, 'random').mockReturnValue(0.999);
+	mocks.getConversation.mockResolvedValue({
+		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])]
+	});
 	mocks.resolveModel.mockResolvedValue({
 		ok: true, provider: 'ollama', modelName: 'judge', model: 'judge'
 	});
@@ -111,10 +127,78 @@ it('disables thinking for the judge model', async () => {
 it('hides model identities from the judge', async () => {
 	mocks.generateObject.mockResolvedValue({ object: verdict });
 	await evaluate();
-	const { prompt } = mocks.generateObject.mock.lastCall![0];
-	expect(prompt).toContain('### Response A\nOne');
-	expect(prompt).toContain('### Response B\nTwo');
-	expect(prompt).not.toMatch(/first|second/i);
+	expect(judgePrompt()).toContain('Turn 1\nUser: Hi\nResponse A: One\nResponse B: Two');
+	expect(judgePrompt()).not.toMatch(/first|second/i);
+});
+
+it('evaluates every turn up to the message and none after it', async () => {
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	mocks.getConversation.mockResolvedValue({
+		messages: [
+			savedTurn('m1', 'Q1', [reply('a1', 'First', 'One'), reply('b1', 'Second', 'Two')]),
+			savedTurn('m', 'Q2', [reply('a2', 'First', 'Three'), reply('b2', 'Second', 'Four')]),
+			savedTurn('m3', 'Q3', [reply('a3', 'First', 'Five'), reply('b3', 'Second', 'Six')])
+		]
+	});
+	await evaluate();
+	expect(judgePrompt()).toContain(
+		'Turn 1\nUser: Q1\nResponse A: One\nResponse B: Two\n\n' +
+			'Turn 2\nUser: Q2\nResponse A: Three\nResponse B: Four\n\n## Rubric'
+	);
+	expect(judgePrompt()).not.toMatch(/Turn 3|Q3|Five|Six/);
+});
+
+it('scores an empty reply', async () => {
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	mocks.getConversation.mockResolvedValue({
+		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', ' ')])]
+	});
+	const response = await evaluate();
+	expect(await response.json()).toMatchObject({ ok: true });
+	expect(judgePrompt()).toContain('Response B: [empty reply]');
+});
+
+it('needs two models with one reply each in the last turn', async () => {
+	mocks.getConversation.mockResolvedValue({
+		messages: [
+			savedTurn('m', 'Hi', [
+				reply('a', 'First', 'One'),
+				reply('b', 'Second', 'Two'),
+				reply('c', 'Second', 'Two again')
+			])
+		]
+	});
+	const response = await evaluate();
+	expect(response.status).toBe(400);
+	expect(await response.json()).toMatchObject({
+		ok: false,
+		error: { code: 'BAD_REQUEST', message: 'Evaluation requires at least 2 pane responses' }
+	});
+	expect(mocks.resolveModel).not.toHaveBeenCalled();
+});
+
+it('saves the right response for each letter after shuffling', async () => {
+	vi.spyOn(Math, 'random').mockReturnValue(0);
+	mocks.generateObject.mockResolvedValue({ object: verdict });
+	const response = await evaluate();
+	await response.json();
+	expect(judgePrompt()).toContain('Response A: Two\nResponse B: One');
+	const [refToResponseId, modelIdByRef] = mocks.addEvaluation.mock.lastCall!.slice(7);
+	expect([...refToResponseId]).toEqual([['A', 'b'], ['B', 'a']]);
+	expect([...modelIdByRef]).toEqual([['A', 'second'], ['B', 'first']]);
+});
+
+it("returns 404 when the message isn't in the conversation", async () => {
+	mocks.getConversation.mockResolvedValue({
+		messages: [
+			savedTurn('other', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])
+		]
+	});
+	const response = await evaluate();
+	expect(response.status).toBe(404);
+	expect(await response.json()).toMatchObject({
+		ok: false, error: { code: 'NOT_FOUND', message: 'Message not found' }
+	});
 });
 
 it('stops the whole evaluation after 3 minutes without retrying or saving', async () => {
