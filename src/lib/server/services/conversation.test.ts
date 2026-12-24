@@ -1,16 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantResponses, conversations, messages } from '$lib/server/db/schema';
-import { saveTurn } from './conversation';
+import { getConversation, saveTurn } from './conversation';
 
-const { insert, update, dbInsert } = vi.hoisted(() => ({
+const { insert, update, dbInsert, findConversation, findEvaluation } = vi.hoisted(() => ({
 	insert: vi.fn(),
 	update: vi.fn(),
-	dbInsert: vi.fn()
+	dbInsert: vi.fn(),
+	findConversation: vi.fn(),
+	findEvaluation: vi.fn()
 }));
 
 vi.mock('$lib/server/db', () => ({
 	db: {
 		insert: dbInsert,
+		query: {
+			conversations: { findFirst: findConversation },
+			evaluations: { findFirst: findEvaluation }
+		},
 		transaction: (fn: (tx: unknown) => unknown) => fn({ insert, update })
 	}
 }));
@@ -38,6 +44,27 @@ beforeEach(() => {
 function replies(...modelIds: string[]) {
 	return modelIds.map((modelId) => ({ modelId, content: `from ${modelId}` }));
 }
+
+describe('getConversation', () => {
+	it('returns the latest evaluation of the chat with one query', async () => {
+		const turns = ['m1', 'm2', 'm3'].map((id) => ({ id, assistantResponses: [] }));
+		findConversation.mockResolvedValue({ id: 'c1', messages: turns });
+		findEvaluation.mockResolvedValue({ id: 'e1', messageId: 'm2' });
+
+		const conversation = await getConversation('c1', 'u1');
+
+		expect(conversation?.latestEvaluation).toEqual({ id: 'e1', messageId: 'm2' });
+		expect(conversation?.messages).toEqual(turns);
+		expect(findEvaluation).toHaveBeenCalledOnce();
+	});
+
+	it('returns null for a chat that was never evaluated', async () => {
+		findConversation.mockResolvedValue({ id: 'c1', messages: [] });
+		findEvaluation.mockResolvedValue(undefined);
+
+		expect((await getConversation('c1', 'u1'))?.latestEvaluation).toBeNull();
+	});
+});
 
 describe('saveTurn', () => {
 	it('saves the message and its replies in one transaction', async () => {

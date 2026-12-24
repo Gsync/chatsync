@@ -1,31 +1,36 @@
 <script lang="ts">
 	import {
-		getEvaluation,
+		getLatestRun,
+		getEvaluationError,
 		isEvaluating,
 		cancelEvaluation,
 		closeDrawer,
-		evaluateTurn,
+		evaluateChat,
 		setConversationJudge,
 		getConversationJudgeModelId
 	} from '$lib/state/evaluation.svelte';
 	import { getAvailableModels, getTurnMessageIds } from '$lib/state/chatStore.svelte';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvaluationWithScores } from '$lib/types/database';
-	import { buildEvaluationView, currentCoverageLabel } from '$lib/utils/evaluationView';
+	import {
+		buildEvaluationView,
+		coverageLabel,
+		currentCoverageLabel
+	} from '$lib/utils/evaluationView';
 	import Markdown from 'svelte-exmarkdown';
 	import EvaluationTable from './EvaluationTable.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
-		messageId: string;
 		conversationId: string;
 	}
 
-	let { messageId, conversationId }: Props = $props();
+	let { conversationId }: Props = $props();
 
-	let evaluation = $derived(getEvaluation(messageId));
-	let evaluating = $derived(isEvaluating(messageId));
+	let evaluation = $derived(getLatestRun());
+	let evaluating = $derived(isEvaluating());
+	let evaluationError = $derived(getEvaluationError());
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
 
@@ -34,7 +39,6 @@
 	let historyLoading = $state(false);
 	let historyLoaded = $state(false);
 	let selectedRunId = $state<string | null>(null);
-	let reEvalError = $state<string | null>(null);
 	let showNotes = $state(false);
 
 	// Derive displayed run (from history or current)
@@ -64,7 +68,7 @@
 		historyLoading = true;
 		try {
 			const res = await safeRequestJson<EvaluationWithScores[]>(
-				`/api/conversations/${conversationId}/messages/${messageId}/evaluations`
+				`/api/conversations/${conversationId}/evaluations`
 			);
 			if (res.ok) {
 				historyRuns = res.data;
@@ -75,16 +79,11 @@
 		}
 	}
 
-	async function handleJudgeSelect(modelId: string) {
-		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
-		reEvalError = null;
-		const result = await evaluateTurn(conversationId, messageId, modelId);
-		if (result.error === 'Cancelled') return;
-		if (!result.ok) reEvalError = result.error ?? 'Failed';
-		else {
-			historyLoaded = false;
-			selectedRunId = null;
-		}
+	function handleJudgeSelect(modelId: string) {
+		const messageId = turnIds.at(-1);
+		if (!messageId) return;
+		if (modelId !== judgeModelId) setConversationJudge(conversationId, modelId);
+		evaluateChat({ conversationId, messageId, judgeModelId: modelId });
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -100,6 +99,12 @@
 			hour: '2-digit',
 			minute: '2-digit'
 		});
+	}
+
+	function formatOption(run: EvaluationWithScores) {
+		return [formatDate(run.createdAt), run.judgeModelName, coverageLabel(run, turnIds)]
+			.filter(Boolean)
+			.join(' - ');
 	}
 </script>
 
@@ -154,7 +159,7 @@
 						aria-label="Select evaluation run"
 					>
 						{#each historyRuns as run (run.id)}
-							<option value={run.id}>{formatDate(run.createdAt)} — {run.judgeModelName}</option>
+							<option value={run.id}>{formatOption(run)}</option>
 						{/each}
 					</select>
 				{:else}
@@ -172,7 +177,7 @@
 
 				{#if evaluating}
 					<button
-						onclick={() => cancelEvaluation(messageId)}
+						onclick={cancelEvaluation}
 						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 hover:bg-zinc-800"
 					>
 						Cancel
@@ -206,8 +211,10 @@
 
 	<!-- Body -->
 	<div class="px-4 pb-10 md:px-6">
-		{#if reEvalError}
-			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{reEvalError}</div>
+		{#if evaluationError}
+			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">
+				{evaluationError}
+			</div>
 		{/if}
 
 		{#if evaluating}

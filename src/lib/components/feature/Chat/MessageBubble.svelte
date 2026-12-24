@@ -7,8 +7,6 @@
 	import 'highlight.js/styles/github-dark.min.css';
 	import type { UIMessage } from 'ai';
 	import type { MessageMetadata } from '$lib/state/chatStore.svelte';
-	import ScoreBadge from './ScoreBadge.svelte';
-	import EvaluateButton from './EvaluateButton.svelte';
 
 	const plugins: Plugin[] = [
 		{
@@ -24,25 +22,10 @@
 
 	interface Props {
 		message: UIMessage<MessageMetadata>;
-		isPrimaryPane?: boolean;
-		userMessageId?: string;
 		isUnsaved?: boolean;
-		conversationId?: string;
-		paneIndex?: number;
-		allPanesComplete?: boolean;
-		activePaneCount?: number;
 	}
 
-	let {
-		message,
-		isPrimaryPane = false,
-		userMessageId = '',
-		isUnsaved = false,
-		conversationId = '',
-		paneIndex = 0,
-		allPanesComplete = false,
-		activePaneCount = 2
-	}: Props = $props();
+	let { message, isUnsaved = false }: Props = $props();
 	let isUser = $derived(message.role === 'user');
 	let isError = $derived(!!message.metadata?.isError);
 
@@ -97,9 +80,6 @@
 		<div class="prose prose-base max-w-none text-zinc-400 prose-invert">
 			<Markdown md={content} {plugins} />
 		</div>
-		{#if userMessageId}
-			<ScoreBadge messageId={userMessageId} {paneIndex} />
-		{/if}
 
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
@@ -182,15 +162,6 @@
 						Copy
 					{/if}
 				</button>
-
-				{#if isPrimaryPane && userMessageId && conversationId}
-					<EvaluateButton
-						messageId={userMessageId}
-						{conversationId}
-						{allPanesComplete}
-						{activePaneCount}
-					/>
-				{/if}
 			</div>
 		{/if}
 	</div>

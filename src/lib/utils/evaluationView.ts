@@ -195,7 +195,7 @@ function savedAt(score: Score): number {
 }
 
 // Responses are saved in pane order, but the judge returns scores in any order.
-export function sortByPane(scores: Score[]): Score[] {
+function sortByPane(scores: Score[]): Score[] {
 	return [...scores].sort((a, b) => savedAt(a) - savedAt(b));
 }
 

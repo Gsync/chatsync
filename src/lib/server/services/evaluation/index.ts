@@ -6,11 +6,12 @@ import type { JudgedPane } from './judgeInput';
 import { resolveRubric, type CompleteCriterion } from './rubric';
 import type { JudgeResult } from './schema';
 
-export const WITH_SCORED_RESPONSES = {
+const WITH_SCORED_RESPONSES = {
 	scores: {
 		with: {
 			assistantResponse: {
 				columns: {
+					modelId: true,
 					modelName: true,
 					provider: true,
 					createdAt: true,
@@ -86,22 +87,20 @@ export async function addEvaluation(input: {
 	});
 }
 
-export async function getLatestEvaluationForMessage(
-	messageId: string
+export async function getLatestEvaluation(
+	conversationId: string
 ): Promise<EvaluationWithScores | null> {
 	const result = await db.query.evaluations.findFirst({
-		where: eq(evaluations.messageId, messageId),
+		where: eq(evaluations.conversationId, conversationId),
 		orderBy: [desc(evaluations.createdAt)],
 		with: WITH_SCORED_RESPONSES
 	});
 	return result ?? null;
 }
 
-export async function getEvaluationsForMessage(
-	messageId: string
-): Promise<EvaluationWithScores[]> {
+export async function getEvaluations(conversationId: string): Promise<EvaluationWithScores[]> {
 	const results = await db.query.evaluations.findMany({
-		where: eq(evaluations.messageId, messageId),
+		where: eq(evaluations.conversationId, conversationId),
 		orderBy: [desc(evaluations.createdAt)],
 		with: WITH_SCORED_RESPONSES
 	});

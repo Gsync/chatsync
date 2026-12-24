@@ -18,11 +18,11 @@ vi.mock('$lib/server/services/conversation', () => ({
 }));
 
 vi.mock('$lib/server/services/evaluation', () => ({
-	getEvaluationsForMessage: vi.fn()
+	getEvaluations: vi.fn()
 }));
 
-import { GET as evaluationsGET } from './[id]/messages/[messageId]/evaluations/+server';
-import { getEvaluationsForMessage } from '$lib/server/services/evaluation';
+import { GET as evaluationsGET } from './[id]/evaluations/+server';
+import { getEvaluations } from '$lib/server/services/evaluation';
 import { GET as listGET, POST as listPOST } from './+server';
 import { GET as detailGET, DELETE as detailDELETE } from './[id]/+server';
 import { POST as messagesPOST } from './[id]/messages/+server';
@@ -282,30 +282,31 @@ describe('POST /api/conversations/:id/messages', () => {
 	});
 });
 
-const outsideMessageIds = ['other-conversation-message', 'missing'];
-
-describe('GET /api/conversations/:id/messages/:mid/evaluations', () => {
+describe('GET /api/conversations/:id/evaluations', () => {
 	beforeEach(() => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
-		vi.mocked(getEvaluationsForMessage).mockClear();
+		vi.mocked(getEvaluations).mockReset();
 	});
 
-	it('returns evaluation history for a message in the conversation', async () => {
-		const history = [{ id: 'e1', messageId: 'm1' }];
-		vi.mocked(getEvaluationsForMessage).mockResolvedValue(history as never);
+	it("returns the chat's evaluation history", async () => {
+		const history = [{ id: 'e2' }, { id: 'e1' }];
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+		vi.mocked(getEvaluations).mockResolvedValue(history as never);
 
-		const response = await evaluationsGET(makeEvent({ params: { id: 'c1', messageId: 'm1' } }));
+		const response = await evaluationsGET(makeEvent({ params: { id: 'c1' } }));
 
 		expect(response.status).toBe(200);
 		expect((await response.json()).data).toEqual(history);
-		expect(getEvaluationsForMessage).toHaveBeenCalledWith('m1');
+		expect(getEvaluations).toHaveBeenCalledExactlyOnceWith('c1');
 	});
 
-	it.each(outsideMessageIds)('rejects %s before reading history', async (messageId) => {
-		const response = await evaluationsGET(makeEvent({ params: { id: 'c1', messageId } }));
+	it("rejects someone else's conversation before reading history", async () => {
+		vi.mocked(getConversation).mockResolvedValue(null);
+
+		const response = await evaluationsGET(makeEvent({ params: { id: 'other' } }));
 
 		expect(response.status).toBe(404);
 		expect((await response.json()).error.code).toBe('NOT_FOUND');
-		expect(getEvaluationsForMessage).not.toHaveBeenCalled();
+		expect(getConversation).toHaveBeenLastCalledWith('other', USER.id);
+		expect(getEvaluations).not.toHaveBeenCalled();
 	});
 });

@@ -174,6 +174,10 @@ export function getLockedModelName(paneId: PaneId): string | null {
 	return lockedModelNames[paneId] || null;
 }
 
+export function getPaneModelId(paneId: PaneId): string | null {
+	return selectedModels[paneId] || null;
+}
+
 export function getModelError(paneId: PaneId): string | null {
 	const currentModel = getSelectedModel(paneId);
 	if (!currentModel) return null;
@@ -487,18 +491,13 @@ export async function loadConversation(id: string): Promise<void> {
 		currentConversationId = id;
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
-		// Hydrate evaluations
-		const { hydrateTurnEvaluations, clearEvaluations, setConversationJudgeModelId } = await import(
+		// Hydrate the latest evaluation
+		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } = await import(
 			'$lib/state/evaluation.svelte'
 		);
 		clearEvaluations();
 		setConversationJudgeModelId(conversation.judgeModelId ?? null);
-		hydrateTurnEvaluations(
-			conversation.messages.map((m) => ({
-				messageId: m.id,
-				evaluation: m.latestEvaluation
-			}))
-		);
+		setLatestRun(conversation.latestEvaluation);
 
 		// Unlock all panes before loading
 		for (const paneId of [1, 2, 3] as PaneId[]) {

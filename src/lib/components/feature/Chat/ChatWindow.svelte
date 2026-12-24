@@ -1,24 +1,34 @@
 <script lang="ts">
 	import { getSidebarOpen, setSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
 	import {
+		getCurrentConversationId,
 		getGlobalError,
 		isThirdPaneActive,
 		setThirdPaneActive,
 		canToggleThirdPane
 	} from '$lib/state/chatStore.svelte';
+	import {
+		getEvaluationError,
+		getLatestRun,
+		isDrawerOpen
+	} from '$lib/state/evaluation.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import SplitView from './SplitView.svelte';
 	import ChatPane from './ChatPane.svelte';
 	import InputArea from './InputArea.svelte';
+	import EvaluateButton from './EvaluateButton.svelte';
+	import EvaluationDrawer from './EvaluationDrawer.svelte';
 
 	let sidebarOpen = $derived(getSidebarOpen());
 	let globalError = $derived(getGlobalError());
+	let evaluationError = $derived(getEvaluationError());
+	let conversationId = $derived(getCurrentConversationId());
 	let thirdPane = $derived(isThirdPaneActive());
 	let canToggle = $derived(canToggleThirdPane());
 </script>
 
 <div class="flex h-full flex-1 flex-col bg-zinc-950">
-	<header class="flex items-center gap-3 border-b border-zinc-800 px-4 py-3">
+	<header class="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-3">
 		<div
 			class="overflow-hidden transition-all duration-300 {sidebarOpen
 				? '-ml-3 w-0 opacity-0'
@@ -46,34 +56,46 @@
 			<h1 class="text-lg font-medium text-zinc-100">ChatSync</h1>
 		</div>
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
-		<button
-			type="button"
-			onclick={() => {
-				if (!thirdPane) setSidebarOpen(false);
-				setThirdPaneActive(!thirdPane);
-			}}
-			disabled={!canToggle}
-			title={thirdPane ? 'Remove model' : 'Add model'}
-			class="ml-auto flex h-10 shrink-0 items-center justify-center gap-2 rounded px-3 text-sm font-medium transition-colors
-				{canToggle
-				? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
-				: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
-		>
-			<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
-					d={thirdPane ? 'M4 12h16' : 'M12 4v16m8-8H4'}
-				/>
-			</svg>
-			<span>{thirdPane ? 'Remove model' : 'Add model'}</span>
-		</button>
+		<div class="ml-auto flex items-center gap-2">
+			<EvaluateButton />
+			<button
+				type="button"
+				onclick={() => {
+					if (!thirdPane) setSidebarOpen(false);
+					setThirdPaneActive(!thirdPane);
+				}}
+				disabled={!canToggle}
+				title={thirdPane ? 'Remove model' : 'Add model'}
+				class="flex h-10 shrink-0 items-center justify-center gap-2 rounded px-3 text-sm font-medium transition-colors
+					{canToggle
+					? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
+					: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
+			>
+				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d={thirdPane ? 'M4 12h16' : 'M12 4v16m8-8H4'}
+					/>
+				</svg>
+				<span>{thirdPane ? 'Remove model' : 'Add model'}</span>
+			</button>
+		</div>
 	</header>
 
 	{#if globalError}
 		<div class="border-b border-red-900/40 bg-red-950/30 px-4 py-2 text-sm text-red-200">
 			{globalError}
+		</div>
+	{/if}
+
+	{#if evaluationError}
+		<div
+			role="alert"
+			class="border-b border-red-900/40 bg-red-950/30 px-4 py-2 text-sm text-red-200"
+		>
+			{evaluationError}
 		</div>
 	{/if}
 
@@ -97,3 +119,10 @@
 
 	<InputArea />
 </div>
+
+{#if isDrawerOpen() && conversationId}
+	<!-- A new run resets the drawer, so it shows that run and drops the loaded history. -->
+	{#key getLatestRun()?.id}
+		<EvaluationDrawer {conversationId} />
+	{/key}
+{/if}

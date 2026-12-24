@@ -223,14 +223,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 					return {
 						...s,
 						assistantResponse: {
+							modelId: response?.modelId,
 							modelName: response?.modelName,
 							provider: response?.provider,
 							createdAt: response?.createdAt,
 							ttftMs: response?.ttftMs,
 							totalLatencyMs: response?.totalLatencyMs,
 							outputTokens: response?.outputTokens
-						},
-						modelId: response?.modelId
+						}
 					};
 				})
 			};

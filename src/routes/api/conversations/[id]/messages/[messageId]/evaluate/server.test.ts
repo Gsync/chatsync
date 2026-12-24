@@ -260,7 +260,10 @@ it('names the model that produced each scored response', async () => {
 	judgeReturns(verdict);
 	mocks.addEvaluation.mockResolvedValue({ id: 'saved', scores: [{ assistantResponseId: 'b' }] });
 	const response = await evaluate();
-	expect((await response.json()).data.scores[0].assistantResponse).toEqual({ modelName: 'Second' });
+	expect((await response.json()).data.scores[0].assistantResponse).toEqual({
+		modelId: 'second',
+		modelName: 'Second'
+	});
 });
 
 it('returns an upstream error envelope when both judge outputs fail', async () => {

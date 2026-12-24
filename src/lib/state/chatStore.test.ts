@@ -1,6 +1,7 @@
 import type { DefaultChatTransport, UIMessage } from 'ai';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLatestRun } from './evaluation.svelte';
 import {
 	getChatInstance,
 	getConversations,
@@ -8,6 +9,7 @@ import {
 	getGlobalError,
 	getInputValue,
 	getModelError,
+	getPaneModelId,
 	getSelectedModel,
 	getIsTurnInProgress,
 	getTurnMessageIds,
@@ -379,6 +381,31 @@ describe('saving a turn', () => {
 		expect(getConversations().map((c) => c.id)).toContain('c1');
 		expect(getCurrentConversationId()).toBeNull();
 		expect(getTurnMessageIds()).toEqual([]);
+	});
+});
+
+describe('evaluation of a loaded chat', () => {
+	it('sets the latest run, and clears it for a chat without one', async () => {
+		const messages = [savedTurn('m1', FIRST.id, SECOND.id)];
+		const latestEvaluation = { id: 'e1', messageId: 'm1', scores: [] };
+		request.mockResolvedValueOnce({ ok: true, data: { id: 'other', messages, latestEvaluation } });
+		await loadConversation('other');
+		expect(getLatestRun()).toEqual(latestEvaluation);
+
+		request.mockResolvedValueOnce({
+			ok: true,
+			data: { id: 'other', messages, latestEvaluation: null }
+		});
+		await loadConversation('other');
+		expect(getLatestRun()).toBeNull();
+	});
+
+	it('gives the model of each pane, even when it is no longer listed', async () => {
+		await loadTurns(savedTurn('m1', SECOND.id, 'ollama:gone'));
+
+		expect(getPaneModelId(1)).toBe(SECOND.id);
+		expect(getPaneModelId(2)).toBe('ollama:gone');
+		expect(getPaneModelId(3)).toBeNull();
 	});
 });
 
