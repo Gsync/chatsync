@@ -3,7 +3,8 @@ import {
 	generateLocalId,
 	extractTextFromMessage,
 	extractApiErrorMessage,
-	formatModelErrorForUi
+	formatModelErrorForUi,
+	selectMessagesToSend
 } from './chatUtils';
 
 beforeEach(() => {
@@ -153,5 +154,20 @@ describe('formatModelErrorForUi', () => {
 		const err = new Error('{"ok":false,"error":{"message":"quota exceeded"}}');
 		const result = formatModelErrorForUi('deepseek:chat', err);
 		expect(result).toBe('quota exceeded');
+	});
+});
+
+describe('selectMessagesToSend', () => {
+	const messages = ['u1', 'a1', 'u2', 'a2', 'u3'].map((id) => ({ id }));
+
+	it('keeps saved messages and the one being sent', () => {
+		const result = selectMessagesToSend(messages, new Set(['u1', 'a1']));
+
+		expect(result.map((m) => m.id)).toEqual(['u1', 'a1', 'u3']);
+		expect(messages).toHaveLength(5);
+	});
+
+	it('sends a first message when nothing is saved', () => {
+		expect(selectMessagesToSend([{ id: 'u1' }], new Set())).toEqual([{ id: 'u1' }]);
 	});
 });

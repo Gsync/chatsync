@@ -26,6 +26,7 @@
 		message: UIMessage<MessageMetadata>;
 		isPrimaryPane?: boolean;
 		userMessageId?: string;
+		isUnsaved?: boolean;
 		conversationId?: string;
 		paneIndex?: number;
 		allPanesComplete?: boolean;
@@ -36,6 +37,7 @@
 		message,
 		isPrimaryPane = false,
 		userMessageId = '',
+		isUnsaved = false,
 		conversationId = '',
 		paneIndex = 0,
 		allPanesComplete = false,
@@ -77,6 +79,9 @@
 			<div class="inline-block rounded-2xl bg-emerald-600 px-4 py-2 text-white">
 				{content}
 			</div>
+			{#if isUnsaved}
+				<p class="mt-1 text-right text-xs text-zinc-500">Not saved</p>
+			{/if}
 		</div>
 	</div>
 {:else if isError}

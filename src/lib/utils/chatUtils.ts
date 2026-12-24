@@ -19,6 +19,13 @@ export function extractTextFromMessage(message: {
 	);
 }
 
+export function selectMessagesToSend<T extends { id: string }>(
+	messages: T[],
+	savedIds: ReadonlySet<string>
+): T[] {
+	return messages.filter((m, index) => index === messages.length - 1 || savedIds.has(m.id));
+}
+
 export function extractApiErrorMessage(raw: string): string | null {
 	const trimmed = raw.trim();
 	const candidates: string[] = [trimmed];

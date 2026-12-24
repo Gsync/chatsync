@@ -14,6 +14,7 @@
 		getTurnMessageIds,
 		getCurrentConversationId,
 		getActivePaneIds,
+		isTurnUnsaved,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import { getDrawerMessageId, closeDrawer } from '$lib/state/evaluation.svelte';
@@ -69,10 +70,14 @@
 	// Pair each message with its DB user messageId (for badge + evaluate)
 	let messagePairs = $derived.by(() => {
 		let userTurnIdx = -1;
+		let isUnsaved = false;
 		return messages.map((m) => {
-			if (m.role === 'user') userTurnIdx++;
-			const userMessageId = turnMessageIds[userTurnIdx] ?? '';
-			return { message: m, userMessageId };
+			if (m.role === 'user') {
+				isUnsaved = isTurnUnsaved(paneId, m.id);
+				if (!isUnsaved) userTurnIdx++;
+			}
+			const userMessageId = isUnsaved ? '' : (turnMessageIds[userTurnIdx] ?? '');
+			return { message: m, userMessageId, isUnsaved };
 		});
 	});
 
@@ -169,11 +174,12 @@
 	{:else}
 		<div class="flex-1 overflow-y-auto p-4" bind:this={scrollEl} onscroll={handleScroll}>
 			<div class="space-y-4">
-				{#each messagePairs as { message, userMessageId } (message.id)}
+				{#each messagePairs as { message, userMessageId, isUnsaved } (message.id)}
 					<MessageBubble
 						{message}
 						{isPrimaryPane}
 						{userMessageId}
+						{isUnsaved}
 						{conversationId}
 						{paneIndex}
 						{allPanesComplete}

@@ -4,6 +4,7 @@
 		setInputValue,
 		sendMessage,
 		getIsAnyLoading,
+		getIsTurnInProgress,
 		stopAllStreaming,
 		hasAnyModelError
 	} from '$lib/state/chatStore.svelte';
@@ -12,7 +13,10 @@
 	let inputValue = $derived(getInputValue());
 	let isLoading = $derived(getIsAnyLoading());
 	let modelError = $derived(hasAnyModelError());
-	let canSend = $derived(inputValue.trim().length > 0 && !isLoading && !modelError);
+	let isTurnInProgress = $derived(getIsTurnInProgress());
+	let canSend = $derived(
+		inputValue.trim().length > 0 && !isLoading && !isTurnInProgress && !modelError
+	);
 
 	function handleInput(e: Event) {
 		const target = e.target as HTMLTextAreaElement;

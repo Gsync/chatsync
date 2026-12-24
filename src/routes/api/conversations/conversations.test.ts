@@ -13,9 +13,8 @@ vi.mock('$lib/server/services/conversation', () => ({
 	createConversation: vi.fn(),
 	getConversation: vi.fn(),
 	deleteConversation: vi.fn(),
-	addUserMessage: vi.fn(),
-	generateTitle: vi.fn(),
-	addAssistantResponse: vi.fn()
+	saveTurn: vi.fn(),
+	generateTitle: vi.fn()
 }));
 
 vi.mock('$lib/server/services/evaluation', () => ({
@@ -27,15 +26,13 @@ import { getEvaluationsForMessage } from '$lib/server/services/evaluation';
 import { GET as listGET, POST as listPOST } from './+server';
 import { GET as detailGET, DELETE as detailDELETE } from './[id]/+server';
 import { POST as messagesPOST } from './[id]/messages/+server';
-import { POST as responsesPOST } from './[id]/messages/[messageId]/responses/+server';
 import {
 	listConversations,
 	createConversation,
 	getConversation,
 	deleteConversation,
-	addUserMessage,
-	generateTitle,
-	addAssistantResponse
+	saveTurn,
+	generateTitle
 } from '$lib/server/services/conversation';
 
 const USER = { id: 'user-1' };
@@ -166,220 +163,126 @@ describe('DELETE /api/conversations/:id', () => {
 });
 
 describe('POST /api/conversations/:id/messages', () => {
-	it('saves a message and returns 201', async () => {
-		const conv = { id: 'c1', messages: [{ id: 'm1' }] };
-		vi.mocked(getConversation).mockResolvedValue(conv as never);
-		const msg = { id: 'm2', content: 'hello' };
-		vi.mocked(addUserMessage).mockResolvedValue(msg as never);
+	const replies = [
+		{
+			modelId: 'deepseek:chat',
+			content: 'hi',
+			inputTokens: 10,
+			outputTokens: 20,
+			ttftMs: 100,
+			totalLatencyMs: 500
+		},
+		{ modelId: 'ollama:qwen3:8b', content: 'hey' }
+	];
+	const savedTurn = { id: 'm2', assistantResponses: [{ id: 'r1' }, { id: 'r2' }] };
 
-		const response = await messagesPOST(
-			makeEvent({
-				params: { id: 'c1' },
-				request: makeJsonRequest('http://localhost', { content: 'hello' })
-			})
+	function postTurn(body: unknown) {
+		return messagesPOST(
+			makeEvent({ params: { id: 'c1' }, request: makeJsonRequest('http://localhost', body) })
 		);
+	}
+
+	beforeEach(() => {
+		vi.mocked(saveTurn).mockReset().mockResolvedValue(savedTurn as never);
+		vi.mocked(generateTitle).mockReset().mockResolvedValue(undefined);
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
+	});
+
+	it('saves the whole turn and returns 201', async () => {
+		const response = await postTurn({ content: 'hello', responses: replies });
+
 		expect(response.status).toBe(201);
 		const body = await response.json();
 		expect(body.ok).toBe(true);
-		expect(body.data).toEqual(msg);
+		expect(body.data).toEqual(savedTurn);
+		expect(saveTurn).toHaveBeenCalledExactlyOnceWith({
+			conversationId: 'c1',
+			content: 'hello',
+			replies
+		});
 	});
 
-	it('generates title for first message', async () => {
-		const conv = { id: 'c1', messages: [] };
-		vi.mocked(getConversation).mockResolvedValue(conv as never);
-		vi.mocked(addUserMessage).mockResolvedValue({ id: 'm1' } as never);
-		vi.mocked(generateTitle).mockResolvedValue(undefined as never);
+	it('saves an empty reply', async () => {
+		const response = await postTurn({
+			content: 'hello',
+			responses: [{ modelId: 'x:y', content: '' }]
+		});
 
-		await messagesPOST(
-			makeEvent({
-				params: { id: 'c1' },
-				request: makeJsonRequest('http://localhost', { content: 'hello' })
-			})
-		);
-		expect(generateTitle).toHaveBeenCalledWith('c1', USER.id);
+		expect(response.status).toBe(201);
+	});
+
+	it.each([
+		['content is missing', { responses: replies }, 'Missing or invalid content'],
+		['content is not a string', { content: 123, responses: replies }, 'Missing or invalid content'],
+		['responses is missing', { content: 'hello' }, 'Missing or invalid responses array'],
+		[
+			'responses is empty',
+			{ content: 'hello', responses: [] },
+			'Missing or invalid responses array'
+		],
+		[
+			'a reply has no modelId',
+			{ content: 'hello', responses: [replies[0], { content: 'hi' }] },
+			'Each response must have modelId and content'
+		],
+		[
+			'a reply has no content',
+			{ content: 'hello', responses: [replies[0], { modelId: 'x:y' }] },
+			'Each response must have modelId and content'
+		],
+		[
+			'a reply is null',
+			{ content: 'hello', responses: [null] },
+			'Each response must have modelId and content'
+		]
+	])('returns 400 when %s', async (_case, body, message) => {
+		const response = await postTurn(body);
+
+		expect(response.status).toBe(400);
+		expect((await response.json()).error.message).toBe(message);
+		expect(saveTurn).not.toHaveBeenCalled();
 	});
 
 	it('returns 404 when conversation not found', async () => {
 		vi.mocked(getConversation).mockResolvedValue(null as never);
 
-		const response = await messagesPOST(
-			makeEvent({
-				params: { id: 'missing' },
-				request: makeJsonRequest('http://localhost', { content: 'hello' })
-			})
-		);
+		const response = await postTurn({ content: 'hello', responses: replies });
+
 		expect(response.status).toBe(404);
+		expect(saveTurn).not.toHaveBeenCalled();
 	});
 
-	it('returns 400 when content is missing', async () => {
+	it('returns 500 without generating a title when saving fails', async () => {
 		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+		vi.mocked(saveTurn).mockRejectedValue(new Error('db error'));
 
-		const response = await messagesPOST(
-			makeEvent({
-				params: { id: 'c1' },
-				request: makeJsonRequest('http://localhost', {})
-			})
-		);
-		expect(response.status).toBe(400);
-		const body = await response.json();
-		expect(body.error.message).toContain('Missing or invalid content');
+		const response = await postTurn({ content: 'hello', responses: replies });
+
+		expect(response.status).toBe(500);
+		expect(generateTitle).not.toHaveBeenCalled();
 	});
 
-	it('returns 400 when content is not a string', async () => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+	it('generates the title for the first turn only', async () => {
+		await postTurn({ content: 'hello', responses: replies });
+		expect(generateTitle).not.toHaveBeenCalled();
 
-		const response = await messagesPOST(
-			makeEvent({
-				params: { id: 'c1' },
-				request: makeJsonRequest('http://localhost', { content: 123 })
-			})
-		);
-		expect(response.status).toBe(400);
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+		await postTurn({ content: 'hello', responses: replies });
+		expect(generateTitle).toHaveBeenCalledExactlyOnceWith('c1', USER.id);
+	});
+
+	it('still returns 201 when generating the title fails', async () => {
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+		vi.mocked(generateTitle).mockRejectedValue(new Error('title error'));
+
+		const response = await postTurn({ content: 'hello', responses: replies });
+
+		expect(response.status).toBe(201);
+		expect((await response.json()).data).toEqual(savedTurn);
 	});
 });
 
 const outsideMessageIds = ['other-conversation-message', 'missing'];
-
-describe('POST /api/conversations/:id/messages/:mid/responses', () => {
-	beforeEach(() => {
-		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
-		vi.mocked(addAssistantResponse).mockClear();
-	});
-
-	it.each(outsideMessageIds)('rejects %s before saving', async (messageId) => {
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ modelId: 'x:y', content: 'hi' }]
-				})
-			})
-		);
-
-		expect(response.status).toBe(404);
-		expect((await response.json()).error.code).toBe('NOT_FOUND');
-		expect(addAssistantResponse).not.toHaveBeenCalled();
-	});
-
-	it('saves responses and returns 201', async () => {
-		const saved = { id: 'r1', modelId: 'deepseek:chat' };
-		vi.mocked(addAssistantResponse).mockResolvedValue(saved as never);
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ modelId: 'deepseek:chat', content: 'hello' }]
-				})
-			})
-		);
-		expect(response.status).toBe(201);
-		const body = await response.json();
-		expect(body.ok).toBe(true);
-		expect(body.data).toHaveLength(1);
-	});
-
-	it('returns 404 when conversation not found', async () => {
-		vi.mocked(getConversation).mockResolvedValue(null as never);
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'missing', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ modelId: 'x:y', content: 'hi' }]
-				})
-			})
-		);
-		expect(response.status).toBe(404);
-	});
-
-	it('returns 400 when responses array is missing', async () => {
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', { responses: [] })
-			})
-		);
-		expect(response.status).toBe(400);
-		const body = await response.json();
-		expect(body.error.message).toContain('Missing or invalid responses');
-	});
-
-	it('returns 400 when a response is missing modelId', async () => {
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ content: 'hello' }]
-				})
-			})
-		);
-		expect(response.status).toBe(400);
-		const body = await response.json();
-		expect(body.error.message).toContain('modelId and content');
-	});
-
-	it('returns 400 when a response is missing content', async () => {
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ modelId: 'x:y' }]
-				})
-			})
-		);
-		expect(response.status).toBe(400);
-	});
-
-	it('passes token metrics to addAssistantResponse', async () => {
-		vi.mocked(addAssistantResponse).mockResolvedValue({ id: 'r1' } as never);
-
-		await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [
-						{
-							modelId: 'deepseek:chat',
-							content: 'hello',
-							inputTokens: 10,
-							outputTokens: 20,
-							ttftMs: 100,
-							totalLatencyMs: 500
-						}
-					]
-				})
-			})
-		);
-
-		expect(addAssistantResponse).toHaveBeenCalledWith(
-			expect.objectContaining({
-				inputTokens: 10,
-				outputTokens: 20,
-				totalTokens: 30,
-				ttftMs: 100,
-				totalLatencyMs: 500
-			})
-		);
-	});
-
-	it('returns 500 when service throws', async () => {
-		vi.mocked(addAssistantResponse).mockRejectedValue(new Error('db error'));
-
-		const response = await responsesPOST(
-			makeEvent({
-				params: { id: 'c1', messageId: 'm1' },
-				request: makeJsonRequest('http://localhost', {
-					responses: [{ modelId: 'x:y', content: 'hi' }]
-				})
-			})
-		);
-		expect(response.status).toBe(500);
-	});
-});
 
 describe('GET /api/conversations/:id/messages/:mid/evaluations', () => {
 	beforeEach(() => {

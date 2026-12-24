@@ -37,6 +37,18 @@ export type EvaluationWithScores = Evaluation & {
 	})[];
 };
 
+export type ReplyPayload = {
+	modelId: string;
+	content: string;
+	inputTokens?: number | null;
+	outputTokens?: number | null;
+	ttftMs?: number | null;
+	totalLatencyMs?: number | null;
+	finishReason?: string | null;
+};
+
+export type SavedTurn = Message & { assistantResponses: AssistantResponse[] };
+
 // Composite types for queries
 export type ConversationWithMessages = Conversation & {
 	messages: (Message & {
