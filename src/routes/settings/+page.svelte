@@ -5,6 +5,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
+	import { showToast } from '$lib/components/ui/toast';
 	import type { RubricCriterion } from '$lib/types/database';
 	import { rubricShares } from '$lib/utils/rubricShares';
 	import type { PageData } from './$types';
@@ -15,8 +16,6 @@
 	let keyInput = $state('');
 	let saving = $state(false);
 	let confirmDelete: string | null = $state(null);
-	let toastMessage: { text: string; type: 'success' | 'error' } | null = $state(null);
-	let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	let localProviders: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> = $state({});
 	let localProvidersLoading = $state(true);
@@ -95,17 +94,6 @@
 	$effect(() => {
 		checkLocalProviders();
 	});
-
-	function showToast(text: string, type: 'success' | 'error') {
-		if (toastTimeout) clearTimeout(toastTimeout);
-		toastMessage = { text, type };
-		toastTimeout = setTimeout(
-			() => {
-				toastMessage = null;
-			},
-			type === 'success' ? 3000 : 5000
-		);
-	}
 
 	function getStoredKey(providerType: string) {
 		return data.storedKeys.find((k) => k.provider === providerType);
@@ -236,17 +224,6 @@
 		{/if}
 
 		<h1 class="mb-6 mt-8 text-xl font-bold text-fg">API Keys</h1>
-
-		{#if toastMessage}
-			<div
-				class="fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-line px-4 py-2 text-sm shadow-lg {toastMessage.type ===
-				'success'
-					? 'bg-accent-surface text-accent-fg'
-					: 'bg-danger-surface text-danger-fg'}"
-			>
-				{toastMessage.text}
-			</div>
-		{/if}
 
 		<div class="space-y-3">
 			{#each data.providers as provider (provider.type)}
