@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	generateText: vi.fn(),
 	addEvaluation: vi.fn(),
 	getConversation: vi.fn(),
+	getLmStudioContext: vi.fn(),
 	getUserRubric: vi.fn(),
 	resolveModel: vi.fn()
 }));
@@ -17,6 +18,7 @@ vi.mock('ai', () => ({
 }));
 vi.mock('$lib/server/services/models/resolveModel', () => ({ resolveModel: mocks.resolveModel }));
 vi.mock('$lib/server/services/models/contextSize', () => ({
+	getLmStudioContext: mocks.getLmStudioContext,
 	getOllamaMaxContext: async () => null
 }));
 vi.mock('$lib/server/services/conversation', () => ({
@@ -385,4 +387,41 @@ it.each([
 	});
 	expect(mocks.generateText).toHaveBeenCalledTimes(fallbackCalls);
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
+});
+
+it('refuses a chat that is too long for the context loaded in LM Studio', async () => {
+	mocks.getConversation.mockResolvedValue(longChat(7_000));
+	mocks.getLmStudioContext.mockResolvedValue(4_096);
+	const response = await evaluate(undefined, 'lmstudio:judge');
+	expect(response.status).toBe(400);
+	expect(await response.json()).toMatchObject({
+		error: { message: expect.stringContaining('This model is loaded with 4k tokens') }
+	});
+	expect(mocks.generateObject).not.toHaveBeenCalled();
+});
+
+it.each([
+	['unknown', null, true],
+	['large enough', 32_768, undefined]
+])('evaluates with LM Studio when its context is %s', async (_, loaded, contextUnknown) => {
+	mocks.getLmStudioContext.mockResolvedValue(loaded);
+	judgeReturns(verdict);
+	const body = await (await evaluate(undefined, 'lmstudio:judge')).json();
+	expect(body).toMatchObject({ ok: true, data: { id: 'saved' } });
+	expect(body.data.judgeContextUnknown).toBe(contextUnknown);
+});
+
+it.each([
+	['a rejected prompt', () => new Error('the prompt is longer than the context length')],
+	['a timeout', () => new DOMException('Timed out', 'TimeoutError')],
+	['an unusable reply', () => new Error('Invalid object')]
+])('says the LM Studio context is unknown after %s', async (_, error) => {
+	mocks.getLmStudioContext.mockResolvedValue(null);
+	mocks.generateObject.mockRejectedValue(error());
+	mocks.generateText.mockRejectedValue(error());
+	const body = await (await evaluate(undefined, 'lmstudio:judge')).json();
+	expect(body).toMatchObject({
+		ok: false,
+		error: { code: 'UPSTREAM', details: { judgeContextUnknown: true } }
+	});
 });

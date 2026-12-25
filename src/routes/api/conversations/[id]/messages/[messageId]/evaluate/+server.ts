@@ -58,11 +58,17 @@ async function runJudge({
 	}
 }
 
-function evaluationResponse(
-	requestId: string,
-	generation: AbortController,
-	evaluate: () => Promise<Response>
-): Response {
+function evaluationResponse({
+	requestId,
+	details,
+	generation,
+	evaluate
+}: {
+	requestId: string;
+	details: { judgeContextUnknown: true } | undefined;
+	generation: AbortController;
+	evaluate: () => Promise<Response>;
+}): Response {
 	// Return a reader before inference so SvelteKit can cancel it on disconnect.
 	const body = new ReadableStream<Uint8Array>({
 		async pull(controller) {
@@ -72,14 +78,17 @@ function evaluationResponse(
 					return apiFail(
 						'UPSTREAM',
 						'The judge model took too long. Try a smaller or faster model.',
-						{ requestId }
+						{ requestId, details }
 					);
 				}
 				if (isPromptTooLongError(error)) {
-					return apiFail('UPSTREAM', 'This chat is too long for this judge', { requestId });
+					return apiFail('UPSTREAM', 'This chat is too long for this judge', {
+						requestId,
+						details
+					});
 				}
 				console.error(`[${requestId}] Evaluation failed:`, error);
-				return apiFail('INTERNAL', 'Evaluation failed', { requestId });
+				return apiFail('INTERNAL', 'Evaluation failed', { requestId, details });
 			});
 			if (!result) return;
 			const bytes = new Uint8Array(await result.arrayBuffer());
@@ -188,7 +197,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const { model, provider: judgeProvider, modelName: judgeModelName } = resolved;
 
-		return evaluationResponse(requestId, generation, async () => {
+		const details = fit.contextUnknown ? { judgeContextUnknown: true as const } : undefined;
+
+		const evaluate = async (): Promise<Response> => {
 			const judgeResult = await runJudge({
 				model,
 				prompt,
@@ -201,7 +212,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				return apiFail(
 					'UPSTREAM',
 					"The judge model couldn't produce a valid evaluation — try a different judge.",
-					{ requestId }
+					{ requestId, details }
 				);
 			}
 
@@ -218,6 +229,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			// Map refs back to real response IDs in the result
 			const responseWithIds = {
 				...evaluation,
+				...details,
 				scores: evaluation.scores.map((s) => {
 					const response = panes.find((p) => p.response.id === s.assistantResponseId)?.response;
 					return {
@@ -236,7 +248,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			};
 
 			return apiOk(responseWithIds, { requestId });
-		});
+		};
+
+		return evaluationResponse({ requestId, details, generation, evaluate });
 	} catch (e) {
 		console.error(`[${requestId}] Evaluation failed:`, e);
 		return apiFail('INTERNAL', 'Evaluation failed', {

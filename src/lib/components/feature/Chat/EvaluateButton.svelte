@@ -5,6 +5,7 @@
 		cancelEvaluation,
 		evaluateChat,
 		setConversationJudge,
+		getContextNote,
 		getConversationJudgeModelId,
 		openDrawer
 	} from '$lib/state/evaluation.svelte';
@@ -12,10 +13,22 @@
 		getAvailableModels,
 		getCurrentConversationId,
 		getIsTurnInProgress,
-		getTurnMessageIds
+		getTurnMessageIds,
+		startNewChat
 	} from '$lib/state/chatStore.svelte';
+	import {
+		getJudgePickerNotes,
+		isJudgeOverLimit,
+		type JudgeAvailability
+	} from '$lib/utils/judgeAvailability';
 	import ModelSelector from './ModelSelector.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
+
+	interface Props {
+		availability: JudgeAvailability;
+	}
+
+	let { availability }: Props = $props();
 
 	let conversationId = $derived(getCurrentConversationId());
 	let messageId = $derived(getTurnMessageIds().at(-1));
@@ -25,11 +38,14 @@
 	let availableModels = $derived(getAvailableModels());
 
 	const pickerId = $props.id();
-	let needsPicker = $derived(!!latestRun || !judgeModelId);
+	let needsPicker = $derived(
+		!!latestRun || !judgeModelId || isJudgeOverLimit(availability, judgeModelId)
+	);
+	let note = $derived(getContextNote() ?? availability.earlyNote);
 
 	let disabledReason = $derived.by(() => {
 		if (getIsTurnInProgress()) return 'Wait for all panes to finish';
-		return messageId ? null : 'Send a message first';
+		return messageId ? availability.blockedReason : 'Send a message first';
 	});
 
 	let modelsByProvider = $derived.by(() => {
@@ -58,7 +74,20 @@
 	}
 </script>
 
-<div class="relative">
+<div class="relative flex flex-wrap items-center justify-end gap-2">
+	{#if availability.blockedReason && !evaluating}
+		<p class="max-w-80 text-xs text-zinc-400">{availability.blockedReason}</p>
+		<button
+			type="button"
+			onclick={startNewChat}
+			class="h-10 shrink-0 cursor-pointer rounded px-3 text-sm font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+		>
+			New chat
+		</button>
+	{:else if note}
+		<p class="max-w-80 text-xs text-zinc-400">{note}</p>
+	{/if}
+
 	{#if evaluating}
 		<span class="flex h-10 items-center gap-2 px-3 text-sm text-zinc-400">
 			<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
@@ -108,6 +137,8 @@
 			{modelsByProvider}
 			selectedModelId={judgeModelId ?? ''}
 			onSelect={handleJudgeSelect}
+			notes={getJudgePickerNotes(availability, availableModels)}
+			isDisabled={(modelId) => isJudgeOverLimit(availability, modelId)}
 		/>
 	{/if}
 </div>

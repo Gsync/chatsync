@@ -48,3 +48,11 @@ export function formatNeeded(tokens: number): string {
 export function formatLimit(tokens: number): string {
 	return `${Math.round(tokens / 1000)}k`;
 }
+
+export function overLimitMessage(input: {
+	needed: number;
+	limit: number;
+	kind: JudgeKind;
+}): string {
+	return `This chat needs about ${formatNeeded(input.needed)} tokens, over the ${formatLimit(input.limit)} limit for ${input.kind} judges.`;
+}

@@ -10,6 +10,7 @@ import {
 	getInputValue,
 	getModelError,
 	getPaneModelId,
+	getSavedChatTexts,
 	getSelectedModel,
 	getIsTurnInProgress,
 	getTurnMessageIds,
@@ -287,6 +288,36 @@ describe('unsaved turns', () => {
 		await sendText('two');
 
 		expect(await sentTexts(2)).toEqual(['m1', 'm1 from ollama:second', 'two']);
+	});
+});
+
+describe('texts of the saved turns', () => {
+	it('lists each request once with three panes', async () => {
+		await loadTurns(savedTurn('m1', FIRST.id, SECOND.id, THIRD.id));
+		await sendText('two');
+
+		expect(getSavedChatTexts()).toEqual({
+			requests: ['m1', 'two'],
+			replies: [
+				'm1 from ollama:first',
+				'reply to two',
+				'm1 from ollama:second',
+				'reply to two',
+				'm1 from ollama:third',
+				'reply to two'
+			]
+		});
+	});
+
+	it('leaves out unsaved turns', async () => {
+		await sendText('one');
+		send.mockImplementationOnce(answer).mockImplementationOnce(fail);
+		await sendText('two');
+
+		expect(getSavedChatTexts()).toEqual({
+			requests: ['one'],
+			replies: ['reply to one', 'reply to one']
+		});
 	});
 });
 

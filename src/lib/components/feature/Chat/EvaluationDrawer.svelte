@@ -7,9 +7,19 @@
 		closeDrawer,
 		evaluateChat,
 		setConversationJudge,
+		getContextNote,
 		getConversationJudgeModelId
 	} from '$lib/state/evaluation.svelte';
-	import { getAvailableModels, getTurnMessageIds } from '$lib/state/chatStore.svelte';
+	import {
+		getAvailableModels,
+		getTurnMessageIds,
+		startNewChat
+	} from '$lib/state/chatStore.svelte';
+	import {
+		getJudgePickerNotes,
+		isJudgeOverLimit,
+		type JudgeAvailability
+	} from '$lib/utils/judgeAvailability';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvaluationWithScores } from '$lib/types/database';
 	import {
@@ -24,13 +34,15 @@
 
 	interface Props {
 		conversationId: string;
+		availability: JudgeAvailability;
 	}
 
-	let { conversationId }: Props = $props();
+	let { conversationId, availability }: Props = $props();
 
 	let evaluation = $derived(getLatestRun());
 	let evaluating = $derived(isEvaluating());
 	let evaluationError = $derived(getEvaluationError());
+	let contextNote = $derived(getContextNote());
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
 
@@ -173,6 +185,8 @@
 					{modelsByProvider}
 					selectedModelId={judgeModelId ?? ''}
 					onSelect={handleJudgeSelect}
+					notes={getJudgePickerNotes(availability, availableModels)}
+					isDisabled={(modelId) => isJudgeOverLimit(availability, modelId)}
 				/>
 
 				{#if evaluating}
@@ -185,7 +199,10 @@
 				{:else}
 					<button
 						popovertarget={pickerId}
-						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
+						disabled={availability.blockedReason !== null}
+						class="min-h-11 rounded-lg px-3 text-sm transition-colors {availability.blockedReason
+							? 'cursor-not-allowed text-zinc-600'
+							: 'cursor-pointer text-zinc-400 hover:bg-zinc-800'}"
 					>
 						Re-evaluate
 					</button>
@@ -214,6 +231,25 @@
 		{#if evaluationError}
 			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">
 				{evaluationError}
+			</div>
+		{/if}
+
+		{#if contextNote}
+			<p class="mb-3 rounded-lg bg-zinc-900 px-3 py-2 text-xs text-zinc-300">{contextNote}</p>
+		{/if}
+
+		{#if availability.blockedReason && !evaluating}
+			<div
+				class="mb-3 flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-zinc-900 px-3 text-xs text-zinc-300"
+			>
+				<p class="py-2">{availability.blockedReason}</p>
+				<button
+					type="button"
+					onclick={startNewChat}
+					class="min-h-11 cursor-pointer font-semibold underline underline-offset-3"
+				>
+					New chat
+				</button>
 			</div>
 		{/if}
 
@@ -287,7 +323,7 @@
 								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
 							</span>
 						</div>
-						{#if !evaluating}
+						{#if !evaluating && !availability.blockedReason}
 							<button
 								popovertarget={pickerId}
 								class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"

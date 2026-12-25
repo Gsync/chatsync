@@ -1,17 +1,21 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvaluationWithScores } from '$lib/types/database';
 import { ApiClientError } from '$lib/utils/apiClient';
+import { DEFAULT_EVAL_LIMITS } from '$lib/utils/evaluationLimit';
 import {
 	cancelEvaluation,
 	clearEvaluations,
 	evaluateChat,
+	getContextNote,
 	getConversationJudgeModelId,
+	getEvalLimits,
 	getEvaluationError,
 	getLatestRun,
 	isDrawerOpen,
 	isEvaluating,
 	openDrawer,
 	setConversationJudge,
+	setEvalLimits,
 	setLatestRun
 } from './evaluation.svelte';
 
@@ -28,8 +32,8 @@ function run(id: string): EvaluationWithScores {
 	return { id, messageId: 'm2', scores: [] } as unknown as EvaluationWithScores;
 }
 
-function failure(message: string, isAbortError = false) {
-	return { ok: false, error: new ApiClientError(message, { status: 0, isAbortError }) };
+function failure(message: string, isAbortError = false, details?: unknown) {
+	return { ok: false, error: new ApiClientError(message, { status: 0, isAbortError, details }) };
 }
 
 beforeEach(() => {
@@ -151,4 +155,50 @@ it('ignores the result when the chat is switched while the judge is being saved'
 
 	expect(getLatestRun()).toBeNull();
 	expect(getConversationJudgeModelId()).toBeNull();
+});
+
+it("keeps the user's limits when the chat changes", () => {
+	expect(getEvalLimits()).toEqual(DEFAULT_EVAL_LIMITS);
+
+	setEvalLimits({ local: 16_000, cloud: 50_000 });
+	clearEvaluations();
+
+	expect(getEvalLimits()).toEqual({ local: 16_000, cloud: 50_000 });
+	setEvalLimits(DEFAULT_EVAL_LIMITS);
+});
+
+describe('LM Studio context note', () => {
+	const NOTE =
+		"ChatSync couldn't check this model's context size. Make sure it's loaded in LM Studio with enough context for this chat.";
+	const unknownContext = { judgeContextUnknown: true };
+
+	it.each([
+		['success', { ok: true, data: { ...run('e1'), ...unknownContext } }],
+		['failure', failure('Judge failed', false, unknownContext)]
+	])('is shown after a %s, and cleared by the next run', async (_, response) => {
+		request.mockResolvedValueOnce(response);
+		await evaluateChat(CHAT);
+		expect(getContextNote()).toBe(NOTE);
+
+		const pending = Promise.withResolvers<unknown>();
+		request.mockReturnValue(pending.promise);
+		const next = evaluateChat(CHAT);
+		expect(getContextNote()).toBeNull();
+		pending.resolve({ ok: true, data: run('e2') });
+		await next;
+		expect(getContextNote()).toBeNull();
+	});
+
+	it('is cleared with the chat', async () => {
+		request.mockResolvedValue({ ok: true, data: { ...run('e1'), ...unknownContext } });
+		await evaluateChat(CHAT);
+		clearEvaluations();
+		expect(getContextNote()).toBeNull();
+	});
+
+	it('is not shown when the context was checked', async () => {
+		request.mockResolvedValue(failure('Judge failed'));
+		await evaluateChat(CHAT);
+		expect(getContextNote()).toBeNull();
+	});
 });

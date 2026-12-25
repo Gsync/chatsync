@@ -460,6 +460,18 @@ export function getTurnMessageIds(): string[] {
 	return turnMessageIds;
 }
 
+export function getSavedChatTexts(): { requests: string[]; replies: string[] } {
+	const savedTexts = (paneId: PaneId, role: ChatMessage['role']): string[] =>
+		getMessages(paneId)
+			.filter((m) => m.role === role && savedMessageIds.has(m.id))
+			.map(extractTextFromMessage);
+
+	return {
+		requests: savedTexts(1, 'user'),
+		replies: getActivePaneIds().flatMap((paneId) => savedTexts(paneId, 'assistant'))
+	};
+}
+
 export function getConversations(): Conversation[] {
 	return conversations;
 }
