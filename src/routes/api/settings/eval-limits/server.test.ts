@@ -75,6 +75,7 @@ describe('PUT', () => {
 
 	it.each([
 		['below the minimum', { local: 7_999, cloud: null }],
+		['a local limit above the maximum', { local: 32_001, cloud: null }],
 		['a fraction', { local: 8_000.5, cloud: null }],
 		['text', { local: '16000', cloud: null }],
 		['a negative number', { local: null, cloud: -16_000 }],
@@ -88,7 +89,8 @@ describe('PUT', () => {
 			ok: false,
 			error: {
 				code: 'BAD_REQUEST',
-				message: 'Limits must be whole numbers of at least 8,000 tokens',
+				message:
+					'Limits must be whole numbers of at least 8,000 tokens, and at most 32,000 for local judges',
 				requestId: 'test-id'
 			}
 		});

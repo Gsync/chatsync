@@ -38,7 +38,7 @@ it('counts a request with three replies once, plus the fixed allowance', () => {
 		requests: ['q'.repeat(350)],
 		replies: ['a'.repeat(700), 'b'.repeat(700), 'c'.repeat(700)]
 	};
-	expect(estimateChatTokens(chat)).toBe(100 + 600 + 1_500);
+	expect(estimateChatTokens(chat)).toBe(100 + 600 + 1_000);
 });
 
 it.each([
@@ -75,11 +75,19 @@ it('uses the default for every limit that is not saved', () => {
 	});
 });
 
+it('lowers a saved local limit that is over the maximum', () => {
+	expect(resolveEvalLimits({ local: 100_000, cloud: 200_000 })).toEqual({
+		local: 32_000,
+		cloud: 200_000
+	});
+});
+
 it('parses limits, treating a value equal to the default as not set', () => {
 	expect(parseEvalLimits({ local: 8_000, cloud: 100_000 })).toEqual({ local: null, cloud: null });
-	expect(parseEvalLimits({ local: 100_000, cloud: 8_000 })).toEqual({
-		local: 100_000,
+	expect(parseEvalLimits({ local: 32_000, cloud: 8_000 })).toEqual({
+		local: 32_000,
 		cloud: 8_000
 	});
 	expect(parseEvalLimits({ local: 7_999, cloud: null })).toBeNull();
+	expect(parseEvalLimits({ local: 32_001, cloud: null })).toBeNull();
 });

@@ -490,6 +490,8 @@ export async function fetchConversations(): Promise<void> {
 }
 
 export async function loadConversation(id: string): Promise<void> {
+	// Reloading would stop the replies, or miss the turn being saved.
+	if (id === currentConversationId && getIsTurnInProgress()) return;
 	clearErrors();
 	const result = await safeRequestJson<ConversationWithMessages>(`/api/conversations/${id}`);
 	if (!result.ok) {

@@ -100,6 +100,7 @@ ${rubricText}
 
 ## How to judge
 - Give each model one set of scores for all its replies, not just the last one.
+- Score every response on every criterion, exactly once.
 - Use the full scale.
 - Don't reward length.
 - Cite specific evidence, and name the turn it comes from, such as "Turn 2: wrong date".

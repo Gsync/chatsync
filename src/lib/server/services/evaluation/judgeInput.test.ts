@@ -219,6 +219,7 @@ describe('buildJudgePrompt', () => {
 				'1: Fundamentally fails the criterion.'
 			].join('\n')
 		);
+		expect(prompt).toContain('- Score every response on every criterion, exactly once.');
 		expect(prompt).toContain('- Use the full scale.');
 		expect(prompt).toContain("- Don't reward length.");
 		expect(prompt).toContain(

@@ -12,6 +12,7 @@
 	} from '$lib/state/evaluation.svelte';
 	import {
 		getAvailableModels,
+		getIsTurnInProgress,
 		getTurnMessageIds,
 		startNewChat
 	} from '$lib/state/chatStore.svelte';
@@ -45,6 +46,10 @@
 	let contextNote = $derived(getContextNote());
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
+
+	let disabledReason = $derived(
+		getIsTurnInProgress() ? 'Wait for all panes to finish' : availability.blockedReason
+	);
 
 	const pickerId = $props.id();
 	let historyRuns = $state<EvaluationWithScores[]>([]);
@@ -199,8 +204,9 @@
 				{:else}
 					<button
 						popovertarget={pickerId}
-						disabled={availability.blockedReason !== null}
-						class="min-h-11 rounded-lg px-3 text-sm transition-colors {availability.blockedReason
+						disabled={disabledReason !== null}
+						title={disabledReason}
+						class="min-h-11 rounded-lg px-3 text-sm transition-colors {disabledReason
 							? 'cursor-not-allowed text-zinc-600'
 							: 'cursor-pointer text-zinc-400 hover:bg-zinc-800'}"
 					>
@@ -323,7 +329,7 @@
 								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
 							</span>
 						</div>
-						{#if !evaluating && !availability.blockedReason}
+						{#if !evaluating && !disabledReason}
 							<button
 								popovertarget={pickerId}
 								class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"

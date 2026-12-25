@@ -30,11 +30,11 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 	try {
 		const saved = parseEvalLimits(await request.json().catch(() => null));
 		if (!saved) {
-			return apiFail('BAD_REQUEST', 'Limits must be whole numbers of at least 8,000 tokens', {
-				status: 400,
-				headers: { 'x-request-id': requestId },
-				requestId
-			});
+			return apiFail(
+				'BAD_REQUEST',
+				'Limits must be whole numbers of at least 8,000 tokens, and at most 32,000 for local judges',
+				{ status: 400, headers: { 'x-request-id': requestId }, requestId }
+			);
 		}
 
 		await saveEvalLimits(locals.user!.id, saved);

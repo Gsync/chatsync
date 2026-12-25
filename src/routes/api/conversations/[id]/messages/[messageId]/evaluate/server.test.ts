@@ -402,6 +402,17 @@ it.each([
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
 
+it('logs a failed save whose text looks like a too-long error', async () => {
+	const failedSave = new Error('Failed query, params: Turn 1 explains the maximum context length');
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	judgeReturns(verdict);
+	mocks.addEvaluation.mockRejectedValue(failedSave);
+	const response = await evaluate();
+	expect(await response.json()).toMatchObject({ ok: false });
+	expect(log).toHaveBeenCalledWith(expect.stringContaining('test-id'), failedSave);
+	log.mockRestore();
+});
+
 it('refuses a chat that is too long for the context loaded in LM Studio', async () => {
 	mocks.getConversation.mockResolvedValue(longChat(7_000));
 	mocks.getLmStudioContext.mockResolvedValue(4_096);

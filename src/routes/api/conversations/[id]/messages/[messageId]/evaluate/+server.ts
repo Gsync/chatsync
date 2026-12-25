@@ -80,13 +80,13 @@ function evaluationResponse({
 						{ requestId, details }
 					);
 				}
+				console.error(`[${requestId}] Evaluation failed:`, error);
 				if (isPromptTooLongError(error)) {
 					return apiFail('UPSTREAM', 'This chat is too long for this judge', {
 						requestId,
 						details
 					});
 				}
-				console.error(`[${requestId}] Evaluation failed:`, error);
 				return apiFail('INTERNAL', 'Evaluation failed', { requestId, details });
 			});
 			if (!result) return;

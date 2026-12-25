@@ -78,7 +78,7 @@
 		{/each}
 	</div>
 	<p class="mt-3 text-xs text-zinc-500">
-		A higher local limit uses more memory and may time out.
+		A higher local limit uses more memory and may time out. The maximum is 32,000.
 	</p>
 	<button
 		type="submit"

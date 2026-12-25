@@ -374,6 +374,25 @@ describe('saving a turn', () => {
 		expect(getTurnMessageIds()).toEqual([]);
 	});
 
+	it('ignores opening the chat that is already open until its turn is saved', async () => {
+		await sendText('one');
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('two');
+		const second = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(2));
+		request.mockClear();
+
+		await loadConversation('c1');
+		expect(request).not.toHaveBeenCalled();
+		expect(getIsTurnInProgress()).toBe(true);
+
+		pendingSave.resolve({ ok: true, data: { id: 'saved-2' } });
+		await second;
+		expect(getTurnMessageIds()).toHaveLength(2);
+		expect(getTurnMessageIds().at(-1)).toBe('saved-2');
+	});
+
 	it.each(['message', 'chat'])('reports a %s not saved after another chat is opened', async (failing) => {
 		const pending = Promise.withResolvers<unknown>();
 		if (failing === 'chat') request.mockReturnValueOnce(pending.promise);
