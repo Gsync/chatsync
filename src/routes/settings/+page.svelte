@@ -48,6 +48,7 @@
 
 	async function resetRubric() {
 		rubricSaving = true;
+		rubricError = null;
 		try {
 			await fetch('/api/settings/eval-rubric', { method: 'DELETE' });
 			const res = await fetch('/api/settings/eval-rubric');
@@ -234,9 +235,10 @@
 
 		{#if toastMessage}
 			<div
-				class="mb-4 rounded-lg px-4 py-2 text-sm {toastMessage.type === 'success'
-					? 'bg-green-900/50 text-green-300'
-					: 'bg-red-900/50 text-red-300'}"
+				class="fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg px-4 py-2 text-sm shadow-lg {toastMessage.type ===
+				'success'
+					? 'bg-green-900 text-green-300'
+					: 'bg-red-900 text-red-300'}"
 			>
 				{toastMessage.text}
 			</div>
