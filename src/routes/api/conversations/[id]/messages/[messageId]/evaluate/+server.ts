@@ -1,67 +1,37 @@
 import { generateObject, generateText, type LanguageModel } from 'ai';
+import type { ZodType } from 'zod';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
+import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { getConversation } from '$lib/server/services/conversation';
+import { getEvalLimits, getUserRubric, addEvaluation } from '$lib/server/services/evaluation';
 import {
-	getUserRubric,
-	addEvaluation,
-	getMessageWithResponses
-} from '$lib/server/services/evaluation';
+	assignRefs,
+	buildJudgePrompt,
+	buildTurns
+} from '$lib/server/services/evaluation/judgeInput';
+import { fitJudge } from '$lib/server/services/evaluation/judgeFit';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
+import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooLong';
+import { findDuplicateName } from '$lib/server/services/evaluation/rubric';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
-import { JudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
+import { rankRun } from '$lib/server/services/evaluation/scoring';
+import {
+	buildJudgeResultSchema,
+	type JudgeResult
+} from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import type { RequestHandler } from './$types';
-import type { RubricCriterion } from '$lib/types/database';
 
 const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
 
-function buildJudgePrompt(
-	conversationHistory: { role: string; text: string }[],
-	panes: { ref: string; content: string }[],
-	rubric: RubricCriterion[]
-): string {
-	const historyText = conversationHistory
-		.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
-		.join('\n\n');
-
-	const rubricText = rubric
-		.map((c, i) => `${i + 1}. **${c.name}**: ${c.description}`)
-		.join('\n');
-
-	const responsesText = panes
-		.map((p) => `### Response ${p.ref}\n${p.content}`)
-		.join('\n\n');
-
-	return `You are an impartial judge evaluating LLM responses. Score each response on the rubric below (1–5 per criterion) and rank them.
-
-## Conversation History
-${historyText}
-
-## Responses to Evaluate
-${responsesText}
-
-## Rubric
-${rubricText}
-
-In every justification, summary and verdict, refer to responses in full as "Response A", "Response B" and so on, never as a bare letter.
-
-Respond with ONLY a JSON object matching this exact shape:
-{
-  "evaluations": [
-    {
-      "responseRef": "A",
-      "criteria": [{ "criterion": "Correctness", "score": 4, "justification": "..." }],
-      "overall": 4,
-      "summary": "..."
-    }
-  ],
-  "ranking": [{ "responseRef": "A", "rank": 1 }],
-  "verdict": "One or two sentence overall comparison."
-}`;
-}
-
-async function runJudge(options: {
+async function runJudge({
+	schema,
+	...options
+}: {
 	model: LanguageModel;
 	prompt: string;
+	schema: ZodType<JudgeResult>;
+	maxOutputTokens: number;
 	abortSignal: AbortSignal;
 }): Promise<JudgeResult | null> {
 	const input = {
@@ -71,30 +41,34 @@ async function runJudge(options: {
 	};
 
 	try {
-		const result = await generateObject({ ...input, schema: JudgeResultSchema });
+		const result = await generateObject({ ...input, schema });
 		return result.object;
-	} catch {
+	} catch (error) {
 		options.abortSignal.throwIfAborted();
+		if (isPromptTooLongError(error)) throw error;
 	}
 
 	try {
 		const result = await generateText(input);
-		return JudgeResultSchema.safeParse(extractJson(result.text)).data ?? null;
-	} catch {
+		return schema.safeParse(extractJson(result.text)).data ?? null;
+	} catch (error) {
 		options.abortSignal.throwIfAborted();
+		if (isPromptTooLongError(error)) throw error;
 		return null;
 	}
 }
 
-function scoresEveryPane({ evaluations }: JudgeResult, panes: { ref: string }[]): boolean {
-	return panes.every(({ ref }) => evaluations.some((e) => e.responseRef === ref));
-}
-
-function evaluationResponse(
-	requestId: string,
-	generation: AbortController,
-	evaluate: () => Promise<Response>
-): Response {
+function evaluationResponse({
+	requestId,
+	details,
+	generation,
+	evaluate
+}: {
+	requestId: string;
+	details: { judgeContextUnknown: true } | undefined;
+	generation: AbortController;
+	evaluate: () => Promise<Response>;
+}): Response {
 	// Return a reader before inference so SvelteKit can cancel it on disconnect.
 	const body = new ReadableStream<Uint8Array>({
 		async pull(controller) {
@@ -104,11 +78,17 @@ function evaluationResponse(
 					return apiFail(
 						'UPSTREAM',
 						'The judge model took too long. Try a smaller or faster model.',
-						{ requestId }
+						{ requestId, details }
 					);
 				}
-				console.error(`[${requestId}] Evaluation failed:`, error);
-				return apiFail('INTERNAL', 'Evaluation failed', { requestId });
+				console.error(`[${requestId}] Evaluation failed: ${summarizeError(error)}`);
+				if (isPromptTooLongError(error)) {
+					return apiFail('UPSTREAM', 'This chat is too long for this judge', {
+						requestId,
+						details
+					});
+				}
+				return apiFail('INTERNAL', 'Evaluation failed', { requestId, details });
 			});
 			if (!result) return;
 			const bytes = new Uint8Array(await result.arrayBuffer());
@@ -141,6 +121,16 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const { judgeModelId } = body as { judgeModelId: string };
 
+		const rubric = await getUserRubric(userId);
+		const duplicate = findDuplicateName(rubric);
+		if (duplicate) {
+			return apiFail(
+				'BAD_REQUEST',
+				`Your rubric has two criteria named "${duplicate}". Rename one in Settings.`,
+				{ status: 400, headers: { 'x-request-id': requestId }, requestId }
+			);
+		}
+
 		// Auth + ownership
 		const conversation = await getConversation(params.id, userId);
 		if (!conversation) {
@@ -151,9 +141,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		// Load turn responses
-		const turn = await getMessageWithResponses(params.messageId, params.id);
-		if (!turn) {
+		const messageIndex = conversation.messages.findIndex((m) => m.id === params.messageId);
+		if (messageIndex === -1) {
 			return apiFail('NOT_FOUND', 'Message not found', {
 				status: 404,
 				headers: { 'x-request-id': requestId },
@@ -161,7 +150,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		if (turn.responses.length < 2) {
+		const panes = assignRefs(conversation.messages[messageIndex].assistantResponses);
+		if (panes.length < 2) {
 			return apiFail('BAD_REQUEST', 'Evaluation requires at least 2 pane responses', {
 				status: 400,
 				headers: { 'x-request-id': requestId },
@@ -169,107 +159,101 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		const emptyResponse = turn.responses.find((r) => !r.content.trim());
-		if (emptyResponse) {
-			return apiFail('BAD_REQUEST', 'All pane responses must be non-empty', {
-				status: 400,
-				headers: { 'x-request-id': requestId },
-				requestId
-			});
-		}
+		const turns = buildTurns(
+			conversation.messages.slice(0, messageIndex + 1),
+			new Map(panes.map(({ ref, response }) => [response.modelId, ref]))
+		);
 
-		// Build conversation history up to this turn
-		const msgIdx = conversation.messages.findIndex((m) => m.id === params.messageId);
-		const priorMessages = conversation.messages.slice(0, msgIdx + 1);
-		const history: { role: string; text: string }[] = [];
-		for (const msg of priorMessages) {
-			const text = msg.content
-				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-				.map((b) => b.text)
-				.join('\n');
-			history.push({ role: msg.role, text });
-		}
+		const prompt = buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric });
 
-		// Assign opaque refs
-		const refs = ['A', 'B', 'C', 'D', 'E'];
-		const refToResponseId = new Map<string, string>();
-		const paneModelIds = new Map<string, string>();
-		const panes = turn.responses.map((r, i) => {
-			const ref = refs[i];
-			refToResponseId.set(ref, r.id);
-			paneModelIds.set(ref, r.modelId);
-			return { ref, content: r.content };
-		});
+		const schema = buildJudgeResultSchema(
+			panes.map(({ ref }) => ref),
+			rubric
+		);
 
-		// Load rubric
-		const rubric = await getUserRubric(userId);
-
-		// Resolve judge model
+		const limits = await getEvalLimits(userId);
 		const generation = new AbortController();
 		const signal = AbortSignal.any([
 			request.signal,
 			generation.signal,
 			AbortSignal.timeout(JUDGE_TIMEOUT_MS)
 		]);
+		const fit = await fitJudge({ prompt, judgeModelId, limits, signal });
+		if (!fit.ok) {
+			return apiFail('BAD_REQUEST', fit.message, {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
 		// Ollama thinks by default, which can push a judge past JUDGE_TIMEOUT_MS.
-		const resolved = await resolveModel(judgeModelId, userId, { requestId, signal, think: false });
+		const resolved = await resolveModel(judgeModelId, userId, {
+			requestId,
+			signal,
+			think: false,
+			contextSize: fit.contextSize
+		});
 		if (!resolved.ok) return resolved.response;
 
 		const { model, provider: judgeProvider, modelName: judgeModelName } = resolved;
 
-		return evaluationResponse(requestId, generation, async () => {
+		const details = fit.contextUnknown ? { judgeContextUnknown: true as const } : undefined;
+
+		const evaluate = async (): Promise<Response> => {
 			const judgeResult = await runJudge({
 				model,
-				prompt: buildJudgePrompt(history, panes, rubric),
+				prompt,
+				schema,
+				maxOutputTokens: fit.maxOutputTokens,
 				abortSignal: signal
 			});
 			signal.throwIfAborted();
-			if (!judgeResult || !scoresEveryPane(judgeResult, panes)) {
+			if (!judgeResult) {
 				return apiFail(
 					'UPSTREAM',
 					"The judge model couldn't produce a valid evaluation — try a different judge.",
-					{ requestId }
+					{ requestId, details }
 				);
 			}
 
-			const evaluation = await addEvaluation(
-				params.messageId,
-				params.id,
-				judgeModelId,
-				judgeProvider,
-				judgeModelName,
+			const evaluation = await addEvaluation({
+				messageId: params.messageId,
+				conversationId: params.id,
+				judge: { modelId: judgeModelId, provider: judgeProvider, name: judgeModelName },
 				rubric,
-				judgeResult,
-				refToResponseId,
-				paneModelIds
-			);
+				result: judgeResult,
+				ranking: rankRun(judgeResult, rubric, panes),
+				panes
+			});
 
 			// Map refs back to real response IDs in the result
 			const responseWithIds = {
 				...evaluation,
+				...details,
 				scores: evaluation.scores.map((s) => {
-					const response = turn.responses.find((r) => r.id === s.assistantResponseId);
+					const response = panes.find((p) => p.response.id === s.assistantResponseId)?.response;
 					return {
 						...s,
 						assistantResponse: {
+							modelId: response?.modelId,
 							modelName: response?.modelName,
 							provider: response?.provider,
 							createdAt: response?.createdAt,
 							ttftMs: response?.ttftMs,
 							totalLatencyMs: response?.totalLatencyMs,
 							outputTokens: response?.outputTokens
-						},
-						modelId: paneModelIds.get(
-							[...refToResponseId.entries()].find(([, v]) => v === s.assistantResponseId)?.[0] ?? ''
-						)
+						}
 					};
 				})
 			};
 
 			return apiOk(responseWithIds, { requestId });
-		});
+		};
+
+		return evaluationResponse({ requestId, details, generation, evaluate });
 	} catch (e) {
-		console.error(`[${requestId}] Evaluation failed:`, e);
+		console.error(`[${requestId}] Evaluation failed: ${summarizeError(e)}`);
 		return apiFail('INTERNAL', 'Evaluation failed', {
 			status: 500,
 			headers: { 'x-request-id': requestId },

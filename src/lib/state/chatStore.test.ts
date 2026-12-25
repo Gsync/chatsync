@@ -1,13 +1,36 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import type { DefaultChatTransport, UIMessage } from 'ai';
+import type { ModelOption } from '$lib/types/models';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLatestRun } from './evaluation.svelte';
 import {
 	getChatInstance,
+	getConversations,
+	getCurrentConversationId,
+	getGlobalError,
+	getInputValue,
+	getModelError,
+	getPaneModelId,
+	getSavedChatTexts,
+	getSelectedModel,
+	getIsTurnInProgress,
+	getTurnMessageIds,
+	isPaneLocked,
+	isTurnUnsaved,
 	loadConversation,
 	sendMessage as sendTurn,
 	setAvailableModels,
 	setInputValue,
+	setThirdPaneActive,
 	startNewChat,
-	stopAllStreaming
+	stopAllStreaming,
+	type PaneId
 } from './chatStore.svelte';
+
+type FakeChat = {
+	messages: UIMessage[];
+	transport: DefaultChatTransport<UIMessage>;
+	onError: (error: Error) => void;
+};
 
 const { send, request } = vi.hoisted(() => ({
 	send: vi.fn(),
@@ -16,22 +39,131 @@ const { send, request } = vi.hoisted(() => ({
 
 vi.mock('@ai-sdk/svelte', () => ({
 	Chat: class {
-		messages = [];
-		sendMessage = send;
+		messages: UIMessage[];
+		transport: FakeChat['transport'];
+		onError: FakeChat['onError'];
+		constructor(init: Partial<FakeChat>) {
+			this.messages = init.messages ?? [];
+			this.transport = init.transport!;
+			this.onError = init.onError!;
+		}
+		sendMessage = (message: { text: string }) => send(this, message);
 		stop = vi.fn();
 	}
 }));
 
-vi.mock('$lib/utils/apiClient', () => ({ safeRequestJson: request }));
+vi.mock('$lib/utils/apiClient', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/utils/apiClient')>()),
+	safeRequestJson: request
+}));
+
+function addMessage(chat: FakeChat, role: 'user' | 'assistant', text: string): void {
+	const message: UIMessage = {
+		id: crypto.randomUUID(),
+		role,
+		parts: [{ type: 'text', text }]
+	};
+	chat.messages = [...chat.messages, message];
+}
+
+function answerWith(reply: string) {
+	return async (chat: FakeChat, { text }: { text: string }) => {
+		addMessage(chat, 'user', text);
+		addMessage(chat, 'assistant', reply);
+	};
+}
+
+async function answer(chat: FakeChat, message: { text: string }): Promise<void> {
+	await answerWith(`reply to ${message.text}`)(chat, message);
+}
+
+async function fail(chat: FakeChat, { text }: { text: string }): Promise<void> {
+	addMessage(chat, 'user', text);
+	chat.onError(new Error('model failed'));
+}
+
+async function sendText(text: string): Promise<void> {
+	setInputValue(text);
+	await sendTurn();
+}
+
+function savedTurns(): { url: string; body: { content: string; responses: unknown[] } }[] {
+	return request.mock.calls
+		.filter(([url]) => url.endsWith('/messages'))
+		.map(([url, init]) => ({ url, body: JSON.parse(init.body) }));
+}
+
+function respondToSave(respond: () => unknown): void {
+	const respondToOthers = request.getMockImplementation()!;
+	request.mockImplementation(async (url: string, init?: RequestInit) =>
+		url.endsWith('/messages') ? respond() : respondToOthers(url, init)
+	);
+}
+
+function lastUserMessageId(paneId: PaneId): string {
+	return getChatInstance(paneId)!.messages.findLast((m) => m.role === 'user')!.id;
+}
+
+async function sentBody(paneId: PaneId): Promise<{ modelId: string; messages: UIMessage[] }> {
+	const fetchSpy = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
+	vi.stubGlobal('fetch', fetchSpy);
+	const { messages, transport } = getChatInstance(paneId) as unknown as FakeChat;
+	const lastUserIndex = messages.findLastIndex((m) => m.role === 'user');
+	await transport.sendMessages({
+		trigger: 'submit-message',
+		chatId: 'chat',
+		messageId: undefined,
+		messages: messages.slice(0, lastUserIndex + 1),
+		abortSignal: undefined
+	});
+	vi.unstubAllGlobals();
+	return JSON.parse(fetchSpy.mock.calls[0][1].body as string);
+}
+
+async function sentTexts(paneId: PaneId): Promise<string[]> {
+	const { messages } = await sentBody(paneId);
+	return messages.flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')));
+}
+
+const FIRST: ModelOption = { id: 'ollama:first', name: 'First', provider: 'ollama' };
+const SECOND: ModelOption = { id: 'ollama:second', name: 'Second', provider: 'ollama' };
+const THIRD: ModelOption = { id: 'ollama:third', name: 'Third', provider: 'ollama' };
+
+function savedTurn(id: string, ...modelIds: string[]) {
+	return {
+		id,
+		content: [{ type: 'text', text: id }],
+		assistantResponses: modelIds.map((modelId) => ({
+			id: `${id}-${modelId}`,
+			modelId,
+			modelName: modelId,
+			content: [{ type: 'text', text: `${id} from ${modelId}` }]
+		}))
+	};
+}
+
+async function loadTurns(...messages: ReturnType<typeof savedTurn>[]): Promise<void> {
+	request.mockResolvedValueOnce({ ok: true, data: { id: 'other', messages } });
+	await loadConversation('other');
+}
+
+function shownTexts(paneId: PaneId): string[] {
+	const { messages } = getChatInstance(paneId) as unknown as FakeChat;
+	return messages.flatMap((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')));
+}
 
 beforeEach(() => {
 	vi.resetAllMocks();
 	startNewChat();
-	setAvailableModels([
-		{ id: 'ollama:first', name: 'First', provider: 'ollama' },
-		{ id: 'ollama:second', name: 'Second', provider: 'ollama' }
-	]);
-	request.mockResolvedValue({ ok: true, data: { id: 'other', messages: [] } });
+	setAvailableModels([]);
+	setAvailableModels([FIRST, SECOND]);
+	send.mockImplementation(answer);
+	let saveCount = 0;
+	request.mockImplementation(async (url: string, init?: RequestInit) => {
+		if (url.endsWith('/messages')) return { ok: true, data: { id: `saved-${++saveCount}` } };
+		if (url !== '/api/conversations') return { ok: true, data: { id: 'other', messages: [] } };
+		return { ok: true, data: init?.method === 'POST' ? { id: 'c1' } : [{ id: 'c1' }] };
+	});
 });
 
 it.each(['new chat', 'load conversation', 'stop'])('stops both panes on %s and skips interrupted saves', async (action) => {
@@ -67,4 +199,333 @@ it.each(['new chat', 'load conversation', 'stop'])('stops both panes on %s and s
 	replacement.resolve();
 	await next;
 	expect(request).not.toHaveBeenCalled();
+});
+
+describe('unsaved turns', () => {
+	it('leaves a failed turn out of the next request', async () => {
+		await sendText('one');
+		send.mockImplementationOnce(answer).mockImplementationOnce(fail);
+		await sendText('two');
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
+		expect(isTurnUnsaved(2, lastUserMessageId(2))).toBe(true);
+		await sendText('three');
+
+		expect(await sentTexts(1)).toEqual(['one', 'reply to one', 'three']);
+		expect(await sentTexts(2)).toEqual(['one', 'reply to one', 'three']);
+		expect(savedTurns().map((t) => t.body.content)).toEqual(['one', 'three']);
+		expect(getTurnMessageIds()).toEqual(['saved-1', 'saved-2']);
+	});
+
+	it('leaves a turn whose save failed out of the next request', async () => {
+		respondToSave(() => ({ ok: false, error: new Error('db error') }));
+		await sendText('one');
+
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
+		expect(getGlobalError()).toContain('not saved');
+		expect(getIsTurnInProgress()).toBe(false);
+
+		await sendText('two');
+		expect(await sentTexts(1)).toEqual(['two']);
+	});
+
+	it('leaves a stopped turn out of the next request', async () => {
+		const pending = Promise.withResolvers<void>();
+		send.mockImplementation(async (chat: FakeChat, { text }: { text: string }) => {
+			addMessage(chat, 'user', text);
+			addMessage(chat, 'assistant', 'partial');
+			await pending.promise;
+		});
+		setInputValue('one');
+		const stopped = sendTurn();
+		stopAllStreaming();
+		pending.resolve();
+		await stopped;
+
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
+		expect(savedTurns()).toEqual([]);
+
+		send.mockImplementation(answer);
+		await sendText('two');
+		expect(await sentTexts(1)).toEqual(['two']);
+	});
+
+	it('does not save a turn when a pane has no reply', async () => {
+		send
+			.mockImplementationOnce(answer)
+			.mockImplementationOnce(async (chat: FakeChat, { text }: { text: string }) =>
+				addMessage(chat, 'user', text)
+			);
+		await sendText('one');
+
+		expect(request).not.toHaveBeenCalled();
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
+	});
+
+	it('a turn in progress is not marked unsaved', async () => {
+		await sendText('one');
+		send.mockImplementationOnce(answer).mockImplementationOnce(fail);
+		await sendText('two');
+		const failedId = lastUserMessageId(1);
+
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('three');
+		const inProgress = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(2));
+
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(false);
+		expect(isTurnUnsaved(2, lastUserMessageId(2))).toBe(false);
+		expect(isTurnUnsaved(1, failedId)).toBe(true);
+
+		pendingSave.resolve({ ok: true, data: { id: 'saved-3' } });
+		await inProgress;
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(false);
+	});
+
+	it('sends the saved turns of a loaded chat', async () => {
+		await loadTurns(savedTurn('m1', FIRST.id, SECOND.id));
+		expect(isTurnUnsaved(1, 'm1')).toBe(false);
+		await sendText('two');
+
+		expect(await sentTexts(2)).toEqual(['m1', 'm1 from ollama:second', 'two']);
+	});
+});
+
+describe('texts of the saved turns', () => {
+	it('lists each request once with three panes', async () => {
+		await loadTurns(savedTurn('m1', FIRST.id, SECOND.id, THIRD.id));
+		await sendText('two');
+
+		expect(getSavedChatTexts()).toEqual({
+			requests: ['m1', 'two'],
+			replies: [
+				'm1 from ollama:first',
+				'reply to two',
+				'm1 from ollama:second',
+				'reply to two',
+				'm1 from ollama:third',
+				'reply to two'
+			]
+		});
+	});
+
+	it('leaves out unsaved turns', async () => {
+		await sendText('one');
+		send.mockImplementationOnce(answer).mockImplementationOnce(fail);
+		await sendText('two');
+
+		expect(getSavedChatTexts()).toEqual({
+			requests: ['one'],
+			replies: ['reply to one', 'reply to one']
+		});
+	});
+});
+
+describe('saving a turn', () => {
+	it('saves the message and all replies in one request, in pane order', async () => {
+		send.mockImplementationOnce(answerWith('from 1')).mockImplementationOnce(answerWith('from 2'));
+		await sendText('one');
+
+		expect(savedTurns()).toEqual([
+			{
+				url: '/api/conversations/c1/messages',
+				body: {
+					content: 'one',
+					responses: [
+						expect.objectContaining({ modelId: 'ollama:first', content: 'from 1' }),
+						expect.objectContaining({ modelId: 'ollama:second', content: 'from 2' })
+					]
+				}
+			}
+		]);
+		expect(request.mock.calls.filter(([url]) => url.includes('/responses'))).toEqual([]);
+	});
+
+	it('waits for the save before sending again', async () => {
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('one');
+		const first = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+		expect(getIsTurnInProgress()).toBe(true);
+		send.mockClear();
+
+		await sendText('two');
+		expect(send).not.toHaveBeenCalled();
+		expect(getInputValue()).toBe('two');
+
+		pendingSave.resolve({ ok: true, data: { id: 'saved-1' } });
+		await first;
+		expect(getIsTurnInProgress()).toBe(false);
+	});
+
+	it('does not touch a new chat when an earlier save finishes', async () => {
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('one');
+		const earlier = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+
+		startNewChat();
+		pendingSave.resolve({ ok: true, data: { id: 'saved-1' } });
+		await earlier;
+
+		expect(getCurrentConversationId()).toBeNull();
+		expect(getTurnMessageIds()).toEqual([]);
+	});
+
+	it('ignores opening the chat that is already open until its turn is saved', async () => {
+		await sendText('one');
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('two');
+		const second = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(2));
+		request.mockClear();
+
+		await loadConversation('c1');
+		expect(request).not.toHaveBeenCalled();
+		expect(getIsTurnInProgress()).toBe(true);
+
+		pendingSave.resolve({ ok: true, data: { id: 'saved-2' } });
+		await second;
+		expect(getTurnMessageIds()).toHaveLength(2);
+		expect(getTurnMessageIds().at(-1)).toBe('saved-2');
+	});
+
+	it.each(['message', 'chat'])('reports a %s not saved after another chat is opened', async (failing) => {
+		const pending = Promise.withResolvers<unknown>();
+		if (failing === 'chat') request.mockReturnValueOnce(pending.promise);
+		else respondToSave(() => pending.promise);
+		setInputValue('one');
+		const earlier = sendTurn();
+		await vi.waitFor(() =>
+			expect(failing === 'chat' ? request.mock.calls : savedTurns()).toHaveLength(1)
+		);
+
+		await loadTurns(savedTurn('m1', FIRST.id, SECOND.id));
+		pending.resolve({ ok: false, error: new Error('db error') });
+		await earlier;
+
+		expect(getGlobalError()).toContain('another chat was not saved');
+		expect(getCurrentConversationId()).toBe('other');
+		expect(getTurnMessageIds()).toEqual(['m1']);
+		expect(isTurnUnsaved(1, 'm1')).toBe(false);
+	});
+
+	it('saves a turn to its own chat when the user leaves while the chat is created', async () => {
+		const pendingCreate = Promise.withResolvers<unknown>();
+		request.mockReturnValueOnce(pendingCreate.promise);
+		setInputValue('one');
+		const earlier = sendTurn();
+		await vi.waitFor(() => expect(request).toHaveBeenCalled());
+
+		startNewChat();
+		pendingCreate.resolve({ ok: true, data: { id: 'c1' } });
+		await earlier;
+
+		expect(savedTurns()).toMatchObject([
+			{ url: '/api/conversations/c1/messages', body: { content: 'one' } }
+		]);
+		expect(savedTurns()[0].body.responses).toHaveLength(2);
+		expect(getConversations().map((c) => c.id)).toContain('c1');
+		expect(getCurrentConversationId()).toBeNull();
+		expect(getTurnMessageIds()).toEqual([]);
+	});
+});
+
+describe('evaluation of a loaded chat', () => {
+	it('sets the latest run, and clears it for a chat without one', async () => {
+		const messages = [savedTurn('m1', FIRST.id, SECOND.id)];
+		const latestEvaluation = { id: 'e1', messageId: 'm1', scores: [] };
+		request.mockResolvedValueOnce({ ok: true, data: { id: 'other', messages, latestEvaluation } });
+		await loadConversation('other');
+		expect(getLatestRun()).toEqual(latestEvaluation);
+
+		request.mockResolvedValueOnce({
+			ok: true,
+			data: { id: 'other', messages, latestEvaluation: null }
+		});
+		await loadConversation('other');
+		expect(getLatestRun()).toBeNull();
+	});
+
+	it('gives the model of each pane, even when it is no longer listed', async () => {
+		await loadTurns(savedTurn('m1', SECOND.id, 'ollama:gone'));
+
+		expect(getPaneModelId(1)).toBe(SECOND.id);
+		expect(getPaneModelId(2)).toBe('ollama:gone');
+		expect(getPaneModelId(3)).toBeNull();
+	});
+});
+
+describe('replies stay under the right model', () => {
+	it('a locked pane keeps its model when it disappears from the list', async () => {
+		await sendText('one');
+		setAvailableModels([FIRST]);
+		expect(getModelError(2)).toBeNull();
+		await sendText('two');
+
+		expect((await sentBody(2)).modelId).toBe(SECOND.id);
+	});
+
+	it('an unlocked pane still picks another model', () => {
+		setAvailableModels([FIRST, THIRD]);
+
+		expect(getSelectedModel(2)?.id).toBe(THIRD.id);
+	});
+
+	it('a new chat replaces a model that disappeared while its pane was locked', async () => {
+		await sendText('one');
+		setAvailableModels([FIRST, THIRD]);
+		startNewChat();
+		await sendText('two');
+
+		expect((await sentBody(2)).modelId).toBe(THIRD.id);
+	});
+
+	it('matches replies to panes by model only', async () => {
+		await loadTurns(
+			savedTurn('one', FIRST.id, SECOND.id),
+			savedTurn('two', FIRST.id, THIRD.id)
+		);
+
+		expect(shownTexts(2)).toEqual(['one', 'one from ollama:second', 'two']);
+	});
+
+	it('loads both panes when the first turn was half-saved', async () => {
+		await loadTurns(savedTurn('one', FIRST.id), savedTurn('two', FIRST.id, THIRD.id));
+
+		expect(shownTexts(2)).toEqual(['one', 'two', 'two from ollama:third']);
+		expect(isPaneLocked(2)).toBe(true);
+		expect((await sentBody(2)).modelId).toBe(THIRD.id);
+	});
+
+	it('an unlocked pane of a loaded chat drops an unlisted model', async () => {
+		await loadTurns(savedTurn('one', FIRST.id, THIRD.id));
+		await loadTurns(savedTurn('two', FIRST.id));
+		await sendText('three');
+
+		expect((await sentBody(2)).modelId).toBe(SECOND.id);
+		expect(getSelectedModel(2)?.id).toBe(SECOND.id);
+	});
+
+	it('a pane without a model does not keep the previous chat', async () => {
+		await loadTurns(savedTurn('one', FIRST.id, SECOND.id));
+		setAvailableModels([]);
+		await loadTurns(savedTurn('two', FIRST.id));
+
+		expect(shownTexts(2)).toEqual(['two']);
+	});
+
+	it('a third pane added later drops an unlisted model', async () => {
+		await loadTurns(savedTurn('one', FIRST.id, SECOND.id, 'ollama:gone'));
+		await loadTurns(savedTurn('two', FIRST.id, SECOND.id));
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		startNewChat();
+		setThirdPaneActive(true);
+		await sendText('three');
+
+		expect((await sentBody(3)).modelId).toBe(THIRD.id);
+	});
 });

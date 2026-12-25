@@ -33,14 +33,29 @@ export type { ContentBlock, RubricCriterion, CriterionScore, RankingEntry };
 export type EvaluationWithScores = Evaluation & {
 	scores: (EvaluationScore & {
 		assistantResponse?: Pick<AssistantResponse, 'modelName' | 'createdAt'> &
-			Partial<Pick<AssistantResponse, 'provider' | 'ttftMs' | 'totalLatencyMs' | 'outputTokens'>>;
+			Partial<
+				Pick<
+					AssistantResponse,
+					'modelId' | 'provider' | 'ttftMs' | 'totalLatencyMs' | 'outputTokens'
+				>
+			>;
 	})[];
 };
 
+export type ReplyPayload = {
+	modelId: string;
+	content: string;
+	inputTokens?: number | null;
+	outputTokens?: number | null;
+	ttftMs?: number | null;
+	totalLatencyMs?: number | null;
+	finishReason?: string | null;
+};
+
+export type SavedTurn = Message & { assistantResponses: AssistantResponse[] };
+
 // Composite types for queries
 export type ConversationWithMessages = Conversation & {
-	messages: (Message & {
-		assistantResponses: AssistantResponse[];
-		latestEvaluation?: EvaluationWithScores | null;
-	})[];
+	messages: SavedTurn[];
+	latestEvaluation: EvaluationWithScores | null;
 };

@@ -1,13 +1,20 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
 import { SvelteSet } from 'svelte/reactivity';
-import type { Conversation, ConversationWithMessages, Message } from '$lib/types/database';
+import type {
+	AssistantResponse,
+	Conversation,
+	ConversationWithMessages,
+	ReplyPayload,
+	SavedTurn
+} from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 import {
 	generateLocalId,
 	extractTextFromMessage,
-	formatModelErrorForUi
+	formatModelErrorForUi,
+	selectMessagesToSend
 } from '$lib/utils/chatUtils';
 
 export type PaneId = 1 | 2 | 3;
@@ -39,7 +46,10 @@ const chatInstances = $state<Record<PaneId, Chat<ChatMessage> | null>>({
 
 const paneErrors = $state<Record<PaneId, string | null>>({ 1: null, 2: null, 3: null });
 let globalError = $state<string | null>(null);
-let activeTurn: symbol | null = null;
+// Set from send until the save succeeds or fails, or the user stops or leaves the turn.
+let activeTurn = $state<symbol | null>(null);
+// Only these are sent back to the models, so a turn the judge can't see never reaches them.
+const savedMessageIds = new SvelteSet<string>();
 
 let thirdPaneActive = $state(false);
 
@@ -123,25 +133,30 @@ export function getModelsLoaded(): boolean {
 export function setAvailableModels(models: ModelOption[]): void {
 	availableModels = models;
 	modelsLoaded = true;
+	replaceUnlistedModels();
+}
 
-	for (const paneId of getActivePaneIds()) {
+function replaceUnlistedModels(): void {
+	for (const paneId of [1, 2, 3] as PaneId[]) {
+		if (lockedPanes[paneId]) continue;
 		const current = selectedModels[paneId];
-		if (current && !models.some((m) => m.id === current)) {
+		if (current && !availableModels.some((m) => m.id === current)) {
 			selectedModels[paneId] = '';
 		}
 	}
 
-	initializePane(1, models);
-	initializePane(2, models);
+	initializePane(1);
+	initializePane(2);
 	if (thirdPaneActive) {
-		initializePane(3, models);
+		initializePane(3);
 	}
 }
 
 export function getSelectedModel(paneId: PaneId): ModelOption | null {
 	if (availableModels.length === 0) return null;
 	const modelId = selectedModels[paneId] ?? availableModels[0]?.id;
-	return availableModels.find((m) => m.id === modelId) ?? availableModels[0];
+	const model = availableModels.find((m) => m.id === modelId);
+	return model ?? (lockedPanes[paneId] ? null : availableModels[0]);
 }
 
 export function setSelectedModel(paneId: PaneId, modelId: string): void {
@@ -157,6 +172,10 @@ export function isPaneLocked(paneId: PaneId): boolean {
 
 export function getLockedModelName(paneId: PaneId): string | null {
 	return lockedModelNames[paneId] || null;
+}
+
+export function getPaneModelId(paneId: PaneId): string | null {
+	return selectedModels[paneId] || null;
 }
 
 export function getModelError(paneId: PaneId): string | null {
@@ -211,15 +230,30 @@ function createChatInstance(paneId: PaneId): void {
 	const modelId = selectedModels[paneId];
 	if (!modelId) return;
 
-	chatInstances[paneId] = new Chat<ChatMessage>({
+	chatInstances[paneId] = createChat({ paneId, modelId, messages: [] });
+}
+
+function createChat(options: {
+	paneId: PaneId;
+	modelId: string;
+	messages: ChatMessage[];
+	onFailure?: () => void;
+}): Chat<ChatMessage> {
+	const { paneId, modelId, messages, onFailure } = options;
+
+	return new Chat<ChatMessage>({
 		transport: new DefaultChatTransport({
 			api: '/api/chat',
-			body: { modelId }
+			body: { modelId },
+			prepareSendMessagesRequest: ({ body, messages }) => ({
+				body: { ...body, messages: selectMessagesToSend(messages, savedMessageIds) }
+			})
 		}),
+		messages,
 		onError: (e) => {
-			const text = formatModelErrorForUi(modelId, e);
+			onFailure?.();
 			paneErrors[paneId] = null;
-			showPaneErrorAsMessage(paneId, text);
+			showPaneErrorAsMessage(paneId, formatModelErrorForUi(modelId, e));
 		}
 	});
 }
@@ -242,139 +276,141 @@ export function getIsAnyLoading(): boolean {
 	return getActivePaneIds().some((id) => getIsLoading(id));
 }
 
+export function getIsTurnInProgress(): boolean {
+	return activeTurn !== null;
+}
+
+export function isTurnUnsaved(paneId: PaneId, messageId: string): boolean {
+	if (savedMessageIds.has(messageId)) return false;
+	if (activeTurn === null) return true;
+	return messageId !== getMessages(paneId).findLast((m) => m.role === 'user')?.id;
+}
+
+type PaneTurn = { modelId: string; chat: Chat<ChatMessage>; startIndex: number };
+type TurnToSave = { turn: symbol; text: string; replies: ReplyPayload[]; messageIds: string[] };
+
 export async function sendMessage(): Promise<void> {
 	const text = inputValue.trim();
-	if (!text || getIsAnyLoading()) return;
+	if (!text || getIsTurnInProgress() || getIsAnyLoading()) return;
+	if (!getActivePaneIds().some((paneId) => selectedModels[paneId])) return;
 	clearErrors();
 
 	inputValue = '';
+	lockActivePanes();
 
-	const activePanes = getActivePaneIds();
-
-	// Lock panes with model names on first message
-	for (const paneId of activePanes) {
-		if (!lockedPanes[paneId]) {
-			const model = getSelectedModel(paneId);
-			if (model) {
-				lockedPanes[paneId] = true;
-				lockedModelNames[paneId] = model.name;
-			}
-		}
-	}
-
-	// Stream all panes — saving is deferred until all succeed
-	const promises: Promise<void>[] = [];
-	let anyPaneErrored = false;
 	const turn = Symbol();
 	activeTurn = turn;
+	try {
+		const panes = await streamTurn(text);
+		if (!panes || activeTurn !== turn) return;
 
-	for (const paneId of activePanes) {
+		const replies = collectReplies(panes);
+		if (!replies) return;
+
+		const messageIds = panes.flatMap((pane) => getTurnMessages(pane).map((m) => m.id));
+		await saveTurn({ turn, text, replies, messageIds });
+	} finally {
+		if (activeTurn === turn) activeTurn = null;
+	}
+}
+
+function lockActivePanes(): void {
+	for (const paneId of getActivePaneIds()) {
+		if (lockedPanes[paneId]) continue;
+		const model = getSelectedModel(paneId);
+		if (!model) continue;
+		lockedPanes[paneId] = true;
+		lockedModelNames[paneId] = model.name;
+	}
+}
+
+async function streamTurn(text: string): Promise<PaneTurn[] | null> {
+	const panes: PaneTurn[] = [];
+	let anyPaneFailed = false;
+
+	for (const paneId of getActivePaneIds()) {
 		const modelId = selectedModels[paneId];
 		if (!modelId) continue;
 
-		const existingMessages = chatInstances[paneId]?.messages ?? [];
-		chatInstances[paneId] = new Chat<ChatMessage>({
-			transport: new DefaultChatTransport({
-				api: '/api/chat',
-				body: { modelId }
-			}),
-			messages: existingMessages,
-			onError: (e) => {
-				anyPaneErrored = true;
-				const errText = formatModelErrorForUi(modelId, e);
-				paneErrors[paneId] = null;
-				showPaneErrorAsMessage(paneId, errText);
-			}
+		const messages = getMessages(paneId);
+		const startIndex = messages.length;
+		const chat = createChat({
+			paneId,
+			modelId,
+			messages,
+			onFailure: () => (anyPaneFailed = true)
 		});
-
-		promises.push(chatInstances[paneId]!.sendMessage({ text }));
+		chatInstances[paneId] = chat;
+		panes.push({ modelId, chat, startIndex });
 	}
 
-	await Promise.all(promises);
+	await Promise.all(panes.map(({ chat }) => chat.sendMessage({ text })));
+	return anyPaneFailed ? null : panes;
+}
 
-	// If any pane errored or user stopped the stream, don't persist anything
-	if (anyPaneErrored || activeTurn !== turn) return;
+function getTurnMessages({ chat, startIndex }: PaneTurn): ChatMessage[] {
+	return chat.messages.slice(startIndex);
+}
 
-	// Create conversation if none exists
-	if (!currentConversationId) {
-		const created = await safeRequestJson<Conversation>('/api/conversations', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({})
+function collectReplies(panes: PaneTurn[]): ReplyPayload[] | null {
+	const replies: ReplyPayload[] = [];
+
+	for (const pane of panes) {
+		const reply = getTurnMessages(pane).at(-1);
+		if (reply?.role !== 'assistant') return null;
+
+		replies.push({
+			modelId: pane.modelId,
+			content: extractTextFromMessage(reply),
+			inputTokens: reply.metadata?.inputTokens ?? null,
+			outputTokens: reply.metadata?.outputTokens ?? null,
+			ttftMs: reply.metadata?.ttftMs ?? null,
+			totalLatencyMs: reply.metadata?.totalLatencyMs ?? null
 		});
-		if (created.ok) {
-			currentConversationId = created.data.id;
-			conversations = [created.data, ...conversations];
-		} else {
-			globalError = `Conversation not saved: ${formatErrorForUi(created.error)}`;
-			return;
-		}
 	}
 
-	// Save user message
-	let userMessageId: string | null = null;
-	const saved = await safeRequestJson<Message>(
-		`/api/conversations/${currentConversationId}/messages`,
-		{
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ content: text })
-		}
-	);
-	if (saved.ok) {
-		userMessageId = saved.data.id;
-		turnMessageIds = [...turnMessageIds, userMessageId];
-		fetchConversations();
-	} else {
-		globalError = `Message not saved: ${formatErrorForUi(saved.error)}`;
+	return replies;
+}
+
+// If the user leaves during a save, the turn still goes to its own chat and the open one is kept.
+async function saveTurn({ turn, text, replies, messageIds }: TurnToSave): Promise<void> {
+	const conversationId = currentConversationId ?? (await createConversation(turn));
+	if (!conversationId) return;
+
+	const saved = await safeRequestJson<SavedTurn>(`/api/conversations/${conversationId}/messages`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ content: text, responses: replies })
+	});
+	if (!saved.ok) {
+		reportUnsavedTurn(turn, saved.error);
 		return;
 	}
+	fetchConversations();
+	if (activeTurn !== turn) return;
 
-	// Save all responses
-	const responses: {
-		modelId: string;
-		content: string;
-		inputTokens?: number | null;
-		outputTokens?: number | null;
-		ttftMs?: number | null;
-		totalLatencyMs?: number | null;
-		finishReason?: string | null;
-	}[] = [];
+	for (const id of messageIds) savedMessageIds.add(id);
+	turnMessageIds = [...turnMessageIds, saved.data.id];
+}
 
-	for (const paneId of activePanes) {
-		const modelId = selectedModels[paneId];
-		if (!modelId) continue;
-
-		const msgs = chatInstances[paneId]?.messages ?? [];
-		const lastMsg = msgs[msgs.length - 1];
-		if (!lastMsg || lastMsg.role !== 'assistant') continue;
-
-		const content = extractTextFromMessage(lastMsg);
-		const meta = lastMsg.metadata;
-
-		responses.push({
-			modelId,
-			content,
-			inputTokens: meta?.inputTokens ?? null,
-			outputTokens: meta?.outputTokens ?? null,
-			ttftMs: meta?.ttftMs ?? null,
-			totalLatencyMs: meta?.totalLatencyMs ?? null
-		});
+async function createConversation(turn: symbol): Promise<string | null> {
+	const created = await safeRequestJson<Conversation>('/api/conversations', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({})
+	});
+	if (created.ok) {
+		conversations = [created.data, ...conversations];
+		if (activeTurn === turn) currentConversationId = created.data.id;
+		return created.data.id;
 	}
+	reportUnsavedTurn(turn, created.error);
+	return null;
+}
 
-	if (responses.length > 0) {
-		const saveResult = await safeRequestJson(
-			`/api/conversations/${currentConversationId}/messages/${userMessageId}/responses`,
-			{
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ responses })
-			}
-		);
-		if (!saveResult.ok) {
-			globalError = `Responses not saved: ${formatErrorForUi(saveResult.error)}`;
-		}
-	}
+function reportUnsavedTurn(turn: symbol, error: unknown): void {
+	const subject = activeTurn === turn ? 'Message' : 'A message in another chat was';
+	globalError = `${subject} not saved: ${formatErrorForUi(error)}`;
 }
 
 export function stopStreaming(paneId: PaneId): void {
@@ -398,12 +434,14 @@ export function startNewChat(): void {
 	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
+	savedMessageIds.clear();
 	// Clear all panes including 3
 	for (const paneId of [1, 2, 3] as PaneId[]) {
 		if (chatInstances[paneId]) chatInstances[paneId]!.messages = [];
 		lockedPanes[paneId] = false;
 		lockedModelNames[paneId] = '';
 	}
+	replaceUnlistedModels();
 	thirdPaneActive = false;
 	import('$lib/state/evaluation.svelte').then(({ clearEvaluations }) => clearEvaluations());
 }
@@ -420,6 +458,18 @@ export function getCurrentConversationId(): string | null {
 
 export function getTurnMessageIds(): string[] {
 	return turnMessageIds;
+}
+
+export function getSavedChatTexts(): { requests: string[]; replies: string[] } {
+	const savedTexts = (paneId: PaneId, role: ChatMessage['role']): string[] =>
+		getMessages(paneId)
+			.filter((m) => m.role === role && savedMessageIds.has(m.id))
+			.map(extractTextFromMessage);
+
+	return {
+		requests: savedTexts(1, 'user'),
+		replies: getActivePaneIds().flatMap((paneId) => savedTexts(paneId, 'assistant'))
+	};
 }
 
 export function getConversations(): Conversation[] {
@@ -440,6 +490,8 @@ export async function fetchConversations(): Promise<void> {
 }
 
 export async function loadConversation(id: string): Promise<void> {
+	// Reloading would stop the replies, or miss the turn being saved.
+	if (id === currentConversationId && getIsTurnInProgress()) return;
 	clearErrors();
 	const result = await safeRequestJson<ConversationWithMessages>(`/api/conversations/${id}`);
 	if (!result.ok) {
@@ -453,18 +505,13 @@ export async function loadConversation(id: string): Promise<void> {
 		currentConversationId = id;
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
-		// Hydrate evaluations
-		const { hydrateTurnEvaluations, clearEvaluations, setConversationJudgeModelId } = await import(
+		// Hydrate the latest evaluation
+		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } = await import(
 			'$lib/state/evaluation.svelte'
 		);
 		clearEvaluations();
 		setConversationJudgeModelId(conversation.judgeModelId ?? null);
-		hydrateTurnEvaluations(
-			conversation.messages.map((m) => ({
-				messageId: m.id,
-				evaluation: m.latestEvaluation
-			}))
-		);
+		setLatestRun(conversation.latestEvaluation);
 
 		// Unlock all panes before loading
 		for (const paneId of [1, 2, 3] as PaneId[]) {
@@ -472,33 +519,33 @@ export async function loadConversation(id: string): Promise<void> {
 			lockedModelNames[paneId] = '';
 		}
 
-		// Infer pane count from first message's response count
-		const firstMsg = conversation.messages[0];
-		const responseCount = firstMsg?.assistantResponses?.length ?? 2;
-		if (responseCount >= 3) {
-			thirdPaneActive = true;
-		} else {
-			thirdPaneActive = false;
-		}
-
+		// A half-saved turn is missing panes, so take them from the first turn with the most replies
+		const paneReplies = conversation.messages.reduce<AssistantResponse[]>(
+			(most, { assistantResponses }) =>
+				assistantResponses.length > most.length ? assistantResponses : most,
+			[]
+		);
+		thirdPaneActive = paneReplies.length >= 3;
 		const panesToHydrate = getActivePaneIds();
 
-		// Set selectedModels from the conversation's actual model IDs before hydrating
-		if (firstMsg?.assistantResponses?.length) {
-			for (const paneId of panesToHydrate) {
-				const paneIdx = paneId - 1;
-				if (paneIdx < firstMsg.assistantResponses.length) {
-					selectedModels[paneId] = firstMsg.assistantResponses[paneIdx].modelId;
-				}
-			}
+		for (const paneId of panesToHydrate) {
+			const reply = paneReplies[paneId - 1];
+			if (!reply) continue;
+			selectedModels[paneId] = reply.modelId;
+			lockedPanes[paneId] = true;
+			lockedModelNames[paneId] = reply.modelName;
+		}
+		replaceUnlistedModels();
+
+		savedMessageIds.clear();
+		for (const msg of conversation.messages) {
+			savedMessageIds.add(msg.id);
+			for (const response of msg.assistantResponses) savedMessageIds.add(response.id);
 		}
 
 		// Hydrate messages into chat instances for each pane
 		for (const paneId of panesToHydrate) {
 			const modelId = selectedModels[paneId];
-			if (!modelId) continue;
-
-			const paneIdx = paneId - 1;
 			const hydratedMessages: ChatMessage[] = [];
 
 			for (const msg of conversation.messages) {
@@ -515,11 +562,7 @@ export async function loadConversation(id: string): Promise<void> {
 					parts: [{ type: 'text', text: textContent }]
 				});
 
-				// Find assistant response - match by model ID, then by pane index
-				let assistantResponse = msg.assistantResponses.find((r) => r.modelId === modelId);
-				if (!assistantResponse && paneIdx < msg.assistantResponses.length) {
-					assistantResponse = msg.assistantResponses[paneIdx];
-				}
+				const assistantResponse = msg.assistantResponses.find((r) => r.modelId === modelId);
 
 				if (assistantResponse) {
 					const responseText = assistantResponse.content
@@ -538,31 +581,11 @@ export async function loadConversation(id: string): Promise<void> {
 							totalLatencyMs: assistantResponse.totalLatencyMs ?? undefined
 						}
 					});
-
-					// Lock pane with model name from assistant response
-					if (!lockedPanes[paneId]) {
-						lockedPanes[paneId] = true;
-						lockedModelNames[paneId] = assistantResponse.modelName;
-					}
 				}
 			}
 
 			// Create new chat instance with hydrated messages
-			chatInstances[paneId] = new Chat<ChatMessage>({
-				transport: new DefaultChatTransport({
-					api: '/api/chat',
-					body: {
-						modelId,
-						conversationId: id
-					}
-				}),
-				messages: hydratedMessages,
-				onError: (e) => {
-					const text = formatModelErrorForUi(modelId, e);
-					paneErrors[paneId] = null;
-					showPaneErrorAsMessage(paneId, text);
-				}
-			});
+			chatInstances[paneId] = createChat({ paneId, modelId, messages: hydratedMessages });
 		}
 	} catch (e) {
 		globalError = `Failed to hydrate conversation: ${formatErrorForUi(e)}`;

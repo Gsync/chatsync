@@ -1,7 +1,6 @@
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { getUserRubric, saveUserRubric } from '$lib/server/services/evaluation';
-import { DEFAULT_RUBRIC } from '$lib/server/services/evaluation/schema';
-import type { RubricCriterion } from '$lib/types/database';
+import { isDefaultRubric, parseRubric } from '$lib/server/services/evaluation/rubric';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ request, locals }) => {
@@ -23,43 +22,17 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request });
 	try {
 		const body = await request.json().catch(() => null);
-		if (!body || !Array.isArray(body.rubric)) {
-			return apiFail('BAD_REQUEST', 'Missing rubric array', {
+		const parsed = parseRubric(body?.rubric);
+		if (!parsed.ok) {
+			return apiFail('BAD_REQUEST', parsed.message, {
 				status: 400,
 				headers: { 'x-request-id': requestId },
 				requestId
 			});
 		}
 
-		const rubric = body.rubric as RubricCriterion[];
-
-		if (rubric.length === 0) {
-			return apiFail('BAD_REQUEST', 'Rubric must have at least one criterion', {
-				status: 400,
-				headers: { 'x-request-id': requestId },
-				requestId
-			});
-		}
-
-		if (rubric.length > 8) {
-			return apiFail('BAD_REQUEST', 'Rubric cannot exceed 8 criteria', {
-				status: 400,
-				headers: { 'x-request-id': requestId },
-				requestId
-			});
-		}
-
-		for (const c of rubric) {
-			if (!c.name?.trim()) {
-				return apiFail('BAD_REQUEST', 'Each criterion must have a non-empty name', {
-					status: 400,
-					headers: { 'x-request-id': requestId },
-					requestId
-				});
-			}
-		}
-
-		await saveUserRubric(locals.user!.id, rubric);
+		const { rubric } = parsed;
+		await saveUserRubric(locals.user!.id, isDefaultRubric(rubric) ? null : rubric);
 		return apiOk(rubric, { headers: { 'x-request-id': requestId }, requestId });
 	} catch (e) {
 		console.error(`[${requestId}] Failed to save rubric:`, e);
@@ -74,7 +47,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 export const DELETE: RequestHandler = async ({ request, locals }) => {
 	const requestId = getRequestId({ request });
 	try {
-		await saveUserRubric(locals.user!.id, [...DEFAULT_RUBRIC]);
+		await saveUserRubric(locals.user!.id, null);
 		return new Response(null, { status: 204, headers: { 'x-request-id': requestId } });
 	} catch (e) {
 		console.error(`[${requestId}] Failed to reset rubric:`, e);

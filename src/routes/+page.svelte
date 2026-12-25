@@ -3,13 +3,15 @@
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
 	import { setAvailableModels, setConversations } from '$lib/state/chatStore.svelte';
+	import { setEvalLimits } from '$lib/state/evaluation.svelte';
 
 	let { data } = $props();
 
 	$effect(() => {
-		const conversations = data.conversations;
+		const { conversations, evalLimits } = data;
 		untrack(() => {
 			setConversations(conversations);
+			setEvalLimits(evalLimits);
 		});
 	});
 

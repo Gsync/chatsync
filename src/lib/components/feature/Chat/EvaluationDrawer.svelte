@@ -1,40 +1,61 @@
 <script lang="ts">
 	import {
-		getEvaluation,
+		getLatestRun,
+		getEvaluationError,
 		isEvaluating,
 		cancelEvaluation,
 		closeDrawer,
-		evaluateTurn,
+		evaluateChat,
 		setConversationJudge,
+		getContextNote,
 		getConversationJudgeModelId
 	} from '$lib/state/evaluation.svelte';
-	import { getAvailableModels } from '$lib/state/chatStore.svelte';
+	import {
+		getAvailableModels,
+		getIsTurnInProgress,
+		getTurnMessageIds,
+		startNewChat
+	} from '$lib/state/chatStore.svelte';
+	import {
+		getJudgePickerNotes,
+		isJudgeOverLimit,
+		type JudgeAvailability
+	} from '$lib/utils/judgeAvailability';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvaluationWithScores } from '$lib/types/database';
-	import { buildEvaluationView } from '$lib/utils/evaluationView';
+	import {
+		buildEvaluationView,
+		coverageLabel,
+		currentCoverageLabel
+	} from '$lib/utils/evaluationView';
 	import Markdown from 'svelte-exmarkdown';
 	import EvaluationTable from './EvaluationTable.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
-		messageId: string;
 		conversationId: string;
+		availability: JudgeAvailability;
 	}
 
-	let { messageId, conversationId }: Props = $props();
+	let { conversationId, availability }: Props = $props();
 
-	let evaluation = $derived(getEvaluation(messageId));
-	let evaluating = $derived(isEvaluating(messageId));
+	let evaluation = $derived(getLatestRun());
+	let evaluating = $derived(isEvaluating());
+	let evaluationError = $derived(getEvaluationError());
+	let contextNote = $derived(getContextNote());
 	let judgeModelId = $derived(getConversationJudgeModelId());
 	let availableModels = $derived(getAvailableModels());
+
+	let disabledReason = $derived(
+		getIsTurnInProgress() ? 'Wait for all panes to finish' : availability.blockedReason
+	);
 
 	const pickerId = $props.id();
 	let historyRuns = $state<EvaluationWithScores[]>([]);
 	let historyLoading = $state(false);
 	let historyLoaded = $state(false);
 	let selectedRunId = $state<string | null>(null);
-	let reEvalError = $state<string | null>(null);
 	let showNotes = $state(false);
 
 	// Derive displayed run (from history or current)
@@ -55,14 +76,16 @@
 		return grouped;
 	});
 
-	let view = $derived(displayedRun && buildEvaluationView(displayedRun));
+	let turnIds = $derived(getTurnMessageIds());
+	let view = $derived(displayedRun && buildEvaluationView(displayedRun, turnIds));
+	let coverage = $derived(displayedRun && currentCoverageLabel(displayedRun, turnIds));
 
 	async function loadHistory() {
 		if (historyLoaded) return;
 		historyLoading = true;
 		try {
 			const res = await safeRequestJson<EvaluationWithScores[]>(
-				`/api/conversations/${conversationId}/messages/${messageId}/evaluations`
+				`/api/conversations/${conversationId}/evaluations`
 			);
 			if (res.ok) {
 				historyRuns = res.data;
@@ -73,16 +96,11 @@
 		}
 	}
 
-	async function handleJudgeSelect(modelId: string) {
-		if (modelId !== judgeModelId) await setConversationJudge(conversationId, modelId);
-		reEvalError = null;
-		const result = await evaluateTurn(conversationId, messageId, modelId);
-		if (result.error === 'Cancelled') return;
-		if (!result.ok) reEvalError = result.error ?? 'Failed';
-		else {
-			historyLoaded = false;
-			selectedRunId = null;
-		}
+	function handleJudgeSelect(modelId: string) {
+		const messageId = turnIds.at(-1);
+		if (!messageId) return;
+		if (modelId !== judgeModelId) setConversationJudge(conversationId, modelId);
+		evaluateChat({ conversationId, messageId, judgeModelId: modelId });
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -98,6 +116,12 @@
 			hour: '2-digit',
 			minute: '2-digit'
 		});
+	}
+
+	function formatOption(run: EvaluationWithScores) {
+		return [formatDate(run.createdAt), run.judgeModelName, coverageLabel(run, turnIds)]
+			.filter(Boolean)
+			.join(' - ');
 	}
 </script>
 
@@ -129,6 +153,7 @@
 				{#if displayedRun}
 					<span class="text-sm text-zinc-400">
 						{formatDate(displayedRun.createdAt)} · judged by {displayedRun.judgeModelName}
+						{#if coverage}· {coverage}{/if}
 					</span>
 				{/if}
 
@@ -151,7 +176,7 @@
 						aria-label="Select evaluation run"
 					>
 						{#each historyRuns as run (run.id)}
-							<option value={run.id}>{formatDate(run.createdAt)} — {run.judgeModelName}</option>
+							<option value={run.id}>{formatOption(run)}</option>
 						{/each}
 					</select>
 				{:else}
@@ -165,11 +190,13 @@
 					{modelsByProvider}
 					selectedModelId={judgeModelId ?? ''}
 					onSelect={handleJudgeSelect}
+					notes={getJudgePickerNotes(availability, availableModels)}
+					isDisabled={(modelId) => isJudgeOverLimit(availability, modelId)}
 				/>
 
 				{#if evaluating}
 					<button
-						onclick={() => cancelEvaluation(messageId)}
+						onclick={cancelEvaluation}
 						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 hover:bg-zinc-800"
 					>
 						Cancel
@@ -177,7 +204,11 @@
 				{:else}
 					<button
 						popovertarget={pickerId}
-						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
+						disabled={disabledReason !== null}
+						title={disabledReason}
+						class="min-h-11 rounded-lg px-3 text-sm transition-colors {disabledReason
+							? 'cursor-not-allowed text-zinc-600'
+							: 'cursor-pointer text-zinc-400 hover:bg-zinc-800'}"
 					>
 						Re-evaluate
 					</button>
@@ -203,8 +234,29 @@
 
 	<!-- Body -->
 	<div class="px-4 pb-10 md:px-6">
-		{#if reEvalError}
-			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">{reEvalError}</div>
+		{#if evaluationError}
+			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">
+				{evaluationError}
+			</div>
+		{/if}
+
+		{#if contextNote}
+			<p class="mb-3 rounded-lg bg-zinc-900 px-3 py-2 text-xs text-zinc-300">{contextNote}</p>
+		{/if}
+
+		{#if availability.blockedReason && !evaluating}
+			<div
+				class="mb-3 flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-zinc-900 px-3 text-xs text-zinc-300"
+			>
+				<p class="py-2">{availability.blockedReason}</p>
+				<button
+					type="button"
+					onclick={startNewChat}
+					class="min-h-11 cursor-pointer font-semibold underline underline-offset-3"
+				>
+					New chat
+				</button>
+			</div>
 		{/if}
 
 		{#if evaluating}
@@ -236,7 +288,12 @@
 							</h3>
 						{/if}
 						{#if view.verdict}
-							<div class="text-base text-pretty text-zinc-300"><Markdown md={view.verdict} /></div>
+							<div>
+								<p class="text-sm text-zinc-400">Judge's analysis</p>
+								<div class="text-base text-pretty text-zinc-300">
+									<Markdown md={view.verdict} />
+								</div>
+							</div>
 						{/if}
 					</div>
 					<button
@@ -272,7 +329,7 @@
 								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
 							</span>
 						</div>
-						{#if !evaluating}
+						{#if !evaluating && !disabledReason}
 							<button
 								popovertarget={pickerId}
 								class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"

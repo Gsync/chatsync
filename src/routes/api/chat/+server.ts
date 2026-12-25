@@ -1,4 +1,5 @@
 import { streamText, convertToModelMessages, type UIMessage } from 'ai';
+import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import type { RequestHandler } from './$types';
@@ -57,7 +58,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const result = streamText({
 			model,
 			abortSignal: signal,
-			system: 'You are a helpful assistant. Always respond in English.',
+			system: CHAT_SYSTEM_PROMPT,
 			messages: await convertToModelMessages(messages),
 			onChunk: () => {
 				if (ttftMs === null) {

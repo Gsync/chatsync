@@ -13,6 +13,8 @@ import { relations } from 'drizzle-orm';
 export type RubricCriterion = {
 	name: string;
 	description: string;
+	weight?: 1 | 2 | 3;
+	mustPass?: boolean;
 };
 
 export type CriterionScore = {
@@ -25,6 +27,8 @@ export type RankingEntry = {
 	responseRef: string;
 	rank: number;
 	assistantResponseId?: string;
+	overall?: number;
+	cappedBy?: string | null;
 };
 
 // better-auth managed tables
@@ -149,7 +153,9 @@ export const userPreferences = pgTable('user_preferences', {
 	userId: text('user_id')
 		.primaryKey()
 		.references(() => user.id, { onDelete: 'cascade' }),
-	evalRubric: jsonb('eval_rubric').$type<RubricCriterion[]>()
+	evalRubric: jsonb('eval_rubric').$type<RubricCriterion[]>(),
+	evalLimitLocal: integer('eval_limit_local'),
+	evalLimitCloud: integer('eval_limit_cloud')
 });
 
 export const evaluations = pgTable('evaluations', {

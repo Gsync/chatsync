@@ -1,14 +1,14 @@
 import { db } from '$lib/server/db';
-import { conversations, messages, assistantResponses, evaluations, evaluationScores } from '$lib/server/db/schema';
+import { conversations, messages, assistantResponses } from '$lib/server/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
-import { WITH_SCORED_RESPONSES } from '$lib/server/services/evaluation';
+import { getLatestEvaluation } from '$lib/server/services/evaluation';
 import type {
 	Conversation,
 	Message,
-	AssistantResponse,
 	NewAssistantResponse,
-	ConversationWithMessages,
-	EvaluationWithScores
+	ReplyPayload,
+	SavedTurn,
+	ConversationWithMessages
 } from '$lib/types/database';
 
 export async function createConversation(userId: string, title?: string): Promise<Conversation> {
@@ -35,68 +35,57 @@ export async function getConversation(
 	});
 	if (!result) return null;
 
-	// Hydrate latest evaluation per message turn
-	const messageIds = result.messages.map((m) => m.id);
-	const latestEvalsByMessage = new Map<string, EvaluationWithScores>();
+	return { ...result, latestEvaluation: await getLatestEvaluation(id) };
+}
 
-	if (messageIds.length > 0) {
-		for (const messageId of messageIds) {
-			const eval_ = await db.query.evaluations.findFirst({
-				where: eq(evaluations.messageId, messageId),
-				orderBy: [desc(evaluations.createdAt)],
-				with: WITH_SCORED_RESPONSES
-			});
-			if (eval_) latestEvalsByMessage.set(messageId, eval_ as EvaluationWithScores);
-		}
-	}
+function toReplyRow(reply: ReplyPayload, index: number, message: Message): NewAssistantResponse {
+	const [provider, ...modelParts] = reply.modelId.split(':');
+	const inputTokens = reply.inputTokens ?? null;
+	const outputTokens = reply.outputTokens ?? null;
 
 	return {
-		...result,
-		messages: result.messages.map((m) => ({
-			...m,
-			latestEvaluation: latestEvalsByMessage.get(m.id) ?? null
-		}))
+		messageId: message.id,
+		conversationId: message.conversationId,
+		content: [{ type: 'text', text: reply.content }],
+		modelId: reply.modelId,
+		provider,
+		modelName: modelParts.join(':'),
+		inputTokens,
+		outputTokens,
+		totalTokens: inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null,
+		ttftMs: reply.ttftMs ?? null,
+		totalLatencyMs: reply.totalLatencyMs ?? null,
+		finishReason: reply.finishReason ?? null,
+		// Replies are read back by createdAt, and the default is the same for a whole transaction.
+		createdAt: new Date(message.createdAt.getTime() + index)
 	};
 }
 
-export async function addUserMessage(
-	conversationId: string,
-	content: string,
-	userId: string
-): Promise<Message> {
-	const conversation = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, conversationId), eq(conversations.userId, userId))
+export async function saveTurn(input: {
+	conversationId: string;
+	content: string;
+	replies: ReplyPayload[];
+}): Promise<SavedTurn> {
+	const { conversationId, content, replies } = input;
+
+	return db.transaction(async (tx) => {
+		const [message] = await tx
+			.insert(messages)
+			.values({ conversationId, role: 'user', content: [{ type: 'text', text: content }] })
+			.returning();
+
+		const saved = await tx
+			.insert(assistantResponses)
+			.values(replies.map((reply, index) => toReplyRow(reply, index, message)))
+			.returning();
+
+		await tx
+			.update(conversations)
+			.set({ updatedAt: new Date() })
+			.where(eq(conversations.id, conversationId));
+
+		return { ...message, assistantResponses: saved };
 	});
-	if (!conversation) throw new Error('Conversation not found');
-
-	const [message] = await db
-		.insert(messages)
-		.values({
-			conversationId,
-			role: 'user',
-			content: [{ type: 'text', text: content }]
-		})
-		.returning();
-
-	await db
-		.update(conversations)
-		.set({ updatedAt: new Date() })
-		.where(eq(conversations.id, conversationId));
-
-	return message;
-}
-
-export async function addAssistantResponse(
-	data: Omit<NewAssistantResponse, 'id' | 'createdAt'>
-): Promise<AssistantResponse> {
-	const [response] = await db.insert(assistantResponses).values(data).returning();
-
-	await db
-		.update(conversations)
-		.set({ updatedAt: new Date() })
-		.where(eq(conversations.id, data.conversationId));
-
-	return response;
 }
 
 export async function listConversations(userId: string): Promise<Conversation[]> {

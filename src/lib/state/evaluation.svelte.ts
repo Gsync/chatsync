@@ -1,32 +1,40 @@
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { safeRequestJson, ApiClientError } from '$lib/utils/apiClient';
+import { safeRequestJson } from '$lib/utils/apiClient';
 import type { EvaluationWithScores } from '$lib/types/database';
+import { DEFAULT_EVAL_LIMITS, type EvalLimits } from '$lib/utils/evaluationLimit';
 
-export type EvaluationResult = EvaluationWithScores & {
-	messageId: string;
-};
+type ContextCheck = { judgeContextUnknown?: boolean };
 
-// Latest evaluation per user message turn (keyed by DB messageId)
-const evaluationsByTurn = new SvelteMap<string, EvaluationResult>();
+const CONTEXT_NOTE =
+	"ChatSync couldn't check this model's context size. Make sure it's loaded in LM Studio with enough context for this chat.";
 
-// In-flight evaluations
-const evaluatingTurns = new SvelteSet<string>();
+let latestRun = $state.raw<EvaluationWithScores | null>(null);
+let activeRequest = $state.raw<AbortController | null>(null);
+let evaluationError = $state<string | null>(null);
+let contextUnknown = $state(false);
+let drawerOpen = $state(false);
+let evalLimits = $state.raw<EvalLimits>(DEFAULT_EVAL_LIMITS);
 
 // Per-conversation judge model (hydrated from conversation.judgeModelId)
 let conversationJudgeModelId = $state<string | null>(null);
 
-// Per-turn abort controllers
-const abortControllers = new Map<string, AbortController>();
-
-// Drawer state
-let drawerMessageId = $state<string | null>(null);
-
-export function getEvaluation(messageId: string): EvaluationResult | null {
-	return evaluationsByTurn.get(messageId) ?? null;
+export function getLatestRun(): EvaluationWithScores | null {
+	return latestRun;
 }
 
-export function isEvaluating(messageId: string): boolean {
-	return evaluatingTurns.has(messageId);
+export function setLatestRun(run: EvaluationWithScores | null): void {
+	latestRun = run;
+}
+
+export function isEvaluating(): boolean {
+	return activeRequest !== null;
+}
+
+export function getEvaluationError(): string | null {
+	return evaluationError;
+}
+
+export function getContextNote(): string | null {
+	return contextUnknown ? CONTEXT_NOTE : null;
 }
 
 export function getConversationJudgeModelId(): string | null {
@@ -37,35 +45,33 @@ export function setConversationJudgeModelId(modelId: string | null): void {
 	conversationJudgeModelId = modelId;
 }
 
-export function getDrawerMessageId(): string | null {
-	return drawerMessageId;
+export function getEvalLimits(): EvalLimits {
+	return evalLimits;
 }
 
-export function openDrawer(messageId: string): void {
-	drawerMessageId = messageId;
+export function setEvalLimits(limits: EvalLimits): void {
+	evalLimits = limits;
+}
+
+export function isDrawerOpen(): boolean {
+	return drawerOpen;
+}
+
+export function openDrawer(): void {
+	drawerOpen = true;
 }
 
 export function closeDrawer(): void {
-	drawerMessageId = null;
-}
-
-export function hydrateTurnEvaluations(
-	turns: { messageId: string; evaluation: EvaluationWithScores | null | undefined }[]
-): void {
-	for (const { messageId, evaluation } of turns) {
-		if (evaluation) {
-			evaluationsByTurn.set(messageId, { ...evaluation, messageId });
-		}
-	}
+	drawerOpen = false;
 }
 
 export function clearEvaluations(): void {
-	evaluationsByTurn.clear();
-	evaluatingTurns.clear();
-	drawerMessageId = null;
+	cancelEvaluation();
+	latestRun = null;
+	evaluationError = null;
+	contextUnknown = false;
+	drawerOpen = false;
 	conversationJudgeModelId = null;
-	for (const ctrl of abortControllers.values()) ctrl.abort();
-	abortControllers.clear();
 }
 
 export async function setConversationJudge(
@@ -80,50 +86,42 @@ export async function setConversationJudge(
 	});
 }
 
-export async function evaluateTurn(
-	conversationId: string,
-	messageId: string,
-	judgeModelId: string
-): Promise<{ ok: boolean; error?: string }> {
-	if (evaluatingTurns.has(messageId)) return { ok: false, error: 'Already evaluating' };
+export async function evaluateChat(input: {
+	conversationId: string;
+	messageId: string;
+	judgeModelId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+	if (activeRequest) return { ok: false, error: 'Already evaluating' };
 
-	const ctrl = new AbortController();
-	abortControllers.set(messageId, ctrl);
-	evaluatingTurns.add(messageId);
+	const { conversationId, messageId, judgeModelId } = input;
+	const request = new AbortController();
+	activeRequest = request;
+	evaluationError = null;
+	contextUnknown = false;
 
-	try {
-		const result = await safeRequestJson<EvaluationWithScores>(
-			`/api/conversations/${conversationId}/messages/${messageId}/evaluate`,
-			{
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ judgeModelId }),
-				signal: ctrl.signal
-			}
-		);
-
-		if (ctrl.signal.aborted) return { ok: false, error: 'Cancelled' };
-		if (result.ok) {
-			evaluationsByTurn.set(messageId, { ...result.data, messageId });
-			return { ok: true };
-		} else {
-			if (result.error instanceof ApiClientError && result.error.isAbortError) {
-				return { ok: false, error: 'Cancelled' };
-			}
-			return { ok: false, error: result.error?.message ?? 'Evaluation failed' };
+	const result = await safeRequestJson<EvaluationWithScores & ContextCheck>(
+		`/api/conversations/${conversationId}/messages/${messageId}/evaluate`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ judgeModelId }),
+			signal: request.signal
 		}
-	} catch (e) {
-		return { ok: false, error: 'Evaluation failed' };
-	} finally {
-		if (abortControllers.get(messageId) === ctrl) {
-			evaluatingTurns.delete(messageId);
-			abortControllers.delete(messageId);
-		}
+	);
+	if (request.signal.aborted) return { ok: false, error: 'Cancelled' };
+
+	activeRequest = null;
+	const check = result.ok ? result.data : (result.error.details as ContextCheck | undefined);
+	contextUnknown = check?.judgeContextUnknown ?? false;
+	if (!result.ok) {
+		evaluationError = result.error.message;
+		return { ok: false, error: evaluationError };
 	}
+	latestRun = result.data;
+	return { ok: true };
 }
 
-export function cancelEvaluation(messageId: string): void {
-	abortControllers.get(messageId)?.abort();
-	evaluatingTurns.delete(messageId);
-	abortControllers.delete(messageId);
+export function cancelEvaluation(): void {
+	activeRequest?.abort();
+	activeRequest = null;
 }

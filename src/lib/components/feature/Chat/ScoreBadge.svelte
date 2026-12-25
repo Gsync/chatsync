@@ -1,22 +1,21 @@
 <script lang="ts">
-	import {
-		getEvaluation,
-		isEvaluating,
-		openDrawer
-	} from '$lib/state/evaluation.svelte';
-	import { overallScore, sortByPane } from '$lib/utils/evaluationView';
+	import { getLatestRun, isEvaluating, openDrawer } from '$lib/state/evaluation.svelte';
+	import { getTurnMessageIds } from '$lib/state/chatStore.svelte';
+	import { currentCoverageLabel, overallScore } from '$lib/utils/evaluationView';
 
 	interface Props {
-		messageId: string;
-		paneIndex: number;
+		modelId: string;
 	}
 
-	let { messageId, paneIndex }: Props = $props();
+	let { modelId }: Props = $props();
 
-	let evaluation = $derived(getEvaluation(messageId));
-	let evaluating = $derived(isEvaluating(messageId));
-	let score = $derived((evaluation && sortByPane(evaluation.scores)[paneIndex]) ?? null);
-	let overall = $derived(score && overallScore(score));
+	let evaluation = $derived(getLatestRun());
+	let evaluating = $derived(isEvaluating());
+	let score = $derived(
+		evaluation?.scores.find((s) => s.assistantResponse?.modelId === modelId) ?? null
+	);
+	let coverage = $derived(evaluation && currentCoverageLabel(evaluation, getTurnMessageIds()));
+	let overall = $derived(evaluation && score && overallScore(score, evaluation));
 	let rank = $derived(score?.rank ?? null);
 	let isSelfEvaluated = $derived(score?.isSelfEvaluated ?? false);
 
@@ -34,13 +33,13 @@
 </script>
 
 {#if evaluating && overall === null}
-	<div class="mt-2 flex items-center gap-1.5">
-		<div class="h-5 w-16 animate-pulse rounded-full bg-zinc-800" aria-label="Evaluating…"></div>
+	<div class="flex items-center gap-1.5">
+		<div class="h-5 w-16 animate-pulse rounded-full bg-zinc-700" aria-label="Evaluating…"></div>
 	</div>
 {:else if overall !== null}
-	<div class="mt-2 flex flex-wrap items-center gap-1.5">
+	<div class="flex flex-wrap items-center gap-1.5">
 		<button
-			onclick={() => openDrawer(messageId)}
+			onclick={openDrawer}
 			class="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs tabular-nums transition-opacity hover:opacity-80 {tierClass(overall)}"
 			aria-label="Score {overall}/5 — click to see full evaluation"
 		>
@@ -64,6 +63,10 @@
 			>
 				self-eval
 			</span>
+		{/if}
+
+		{#if coverage}
+			<span class="text-xs text-zinc-400">{coverage}</span>
 		{/if}
 	</div>
 {/if}

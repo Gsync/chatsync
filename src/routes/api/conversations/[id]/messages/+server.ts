@@ -1,6 +1,12 @@
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
-import { addUserMessage, getConversation, generateTitle } from '$lib/server/services/conversation';
+import { generateTitle, getConversation, saveTurn } from '$lib/server/services/conversation';
+import type { ReplyPayload } from '$lib/types/database';
 import type { RequestHandler } from './$types';
+
+function isReply(value: unknown): value is ReplyPayload {
+	const reply = value as Partial<ReplyPayload> | null;
+	return !!reply?.modelId && typeof reply.modelId === 'string' && typeof reply.content === 'string';
+}
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
@@ -15,7 +21,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		const body = (await request.json().catch(() => ({}))) as { content?: unknown };
+		const body = (await request.json().catch(() => ({}))) as {
+			content?: unknown;
+			responses?: unknown;
+		};
 		if (!body.content || typeof body.content !== 'string') {
 			return apiFail('BAD_REQUEST', 'Missing or invalid content', {
 				status: 400,
@@ -24,13 +33,37 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			});
 		}
 
-		const message = await addUserMessage(params.id, body.content, userId);
-
-		if (conversation.messages.length === 0) {
-			await generateTitle(params.id, userId);
+		if (!Array.isArray(body.responses) || body.responses.length === 0) {
+			return apiFail('BAD_REQUEST', 'Missing or invalid responses array', {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
 		}
 
-		return apiOk(message, {
+		if (!body.responses.every(isReply)) {
+			return apiFail('BAD_REQUEST', 'Each response must have modelId and content', {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
+		const turn = await saveTurn({
+			conversationId: params.id,
+			content: body.content,
+			replies: body.responses
+		});
+
+		if (conversation.messages.length === 0) {
+			try {
+				await generateTitle(params.id, userId);
+			} catch (e) {
+				console.error(`[${requestId}] Failed to generate title:`, e);
+			}
+		}
+
+		return apiOk(turn, {
 			status: 201,
 			headers: { 'x-request-id': requestId },
 			requestId

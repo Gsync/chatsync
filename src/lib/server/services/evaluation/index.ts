@@ -1,21 +1,22 @@
 import { db } from '$lib/server/db';
-import {
-	evaluations,
-	evaluationScores,
-	userPreferences,
-	messages,
-	assistantResponses
-} from '$lib/server/db/schema';
+import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
-import type { RubricCriterion, EvaluationWithScores } from '$lib/types/database';
-import { DEFAULT_RUBRIC } from './schema';
+import type { EvaluationWithScores, RankingEntry } from '$lib/types/database';
+import {
+	resolveEvalLimits,
+	type EvalLimits,
+	type SavedEvalLimits
+} from '$lib/utils/evaluationLimit';
+import type { JudgedPane } from './judgeInput';
+import { resolveRubric, type CompleteCriterion } from './rubric';
 import type { JudgeResult } from './schema';
 
-export const WITH_SCORED_RESPONSES = {
+const WITH_SCORED_RESPONSES = {
 	scores: {
 		with: {
 			assistantResponse: {
 				columns: {
+					modelId: true,
 					modelName: true,
 					provider: true,
 					createdAt: true,
@@ -28,62 +29,77 @@ export const WITH_SCORED_RESPONSES = {
 	}
 } as const;
 
-export async function getUserRubric(userId: string): Promise<RubricCriterion[]> {
+export async function getUserRubric(userId: string): Promise<CompleteCriterion[]> {
 	const prefs = await db.query.userPreferences.findFirst({
 		where: eq(userPreferences.userId, userId)
 	});
-	return (prefs?.evalRubric as RubricCriterion[] | null) ?? [...DEFAULT_RUBRIC];
+	return resolveRubric(prefs?.evalRubric ?? null);
 }
 
-export async function saveUserRubric(userId: string, rubric: RubricCriterion[]): Promise<void> {
+export async function saveUserRubric(
+	userId: string,
+	rubric: CompleteCriterion[] | null
+): Promise<void> {
 	await db
 		.insert(userPreferences)
 		.values({ userId, evalRubric: rubric })
 		.onConflictDoUpdate({ target: userPreferences.userId, set: { evalRubric: rubric } });
 }
 
-export async function addEvaluation(
-	messageId: string,
-	conversationId: string,
-	judgeModelId: string,
-	judgeProvider: string,
-	judgeModelName: string,
-	rubric: RubricCriterion[],
-	judgeResult: JudgeResult,
-	refToResponseId: Map<string, string>,
-	paneModelIds: Map<string, string>
-): Promise<EvaluationWithScores> {
+export async function getEvalLimits(userId: string): Promise<EvalLimits> {
+	const prefs = await db.query.userPreferences.findFirst({
+		where: eq(userPreferences.userId, userId)
+	});
+	return resolveEvalLimits(
+		prefs ? { local: prefs.evalLimitLocal, cloud: prefs.evalLimitCloud } : null
+	);
+}
+
+export async function saveEvalLimits(userId: string, limits: SavedEvalLimits): Promise<void> {
+	const set = { evalLimitLocal: limits.local, evalLimitCloud: limits.cloud };
+	await db
+		.insert(userPreferences)
+		.values({ userId, ...set })
+		.onConflictDoUpdate({ target: userPreferences.userId, set });
+}
+
+export async function addEvaluation(input: {
+	messageId: string;
+	conversationId: string;
+	judge: { modelId: string; provider: string; name: string };
+	rubric: CompleteCriterion[];
+	result: JudgeResult;
+	ranking: RankingEntry[];
+	panes: JudgedPane[];
+}): Promise<EvaluationWithScores> {
+	const { messageId, conversationId, judge, rubric, result, ranking, panes } = input;
 	return await db.transaction(async (tx) => {
 		const [evaluation] = await tx
 			.insert(evaluations)
 			.values({
 				messageId,
 				conversationId,
-				judgeModelId,
-				judgeProvider,
-				judgeModelName,
+				judgeModelId: judge.modelId,
+				judgeProvider: judge.provider,
+				judgeModelName: judge.name,
 				rubric,
-				ranking: judgeResult.ranking.map((entry) => ({
-					...entry,
-					assistantResponseId: refToResponseId.get(entry.responseRef)
-				})),
-				verdict: judgeResult.verdict
+				ranking,
+				verdict: result.verdict
 			})
 			.returning();
 
-		const rankMap = new Map(judgeResult.ranking.map((r) => [r.responseRef, r.rank]));
-
-		const scoreRows = judgeResult.evaluations.map((paneEval) => {
-			const assistantResponseId = refToResponseId.get(paneEval.responseRef)!;
-			const paneModelId = paneModelIds.get(paneEval.responseRef) ?? '';
+		const scoreRows = result.evaluations.map(({ responseRef, criteria, summary }) => {
+			const { response } = panes.find((p) => p.ref === responseRef)!;
+			const { overall, rank } = ranking.find((r) => r.responseRef === responseRef)!;
 			return {
 				evaluationId: evaluation.id,
-				assistantResponseId,
-				criteria: paneEval.criteria,
-				overall: paneEval.overall,
-				rank: rankMap.get(paneEval.responseRef) ?? null,
-				isSelfEvaluated: paneModelId === judgeModelId,
-				summary: paneEval.summary
+				assistantResponseId: response.id,
+				criteria,
+				// This column is an integer. The exact score is in `ranking`.
+				overall: Math.round(overall!),
+				rank,
+				isSelfEvaluated: response.modelId === judge.modelId,
+				summary
 			};
 		});
 
@@ -93,74 +109,24 @@ export async function addEvaluation(
 	});
 }
 
-export async function getLatestEvaluationForMessage(
-	messageId: string
+export async function getLatestEvaluation(
+	conversationId: string
 ): Promise<EvaluationWithScores | null> {
 	const result = await db.query.evaluations.findFirst({
-		where: eq(evaluations.messageId, messageId),
+		where: eq(evaluations.conversationId, conversationId),
 		orderBy: [desc(evaluations.createdAt)],
 		with: WITH_SCORED_RESPONSES
 	});
 	return result ?? null;
 }
 
-export async function getEvaluationsForMessage(
-	messageId: string
-): Promise<EvaluationWithScores[]> {
+export async function getEvaluations(conversationId: string): Promise<EvaluationWithScores[]> {
 	const results = await db.query.evaluations.findMany({
-		where: eq(evaluations.messageId, messageId),
+		where: eq(evaluations.conversationId, conversationId),
 		orderBy: [desc(evaluations.createdAt)],
 		with: WITH_SCORED_RESPONSES
 	});
 	return results;
-}
-
-export async function getMessageWithResponses(
-	messageId: string,
-	conversationId: string
-): Promise<{
-	messageId: string;
-	conversationId: string;
-	responses: {
-		id: string;
-		modelId: string;
-		modelName: string;
-		provider: string;
-		content: string;
-		createdAt: Date;
-		ttftMs: number | null;
-		totalLatencyMs: number | null;
-		outputTokens: number | null;
-	}[];
-} | null> {
-	const msg = await db.query.messages.findFirst({
-		where: and(eq(messages.id, messageId), eq(messages.conversationId, conversationId)),
-		with: {
-			assistantResponses: {
-				orderBy: [desc(assistantResponses.createdAt)]
-			}
-		}
-	});
-	if (!msg) return null;
-
-	return {
-		messageId: msg.id,
-		conversationId: msg.conversationId,
-		responses: msg.assistantResponses.map((r) => ({
-			id: r.id,
-			modelId: r.modelId,
-			modelName: r.modelName,
-			provider: r.provider,
-			content: r.content
-				.filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-				.map((b) => b.text)
-				.join('\n'),
-			createdAt: r.createdAt,
-			ttftMs: r.ttftMs,
-			totalLatencyMs: r.totalLatencyMs,
-			outputTokens: r.outputTokens
-		}))
-	};
 }
 
 export async function updateConversationJudge(

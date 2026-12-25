@@ -7,9 +7,18 @@
 		modelsByProvider: SvelteMap<string, ModelOption[]>;
 		selectedModelId: string;
 		onSelect: (modelId: string) => void;
+		notes?: string[];
+		isDisabled?: (modelId: string) => boolean;
 	}
 
-	let { popoverId, modelsByProvider, selectedModelId, onSelect }: Props = $props();
+	let {
+		popoverId,
+		modelsByProvider,
+		selectedModelId,
+		onSelect,
+		notes = [],
+		isDisabled = () => false
+	}: Props = $props();
 
 	let open = $state(false);
 	let search = $state('');
@@ -106,6 +115,9 @@
 					class="w-full rounded border border-zinc-600 bg-zinc-900 px-2 py-1 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
 				/>
 			</div>
+			{#each notes as note (note)}
+				<p class="px-3 pt-2 text-xs text-zinc-400">{note}</p>
+			{/each}
 			{#each [...filtered] as [provider, models] (provider)}
 				<div class="px-2 pt-2 pb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
 					{provider}
@@ -114,7 +126,8 @@
 					<button
 						type="button"
 						onclick={() => select(option.id)}
-						class="w-full cursor-pointer truncate px-3 py-1.5 text-left text-sm transition-colors {option.id ===
+						disabled={isDisabled(option.id)}
+						class="w-full cursor-pointer truncate px-3 py-1.5 text-left text-sm transition-colors disabled:pointer-events-none disabled:text-zinc-600 {option.id ===
 						selectedModelId
 							? 'bg-zinc-700 text-zinc-100'
 							: 'text-zinc-300 hover:bg-zinc-700/50 hover:text-zinc-100'}"
