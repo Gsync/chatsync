@@ -2,6 +2,11 @@ import { db } from '$lib/server/db';
 import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import type { EvaluationWithScores, RankingEntry } from '$lib/types/database';
+import {
+	resolveEvalLimits,
+	type EvalLimits,
+	type SavedEvalLimits
+} from '$lib/utils/evaluationLimit';
 import type { JudgedPane } from './judgeInput';
 import { resolveRubric, type CompleteCriterion } from './rubric';
 import type { JudgeResult } from './schema';
@@ -39,6 +44,23 @@ export async function saveUserRubric(
 		.insert(userPreferences)
 		.values({ userId, evalRubric: rubric })
 		.onConflictDoUpdate({ target: userPreferences.userId, set: { evalRubric: rubric } });
+}
+
+export async function getEvalLimits(userId: string): Promise<EvalLimits> {
+	const prefs = await db.query.userPreferences.findFirst({
+		where: eq(userPreferences.userId, userId)
+	});
+	return resolveEvalLimits(
+		prefs ? { local: prefs.evalLimitLocal, cloud: prefs.evalLimitCloud } : null
+	);
+}
+
+export async function saveEvalLimits(userId: string, limits: SavedEvalLimits): Promise<void> {
+	const set = { evalLimitLocal: limits.local, evalLimitCloud: limits.cloud };
+	await db
+		.insert(userPreferences)
+		.values({ userId, ...set })
+		.onConflictDoUpdate({ target: userPreferences.userId, set });
 }
 
 export async function addEvaluation(input: {

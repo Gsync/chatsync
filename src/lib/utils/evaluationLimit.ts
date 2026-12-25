@@ -1,15 +1,41 @@
 export type JudgeKind = 'local' | 'cloud';
 export type EvalLimits = Record<JudgeKind, number>;
+export type SavedEvalLimits = Record<JudgeKind, number | null>;
 export type LimitCheck = { needed: number; status: 'ok' | 'warning' | 'over' };
 
 export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 8_000, cloud: 100_000 };
 export const MIN_EVAL_LIMIT = 8_000;
 
+// The largest value a Postgres integer column holds.
+const MAX_EVAL_LIMIT = 2_147_483_647;
 const CHARS_PER_TOKEN = 3.5;
 const INSTRUCTION_TOKENS = 1_500;
 const WARNING_PERCENT = 80;
 // Cloud reasoning models spend the same budget on thinking.
 const MAX_REPLY_TOKENS: Record<JudgeKind, number> = { local: 4_000, cloud: 16_000 };
+
+export function resolveEvalLimits(saved: SavedEvalLimits | null): EvalLimits {
+	return {
+		local: saved?.local ?? DEFAULT_EVAL_LIMITS.local,
+		cloud: saved?.cloud ?? DEFAULT_EVAL_LIMITS.cloud
+	};
+}
+
+function isValidLimit(value: unknown): value is number | null {
+	if (value === null) return true;
+	if (typeof value !== 'number' || !Number.isInteger(value)) return false;
+	return value >= MIN_EVAL_LIMIT && value <= MAX_EVAL_LIMIT;
+}
+
+export function parseEvalLimits(input: unknown): SavedEvalLimits | null {
+	if (!input || typeof input !== 'object') return null;
+	const { local, cloud } = input as Partial<Record<JudgeKind, unknown>>;
+	if (!isValidLimit(local) || !isValidLimit(cloud)) return null;
+	return {
+		local: local === DEFAULT_EVAL_LIMITS.local ? null : local,
+		cloud: cloud === DEFAULT_EVAL_LIMITS.cloud ? null : cloud
+	};
+}
 
 export function judgeKind(modelId: string): JudgeKind {
 	return /^(ollama|lmstudio):/.test(modelId) ? 'local' : 'cloud';

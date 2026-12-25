@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { getConversation } from '$lib/server/services/conversation';
-import { getUserRubric, addEvaluation } from '$lib/server/services/evaluation';
+import { getEvalLimits, getUserRubric, addEvaluation } from '$lib/server/services/evaluation';
 import {
 	assignRefs,
 	buildJudgePrompt,
@@ -19,7 +19,6 @@ import {
 	type JudgeResult
 } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
-import { DEFAULT_EVAL_LIMITS } from '$lib/utils/evaluationLimit';
 import type { RequestHandler } from './$types';
 
 const JUDGE_TIMEOUT_MS = 3 * 60 * 1000;
@@ -171,13 +170,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			rubric
 		);
 
+		const limits = await getEvalLimits(userId);
 		const generation = new AbortController();
 		const signal = AbortSignal.any([
 			request.signal,
 			generation.signal,
 			AbortSignal.timeout(JUDGE_TIMEOUT_MS)
 		]);
-		const fit = await fitJudge({ prompt, judgeModelId, limits: DEFAULT_EVAL_LIMITS, signal });
+		const fit = await fitJudge({ prompt, judgeModelId, limits, signal });
 		if (!fit.ok) {
 			return apiFail('BAD_REQUEST', fit.message, {
 				status: 400,

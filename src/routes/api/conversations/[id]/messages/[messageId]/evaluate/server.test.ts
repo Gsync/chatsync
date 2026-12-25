@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	generateText: vi.fn(),
 	addEvaluation: vi.fn(),
 	getConversation: vi.fn(),
+	getEvalLimits: vi.fn(),
 	getLmStudioContext: vi.fn(),
 	getUserRubric: vi.fn(),
 	resolveModel: vi.fn()
@@ -25,6 +26,7 @@ vi.mock('$lib/server/services/conversation', () => ({
 	getConversation: mocks.getConversation
 }));
 vi.mock('$lib/server/services/evaluation', () => ({
+	getEvalLimits: mocks.getEvalLimits,
 	getUserRubric: mocks.getUserRubric,
 	addEvaluation: mocks.addEvaluation
 }));
@@ -91,6 +93,7 @@ beforeEach(() => {
 	mocks.getConversation.mockResolvedValue({
 		messages: [savedTurn('m', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])]
 	});
+	mocks.getEvalLimits.mockResolvedValue({ local: 8_000, cloud: 100_000 });
 	mocks.getUserRubric.mockResolvedValue(rubric);
 	mocks.resolveModel.mockResolvedValue({
 		ok: true, provider: 'ollama', modelName: 'judge', model: 'judge'
@@ -324,6 +327,16 @@ it('refuses a chat over the local limit before calling a local judge', async () 
 	});
 	expect(mocks.resolveModel).not.toHaveBeenCalled();
 	expect(mocks.generateObject).not.toHaveBeenCalled();
+});
+
+it("checks the user's own local limit", async () => {
+	judgeReturns(verdict);
+	mocks.getEvalLimits.mockResolvedValue({ local: 48_000, cloud: 100_000 });
+	mocks.getConversation.mockResolvedValue(longChat(120_000));
+	const response = await evaluate();
+	expect(await response.json()).toMatchObject({ ok: true });
+	expect(mocks.getEvalLimits).toHaveBeenCalledWith('u');
+	expect(mocks.resolveModel.mock.lastCall![2].contextSize).toBe(48_000);
 });
 
 it('evaluates a chat over the local limit with a cloud judge', async () => {

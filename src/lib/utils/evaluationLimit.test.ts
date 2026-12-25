@@ -8,7 +8,9 @@ import {
 	formatNeeded,
 	judgeKind,
 	MIN_EVAL_LIMIT,
-	replyTokens
+	parseEvalLimits,
+	replyTokens,
+	resolveEvalLimits
 } from './evaluationLimit';
 
 it('has a lower default for local judges', () => {
@@ -63,4 +65,21 @@ it('rounds needed tokens up and limits to the nearest thousand', () => {
 	expect(formatNeeded(32_000)).toBe('32k');
 	expect(formatLimit(4_096)).toBe('4k');
 	expect(formatLimit(100_000)).toBe('100k');
+});
+
+it('uses the default for every limit that is not saved', () => {
+	expect(resolveEvalLimits(null)).toEqual(DEFAULT_EVAL_LIMITS);
+	expect(resolveEvalLimits({ local: 16_000, cloud: null })).toEqual({
+		local: 16_000,
+		cloud: 100_000
+	});
+});
+
+it('parses limits, treating a value equal to the default as not set', () => {
+	expect(parseEvalLimits({ local: 8_000, cloud: 100_000 })).toEqual({ local: null, cloud: null });
+	expect(parseEvalLimits({ local: 100_000, cloud: 8_000 })).toEqual({
+		local: 100_000,
+		cloud: 8_000
+	});
+	expect(parseEvalLimits({ local: 7_999, cloud: null })).toBeNull();
 });

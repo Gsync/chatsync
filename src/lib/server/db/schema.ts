@@ -153,7 +153,9 @@ export const userPreferences = pgTable('user_preferences', {
 	userId: text('user_id')
 		.primaryKey()
 		.references(() => user.id, { onDelete: 'cascade' }),
-	evalRubric: jsonb('eval_rubric').$type<RubricCriterion[]>()
+	evalRubric: jsonb('eval_rubric').$type<RubricCriterion[]>(),
+	evalLimitLocal: integer('eval_limit_local'),
+	evalLimitCloud: integer('eval_limit_cloud')
 });
 
 export const evaluations = pgTable('evaluations', {

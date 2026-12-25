@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import EvalLimitsForm from '$lib/components/feature/Settings/EvalLimitsForm.svelte';
+	import type { RubricCriterion } from '$lib/types/database';
+	import { rubricShares } from '$lib/utils/rubricShares';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -16,8 +19,8 @@
 	let localProvidersLoading = $state(true);
 
 	// Rubric editor
-	type RubricCriterion = { name: string; description: string };
 	let rubric = $state<RubricCriterion[]>(data.rubric ?? []);
+	let shares = $derived(rubricShares(rubric));
 	let rubricSaving = $state(false);
 	let rubricError = $state<string | null>(null);
 
@@ -60,7 +63,7 @@
 
 	function addCriterion() {
 		if (rubric.length >= 8) return;
-		rubric = [...rubric, { name: '', description: '' }];
+		rubric = [...rubric, { name: '', description: '', weight: 1, mustPass: false }];
 	}
 
 	function removeCriterion(i: number) {
@@ -317,7 +320,9 @@
 		</div>
 
 		<h2 class="mb-3 mt-8 text-xl font-bold text-zinc-100">Evaluation Rubric</h2>
-		<p class="mb-3 text-sm text-zinc-400">Criteria used when judging model responses. Max 8.</p>
+		<p class="mb-3 text-sm text-zinc-400">
+			Criteria used when judging model responses. Max 8. Changes apply to new evaluations.
+		</p>
 
 		{#if rubricError}
 			<div class="mb-3 rounded-lg bg-red-900/50 px-3 py-2 text-sm text-red-300">{rubricError}</div>
@@ -325,6 +330,7 @@
 
 		<div class="space-y-2">
 			{#each rubric as criterion, i}
+				{@const label = criterion.name.trim() || `criterion ${i + 1}`}
 				<div class="flex gap-2 rounded-lg border border-zinc-800 bg-zinc-900 p-3">
 					<div class="flex-1 space-y-1.5">
 						<input
@@ -339,6 +345,30 @@
 							placeholder="Description (optional)"
 							class="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-400 placeholder-zinc-600 focus:border-emerald-500 focus:outline-none"
 						/>
+						<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-400">
+							<label class="flex items-center gap-2">
+								Weight
+								<select
+									bind:value={criterion.weight}
+									aria-label="Weight for {label}"
+									class="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+								>
+									<option value={1}>1x</option>
+									<option value={2}>2x</option>
+									<option value={3}>3x</option>
+								</select>
+							</label>
+							<span class="text-xs text-zinc-500">{shares[i]}% of score</span>
+							<label class="flex items-center gap-2">
+								<input
+									type="checkbox"
+									bind:checked={criterion.mustPass}
+									aria-label="Must pass: {label}"
+									class="h-4 w-4 accent-emerald-600"
+								/>
+								Must pass
+							</label>
+						</div>
 					</div>
 					<button
 						onclick={() => removeCriterion(i)}
@@ -352,6 +382,10 @@
 				</div>
 			{/each}
 		</div>
+
+		<p class="mt-3 text-xs text-zinc-500">
+			Must pass: if this scores 2 or lower, the overall score can't be higher than it.
+		</p>
 
 		<div class="mt-3 flex gap-2">
 			{#if rubric.length < 8}
@@ -377,5 +411,11 @@
 				Reset to defaults
 			</button>
 		</div>
+
+		<EvalLimitsForm
+			limits={data.evalLimits}
+			defaults={data.defaultEvalLimits}
+			onSaved={() => showToast('Evaluation limits saved', 'success')}
+		/>
 	</div>
 </div>
