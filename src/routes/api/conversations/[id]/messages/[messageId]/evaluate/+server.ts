@@ -10,6 +10,7 @@ import {
 	buildTurns
 } from '$lib/server/services/evaluation/judgeInput';
 import { fitJudge } from '$lib/server/services/evaluation/judgeFit';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooLong';
 import { findDuplicateName } from '$lib/server/services/evaluation/rubric';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
@@ -80,7 +81,7 @@ function evaluationResponse({
 						{ requestId, details }
 					);
 				}
-				console.error(`[${requestId}] Evaluation failed:`, error);
+				console.error(`[${requestId}] Evaluation failed: ${summarizeError(error)}`);
 				if (isPromptTooLongError(error)) {
 					return apiFail('UPSTREAM', 'This chat is too long for this judge', {
 						requestId,
@@ -252,7 +253,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		return evaluationResponse({ requestId, details, generation, evaluate });
 	} catch (e) {
-		console.error(`[${requestId}] Evaluation failed:`, e);
+		console.error(`[${requestId}] Evaluation failed: ${summarizeError(e)}`);
 		return apiFail('INTERNAL', 'Evaluation failed', {
 			status: 500,
 			headers: { 'x-request-id': requestId },

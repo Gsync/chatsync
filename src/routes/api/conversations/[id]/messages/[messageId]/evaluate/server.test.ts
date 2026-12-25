@@ -402,14 +402,17 @@ it.each([
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
 
-it('logs a failed save whose text looks like a too-long error', async () => {
-	const failedSave = new Error('Failed query, params: Turn 1 explains the maximum context length');
+it('logs a failed save that looks like a too-long error, without its text', async () => {
+	const failedSave = Object.assign(
+		new Error('Failed query, params: Turn 1 explains the maximum context length'),
+		{ code: '23503' }
+	);
 	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 	judgeReturns(verdict);
 	mocks.addEvaluation.mockRejectedValue(failedSave);
 	const response = await evaluate();
 	expect(await response.json()).toMatchObject({ ok: false });
-	expect(log).toHaveBeenCalledWith(expect.stringContaining('test-id'), failedSave);
+	expect(log.mock.calls).toEqual([['[test-id] Evaluation failed: Error code=23503']]);
 	log.mockRestore();
 });
 
