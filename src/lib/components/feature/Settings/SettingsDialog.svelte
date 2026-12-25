@@ -75,6 +75,7 @@
 	let rubricForm: RubricForm;
 	let limitsForm: EvalLimitsForm;
 	let confirmingDiscard = $state(false);
+	let saveRunning = $state(false);
 	let discarding = false;
 
 	// Closing and the browser's Back button both navigate, so this covers every way out.
@@ -83,6 +84,7 @@
 		const sectionForms = [apiKeysSection, rubricForm, limitsForm];
 		if (!sectionForms.some((form) => form.hasUnsavedChanges())) return;
 		navigation.cancel();
+		saveRunning = sectionForms.some((form) => form.isSaving());
 		confirmingDiscard = true;
 	});
 
@@ -163,9 +165,11 @@
 
 <ConfirmDialog
 	open={confirmingDiscard}
-	title="Discard unsaved changes?"
-	message="Your changes in settings haven't been saved."
-	confirmLabel="Discard"
+	title={saveRunning ? 'A save is still running' : 'Discard unsaved changes?'}
+	message={saveRunning
+		? "Closing settings won't stop it. Any other unsaved changes will be lost."
+		: "Your changes in settings haven't been saved."}
+	confirmLabel={saveRunning ? 'Close anyway' : 'Discard'}
 	cancelLabel="Keep editing"
 	onconfirm={discard}
 	oncancel={() => (confirmingDiscard = false)}

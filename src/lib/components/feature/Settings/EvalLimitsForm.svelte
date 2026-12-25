@@ -34,6 +34,10 @@
 		return fields.some(({ kind }) => (draft[kind] ?? null) !== saved[kind]);
 	}
 
+	export function isSaving(): boolean {
+		return saving;
+	}
+
 	function customLimits(current: EvalLimits): SavedEvalLimits {
 		return {
 			local: current.local === defaults.local ? null : current.local,

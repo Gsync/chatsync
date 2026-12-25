@@ -1,6 +1,6 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
@@ -21,6 +21,10 @@
 
 	export function hasUnsavedChanges(): boolean {
 		return serialize(rubric) !== savedRubric;
+	}
+
+	export function isSaving(): boolean {
+		return rubricSaving;
 	}
 
 	// Older rubrics can lack weight and mustPass, which the inputs then fill in.
@@ -80,13 +84,22 @@
 		showToast('Rubric reset to defaults', 'success');
 	}
 
+	// The dialog moves focus to its Close button when the focused control is removed.
+	async function focusControl(id: string) {
+		await tick();
+		document.getElementById(id)?.focus();
+	}
+
 	function addCriterion() {
 		if (rubric.length >= 8) return;
 		rubric = [...rubric, { name: '', description: '', weight: 1, mustPass: false }];
+		focusControl(`criterion-name-${rubric.length - 1}`);
 	}
 
 	function removeCriterion(i: number) {
 		rubric = rubric.filter((_, idx) => idx !== i);
+		const neighbour = Math.min(i, rubric.length - 1);
+		focusControl(neighbour < 0 ? 'add-criterion' : `remove-criterion-${neighbour}`);
 	}
 </script>
 
@@ -106,6 +119,7 @@
 			<div class="flex flex-wrap items-center gap-x-5 gap-y-3 py-3.5">
 				<div class="min-w-65 flex-1 space-y-1.5">
 					<Input
+						id="criterion-name-{i}"
 						type="text"
 						bind:value={criterion.name}
 						placeholder="Criterion name"
@@ -137,7 +151,12 @@
 						/>
 						Must pass
 					</label>
-					<IconButton onclick={() => removeCriterion(i)} size="sm" aria-label="Remove {label}">
+					<IconButton
+						id="remove-criterion-{i}"
+						onclick={() => removeCriterion(i)}
+						size="sm"
+						aria-label="Remove {label}"
+					>
 						<X class="h-4 w-4" />
 					</IconButton>
 				</div>
@@ -146,7 +165,9 @@
 	</div>
 
 	{#if rubric.length < 8}
-		<Button onclick={addCriterion} variant="ghost" class="mt-3 -ml-4">+ Add criterion</Button>
+		<Button id="add-criterion" onclick={addCriterion} variant="ghost" class="mt-3 -ml-4">
+			+ Add criterion
+		</Button>
 	{/if}
 	<p class="mt-2 text-xs text-fg-muted">
 		Must pass: if this scores 2 or lower, the overall score can't be higher than it.

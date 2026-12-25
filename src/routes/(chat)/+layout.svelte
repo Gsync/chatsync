@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
 	import { setAvailableModels, setConversations } from '$lib/state/chatStore.svelte';
@@ -7,21 +7,22 @@
 
 	let { data, children } = $props();
 
+	// Only once: the store keeps the list current, and a settings refresh could bring back an older one.
+	onMount(() => setConversations(data.conversations));
+
 	$effect(() => {
-		const { conversations, evalLimits } = data;
-		untrack(() => {
-			setConversations(conversations);
-			setEvalLimits(evalLimits);
-		});
+		const { evalLimits } = data;
+		untrack(() => setEvalLimits(evalLimits));
 	});
 
 	$effect(() => {
-		const modelsPromise = data.models;
-		untrack(() => {
-			modelsPromise.then((result) => {
-				setAvailableModels(result.models);
-			});
+		let superseded = false;
+		data.models.then((result) => {
+			if (!superseded) setAvailableModels(result.models);
 		});
+		return () => {
+			superseded = true;
+		};
 	});
 </script>
 

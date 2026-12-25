@@ -18,7 +18,7 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 
-	async function checkLocalProviders() {
+	async function checkLocalProviders(): Promise<boolean> {
 		loading = true;
 		error = null;
 		const result = await safeRequestJson<Record<string, LocalProviderStatus>>(
@@ -27,14 +27,14 @@
 		loading = false;
 		if (!result.ok) {
 			error = result.error.message;
-			return;
+			return false;
 		}
 		localProviders = result.data;
+		return true;
 	}
 
 	async function refresh() {
-		await checkLocalProviders();
-		await onRefreshed();
+		if (await checkLocalProviders()) await onRefreshed();
 	}
 
 	onMount(checkLocalProviders);
