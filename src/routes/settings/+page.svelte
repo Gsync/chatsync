@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import X from '@lucide/svelte/icons/x';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import EvalLimitsForm from '$lib/components/feature/Settings/EvalLimitsForm.svelte';
@@ -168,9 +171,7 @@
 			href={resolve('/')}
 			class="mb-6 inline-flex items-center gap-1 text-sm text-fg-muted hover:text-fg"
 		>
-			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-			</svg>
+			<ChevronLeft class="h-4 w-4" />
 			Back
 		</a>
 
@@ -212,9 +213,7 @@
 									aria-label="Refresh status"
 									title="Refresh status"
 								>
-									<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-									</svg>
+									<RefreshCw class="h-3.5 w-3.5" />
 								</IconButton>
 							</div>
 						</div>
@@ -344,9 +343,7 @@
 						class="self-start"
 						aria-label="Remove criterion"
 					>
-						<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-						</svg>
+						<X class="h-4 w-4" />
 					</IconButton>
 				</div>
 			{/each}

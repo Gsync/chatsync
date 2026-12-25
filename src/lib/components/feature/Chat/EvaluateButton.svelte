@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import {
 		getLatestRun,
 		isEvaluating,
@@ -83,14 +85,7 @@
 		aria-label={latestRun ? 'Re-evaluate this chat' : 'Evaluate this chat'}
 		title={disabledReason ?? (latestRun ? 'Re-evaluate' : 'Evaluate')}
 	>
-		<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				stroke-width="2"
-				d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-			/>
-		</svg>
+		<ChartColumn class="h-4 w-4" />
 		{latestRun ? 'Re-evaluate' : 'Evaluate'}
 	</Button>
 {/snippet}
@@ -105,15 +100,7 @@
 
 	{#if evaluating}
 		<span class="flex h-10 items-center gap-2 px-3 text-sm text-fg-muted">
-			<svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-				<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-				></circle>
-				<path
-					class="opacity-75"
-					fill="currentColor"
-					d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-				></path>
-			</svg>
+			<LoaderCircle class="h-4 w-4 animate-spin" />
 			Evaluating…
 			<button onclick={cancelEvaluation} class="cursor-pointer text-fg-muted hover:text-fg">
 				Cancel

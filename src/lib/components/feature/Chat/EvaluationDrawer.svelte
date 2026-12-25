@@ -1,4 +1,7 @@
 <script lang="ts">
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import {
 		getLatestRun,
@@ -206,14 +209,7 @@
 				{/if}
 
 				<IconButton onclick={closeDrawer} size="lg" aria-label="Close evaluation drawer">
-					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M6 18L18 6M6 6l12 12"
-						/>
-					</svg>
+					<X class="h-4 w-4" />
 				</IconButton>
 			</div>
 		</div>
@@ -248,17 +244,7 @@
 
 		{#if evaluating}
 			<div role="status" class="flex items-center justify-center gap-2 py-8 text-sm text-fg-muted">
-				<svg
-					class="h-4 w-4 animate-spin text-accent-fg"
-					fill="none"
-					viewBox="0 0 24 24"
-					aria-hidden="true"
-				>
-					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-					></circle>
-					<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-					></path>
-				</svg>
+				<LoaderCircle class="h-4 w-4 animate-spin text-accent-fg" />
 				Evaluating…
 			</div>
 		{/if}
@@ -295,20 +281,7 @@
 						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-warning-surface py-1 pr-2 pl-4 text-sm text-warning-fg"
 					>
 						<div class="flex min-h-11 items-center gap-2.5">
-							<svg
-								class="h-4.5 w-4.5 shrink-0"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-								aria-hidden="true"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"
-								/>
-							</svg>
+							<TriangleAlert class="h-4.5 w-4.5 shrink-0" />
 							<span>
 								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
 							</span>

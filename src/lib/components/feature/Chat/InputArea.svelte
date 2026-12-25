@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SendHorizontal from '@lucide/svelte/icons/send-horizontal';
+	import Square from '@lucide/svelte/icons/square';
 	import {
 		getInputValue,
 		setInputValue,
@@ -44,9 +46,7 @@
 			></textarea>
 			{#if isLoading}
 				<IconButton onclick={stopAllStreaming} tone="danger" aria-label="Stop response">
-					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-						<rect x="4" y="4" width="16" height="16" rx="2" />
-					</svg>
+					<Square class="h-5 w-5 fill-current" />
 				</IconButton>
 			{:else if inputValue.trim().length > 0}
 				<IconButton
@@ -55,9 +55,7 @@
 					tone={canSend ? 'accent' : 'default'}
 					aria-label="Send message"
 				>
-					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-						<path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-					</svg>
+					<SendHorizontal class="h-5 w-5" />
 				</IconButton>
 			{/if}
 		</div>
