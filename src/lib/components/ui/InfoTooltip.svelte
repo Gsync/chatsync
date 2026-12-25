@@ -21,7 +21,8 @@
 	}
 </script>
 
-<svelte:document onkeydown={handleKeydown} />
+<!-- Capture runs before the drawer's own Escape listener, so Escape closes only the tooltip. -->
+<svelte:document onkeydowncapture={handleKeydown} />
 
 <span class="inline-flex" role="presentation" onmouseenter={show} onmouseleave={hide}>
 	<button

@@ -12,6 +12,7 @@
 	} from '$lib/state/chatStore.svelte';
 	import {
 		getConversationJudgeModelId,
+		closeDrawer,
 		getEvalLimits,
 		getEvaluationError,
 		getLatestRun,
@@ -19,6 +20,8 @@
 	} from '$lib/state/evaluation.svelte';
 	import { estimateChatTokens } from '$lib/utils/evaluationLimit';
 	import { getJudgeAvailability } from '$lib/utils/judgeAvailability';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import SplitView from './SplitView.svelte';
 	import ChatPane from './ChatPane.svelte';
@@ -73,18 +76,15 @@
 		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
 		<div class="ml-auto flex items-center gap-2">
 			<EvaluateButton {availability} />
-			<button
-				type="button"
+			<Button
+				variant="secondary"
 				onclick={() => {
 					if (!thirdPane) setSidebarOpen(false);
 					setThirdPaneActive(!thirdPane);
 				}}
 				disabled={!canToggle}
 				title={thirdPane ? 'Remove model' : 'Add model'}
-				class="flex h-10 shrink-0 items-center justify-center gap-2 rounded px-3 text-sm font-medium transition-colors
-					{canToggle
-					? 'cursor-pointer bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
-					: 'cursor-not-allowed bg-zinc-900 text-zinc-600'}"
+				class="flex h-10 shrink-0 items-center gap-2"
 			>
 				<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 					<path
@@ -95,7 +95,7 @@
 					/>
 				</svg>
 				<span>{thirdPane ? 'Remove model' : 'Add model'}</span>
-			</button>
+			</Button>
 		</div>
 	</header>
 
@@ -151,9 +151,15 @@
 	<InputArea />
 </div>
 
-{#if isDrawerOpen() && conversationId}
-	<!-- A new run resets the drawer, so it shows that run and drops the loaded history. -->
-	{#key getLatestRun()?.id}
-		<EvaluationDrawer {conversationId} {availability} />
-	{/key}
-{/if}
+<Drawer
+	open={isDrawerOpen() && conversationId !== null}
+	title="Evaluation comparison"
+	onClose={closeDrawer}
+>
+	{#if conversationId}
+		<!-- A new run resets the drawer, so it shows that run and drops the loaded history. -->
+		{#key getLatestRun()?.id}
+			<EvaluationDrawer {conversationId} {availability} />
+		{/key}
+	{/if}
+</Drawer>

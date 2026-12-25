@@ -31,7 +31,7 @@
 </script>
 
 <button
-	class="font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 {sizes[
+	class="cursor-pointer font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 {sizes[
 		size
 	]} {variants[variant]} {className}"
 	{...rest}
