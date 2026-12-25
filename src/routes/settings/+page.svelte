@@ -10,6 +10,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import type { RubricCriterion } from '$lib/types/database';
+	import { safeRequestJson } from '$lib/utils/apiClient';
 	import { rubricShares } from '$lib/utils/rubricShares';
 	import type { PageData } from './$types';
 
@@ -54,17 +55,17 @@
 	async function resetRubric() {
 		rubricSaving = true;
 		rubricError = null;
-		try {
-			await fetch('/api/settings/eval-rubric', { method: 'DELETE' });
-			const res = await fetch('/api/settings/eval-rubric');
-			const result = await res.json();
-			if (result.ok) {
-				rubric = result.data;
-				showToast('Rubric reset to defaults', 'success');
-			}
-		} finally {
-			rubricSaving = false;
+		const reset = await safeRequestJson('/api/settings/eval-rubric', { method: 'DELETE' });
+		const result = reset.ok
+			? await safeRequestJson<RubricCriterion[]>('/api/settings/eval-rubric')
+			: reset;
+		rubricSaving = false;
+		if (!result.ok) {
+			showToast(result.error.message, 'error');
+			return;
 		}
+		rubric = result.data;
+		showToast('Rubric reset to defaults', 'success');
 	}
 
 	function addCriterion() {
@@ -181,7 +182,7 @@
 			<p class="text-sm text-fg-subtle">Checking status...</p>
 		{:else}
 			<div class="space-y-3">
-				{#each Object.entries(localProviders) as [key, status]}
+				{#each Object.entries(localProviders) as [key, status] (key)}
 					<div class="rounded-lg border border-line-subtle bg-surface p-4">
 						<div class="flex items-center justify-between">
 							<div>
@@ -296,7 +297,7 @@
 		{/if}
 
 		<div class="space-y-2">
-			{#each rubric as criterion, i}
+			{#each rubric as criterion, i (criterion)}
 				{@const label = criterion.name.trim() || `criterion ${i + 1}`}
 				<div class="flex gap-2 rounded-lg border border-line-subtle bg-surface p-3">
 					<div class="flex-1 space-y-1.5">
