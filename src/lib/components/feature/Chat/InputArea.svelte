@@ -43,11 +43,7 @@
 				class="max-h-32 min-h-[48px] flex-1 resize-none bg-transparent text-zinc-100 placeholder-zinc-500 focus:outline-none"
 			></textarea>
 			{#if isLoading}
-				<IconButton
-					onclick={stopAllStreaming}
-					class="text-red-500 hover:text-red-400"
-					aria-label="Stop response"
-				>
+				<IconButton onclick={stopAllStreaming} tone="danger" aria-label="Stop response">
 					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
 						<rect x="4" y="4" width="16" height="16" rx="2" />
 					</svg>
@@ -56,7 +52,7 @@
 				<IconButton
 					onclick={sendMessage}
 					disabled={!canSend}
-					class={canSend ? 'text-emerald-500 hover:text-emerald-400' : ''}
+					tone={canSend ? 'accent' : 'default'}
 					aria-label="Send message"
 				>
 					<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">

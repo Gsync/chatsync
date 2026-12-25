@@ -1,12 +1,11 @@
 <script lang="ts">
 	import Avatar from '$lib/components/ui/Avatar.svelte';
 	import Dropdown from '$lib/components/ui/Dropdown.svelte';
+	import DropdownItem from '$lib/components/ui/DropdownItem.svelte';
 	import { signOut } from '$lib/auth-client';
 	import { resolve } from '$app/paths';
 
 	let { user }: { user: { name: string } } = $props();
-
-	let dropdownOpen = $state(false);
 
 	let initials = $derived.by(() => {
 		if (!user.name) return '??';
@@ -21,25 +20,23 @@
 	}
 </script>
 
-<div class="relative border-t border-zinc-700 p-3">
-	<button
-		data-dropdown
-		onclick={() => (dropdownOpen = !dropdownOpen)}
-		class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-zinc-800"
-	>
-		<Avatar {initials} size="sm" />
-		<div class="flex-1 text-left">
-			<div class="text-sm font-medium text-zinc-100">{user.name}</div>
-		</div>
-		<svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-		</svg>
-	</button>
-	<Dropdown open={dropdownOpen} onClose={() => (dropdownOpen = false)}>
-		<a
-			href={resolve('/settings')}
-			class="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
-		>
+<div class="relative border-t border-line p-3">
+	<Dropdown>
+		{#snippet trigger({ props })}
+			<button
+				{...props}
+				class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-raised"
+			>
+				<Avatar {initials} size="sm" />
+				<div class="flex-1 text-left">
+					<div class="text-sm font-medium text-fg">{user.name}</div>
+				</div>
+				<svg class="h-4 w-4 text-fg-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+				</svg>
+			</button>
+		{/snippet}
+		<DropdownItem href={resolve('/settings')}>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path
 					stroke-linecap="round"
@@ -55,11 +52,8 @@
 				/>
 			</svg>
 			Settings
-		</a>
-		<button
-			onclick={handleSignOut}
-			class="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
-		>
+		</DropdownItem>
+		<DropdownItem onSelect={handleSignOut}>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path
 					stroke-linecap="round"
@@ -69,6 +63,6 @@
 				/>
 			</svg>
 			Sign out
-		</button>
+		</DropdownItem>
 	</Dropdown>
 </div>
