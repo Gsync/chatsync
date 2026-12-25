@@ -113,8 +113,7 @@ it('knows which judges are over the limit', () => {
 });
 
 describe('picker notes', () => {
-	const CLOUD_NOTICE =
-		'Cloud judges receive this whole chat, including replies from local models.';
+	const CLOUD_NOTICE = 'Cloud judges receive this whole chat, including replies from local models.';
 
 	it('says what cloud judges receive when one is listed', () => {
 		expect(getJudgePickerNotes(availability(1_500, [LOCAL, CLOUD]), [LOCAL, CLOUD])).toEqual([

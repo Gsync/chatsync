@@ -40,9 +40,10 @@ function isConnectionError(error: unknown): boolean {
 				: '';
 	const code = 'code' in error ? (error as { code?: unknown }).code : undefined;
 	const cause = 'cause' in error ? (error as { cause?: unknown }).cause : undefined;
-	const causeCode = cause && typeof cause === 'object' && 'code' in cause
-		? (cause as { code?: unknown }).code
-		: undefined;
+	const causeCode =
+		cause && typeof cause === 'object' && 'code' in cause
+			? (cause as { code?: unknown }).code
+			: undefined;
 	return (
 		code === 'ECONNREFUSED' ||
 		causeCode === 'ECONNREFUSED' ||
@@ -104,11 +105,12 @@ export async function resolveModel(
 		const ollama = createOllama({
 			baseURL: env.OLLAMA_BASE_URL,
 			// The Ollama provider does not forward the AI SDK's abort signal.
-			fetch: (input, init) => fetch(input, {
-				...init,
-				body: contextSize ? refuseOverflow(init?.body) : init?.body,
-				signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
-			})
+			fetch: (input, init) =>
+				fetch(input, {
+					...init,
+					body: contextSize ? refuseOverflow(init?.body) : init?.body,
+					signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
+				})
 		});
 		// By default, the provider hides up to three attempts and then makes up an empty object.
 		const judgeSettings = contextSize
@@ -157,8 +159,7 @@ export async function resolveModel(
 	}
 
 	if (provider === 'deepseek') {
-		const resolvedKey =
-			(await getDecryptedKey(userId, 'deepseek')) || env.DEEPSEEK_API_KEY;
+		const resolvedKey = (await getDecryptedKey(userId, 'deepseek')) || env.DEEPSEEK_API_KEY;
 		if (!resolvedKey) {
 			return {
 				ok: false,
@@ -174,8 +175,7 @@ export async function resolveModel(
 	}
 
 	if (provider === 'openrouter') {
-		const resolvedKey =
-			(await getDecryptedKey(userId, 'openrouter')) || env.OPENROUTER_API_KEY;
+		const resolvedKey = (await getDecryptedKey(userId, 'openrouter')) || env.OPENROUTER_API_KEY;
 		if (!resolvedKey) {
 			return {
 				ok: false,

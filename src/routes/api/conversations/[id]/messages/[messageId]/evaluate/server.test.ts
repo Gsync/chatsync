@@ -84,7 +84,11 @@ function evaluate(signal?: AbortSignal, judgeModelId = 'ollama:judge') {
 		body: JSON.stringify({ judgeModelId }),
 		signal
 	});
-	return POST({ request, params: { id: 'c', messageId: 'm' }, locals: { user: { id: 'u' } } } as never);
+	return POST({
+		request,
+		params: { id: 'c', messageId: 'm' },
+		locals: { user: { id: 'u' } }
+	} as never);
 }
 
 beforeEach(() => {
@@ -96,29 +100,35 @@ beforeEach(() => {
 	mocks.getEvalLimits.mockResolvedValue({ local: 8_000, cloud: 100_000 });
 	mocks.getUserRubric.mockResolvedValue(rubric);
 	mocks.resolveModel.mockResolvedValue({
-		ok: true, provider: 'ollama', modelName: 'judge', model: 'judge'
+		ok: true,
+		provider: 'ollama',
+		modelName: 'judge',
+		model: 'judge'
 	});
 	mocks.addEvaluation.mockResolvedValue({ id: 'saved', scores: [] });
 });
 
-it.each(['disconnect', 'abort'] as const)('stops evaluation on %s without retrying or saving', async (action) => {
-	const client = new AbortController();
-	const pending = Promise.withResolvers<never>();
-	mocks.generateObject.mockReturnValue(pending.promise);
-	const response = await evaluate(client.signal);
-	const signal: AbortSignal = mocks.generateObject.mock.lastCall![0].abortSignal;
-	expect(signal.aborted).toBe(false);
-	expect(mocks.resolveModel.mock.lastCall![2].signal).toBe(signal);
+it.each(['disconnect', 'abort'] as const)(
+	'stops evaluation on %s without retrying or saving',
+	async (action) => {
+		const client = new AbortController();
+		const pending = Promise.withResolvers<never>();
+		mocks.generateObject.mockReturnValue(pending.promise);
+		const response = await evaluate(client.signal);
+		const signal: AbortSignal = mocks.generateObject.mock.lastCall![0].abortSignal;
+		expect(signal.aborted).toBe(false);
+		expect(mocks.resolveModel.mock.lastCall![2].signal).toBe(signal);
 
-	if (action === 'disconnect') await response.body!.cancel();
-	else client.abort();
-	expect(signal.aborted).toBe(true);
-	pending.reject(signal.reason);
-	if (action === 'abort') await response.body!.cancel();
-	await setImmediate();
-	expect(mocks.generateText).not.toHaveBeenCalled();
-	expect(mocks.addEvaluation).not.toHaveBeenCalled();
-});
+		if (action === 'disconnect') await response.body!.cancel();
+		else client.abort();
+		expect(signal.aborted).toBe(true);
+		pending.reject(signal.reason);
+		if (action === 'abort') await response.body!.cancel();
+		await setImmediate();
+		expect(mocks.generateText).not.toHaveBeenCalled();
+		expect(mocks.addEvaluation).not.toHaveBeenCalled();
+	}
+);
 
 it('discards a fallback result delivered after disconnect', async () => {
 	const pending = Promise.withResolvers<{ text: string }>();
@@ -142,7 +152,9 @@ it.each([false, true])('saves one valid evaluation (fallback %s)', async (fallba
 
 	const response = await evaluate();
 	expect(await response.json()).toEqual({
-		ok: true, requestId: 'test-id', data: { id: 'saved', scores: [] }
+		ok: true,
+		requestId: 'test-id',
+		data: { id: 'saved', scores: [] }
 	});
 	expect(mocks.generateText).toHaveBeenCalledTimes(fallback ? 1 : 0);
 	expect(mocks.addEvaluation).toHaveBeenCalledOnce();
@@ -232,14 +244,13 @@ it('saves the right response for each letter after shuffling', async () => {
 
 it("returns 404 when the message isn't in the conversation", async () => {
 	mocks.getConversation.mockResolvedValue({
-		messages: [
-			savedTurn('other', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])
-		]
+		messages: [savedTurn('other', 'Hi', [reply('a', 'First', 'One'), reply('b', 'Second', 'Two')])]
 	});
 	const response = await evaluate();
 	expect(response.status).toBe(404);
 	expect(await response.json()).toMatchObject({
-		ok: false, error: { code: 'NOT_FOUND', message: 'Message not found' }
+		ok: false,
+		error: { code: 'NOT_FOUND', message: 'Message not found' }
 	});
 });
 
@@ -255,7 +266,11 @@ it('stops the whole evaluation after 3 minutes without retrying or saving', asyn
 	pending.reject(new Error('Object generation failed after 3 attempts'));
 	expect(await response.json()).toMatchObject({
 		ok: false,
-		error: { code: 'UPSTREAM', message: expect.stringContaining('took too long'), requestId: 'test-id' }
+		error: {
+			code: 'UPSTREAM',
+			message: expect.stringContaining('took too long'),
+			requestId: 'test-id'
+		}
 	});
 	expect(mocks.generateText).not.toHaveBeenCalled();
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
@@ -277,7 +292,8 @@ it('returns an upstream error envelope when both judge outputs fail', async () =
 	const response = await evaluate();
 	expect(response.status).toBe(200);
 	expect(await response.json()).toMatchObject({
-		ok: false, error: { code: 'UPSTREAM', requestId: 'test-id' }
+		ok: false,
+		error: { code: 'UPSTREAM', requestId: 'test-id' }
 	});
 	expect(mocks.addEvaluation).not.toHaveBeenCalled();
 });
@@ -348,9 +364,7 @@ it('evaluates a chat over the local limit with a cloud judge', async () => {
 });
 
 it('counts a long rubric towards the limit', async () => {
-	mocks.getUserRubric.mockResolvedValue([
-		{ name: 'Tone', description: 'x'.repeat(120_000) }
-	]);
+	mocks.getUserRubric.mockResolvedValue([{ name: 'Tone', description: 'x'.repeat(120_000) }]);
 	const response = await evaluate();
 	expect(response.status).toBe(400);
 	expect(mocks.resolveModel).not.toHaveBeenCalled();
@@ -387,7 +401,9 @@ it.each([
 	['fallback', 1]
 ])('reports a chat that is too long for the judge (%s attempt)', async (attempt, fallbackCalls) => {
 	const tooLong = new Error('the prompt is longer than the context length');
-	mocks.generateObject.mockRejectedValue(attempt === 'first' ? tooLong : new Error('Invalid object'));
+	mocks.generateObject.mockRejectedValue(
+		attempt === 'first' ? tooLong : new Error('Invalid object')
+	);
 	mocks.generateText.mockRejectedValue(tooLong);
 	const response = await evaluate();
 	expect(await response.json()).toMatchObject({

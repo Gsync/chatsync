@@ -9,7 +9,9 @@ import { assignRefs, buildJudgePrompt, buildTurns, shuffle } from './judgeInput'
 
 type SavedMessage = ConversationWithMessages['messages'][number];
 
-const rubric: RubricCriterion[] = [{ name: 'Correctness', description: 'Factual and logical accuracy.' }];
+const rubric: RubricCriterion[] = [
+	{ name: 'Correctness', description: 'Factual and logical accuracy.' }
+];
 const refByModelId = new Map([
 	['ollama:red', 'A'],
 	['ollama:green', 'B'],
@@ -47,11 +49,7 @@ function message(text: string, assistantResponses: AssistantResponse[]): SavedMe
 	};
 }
 
-function promptFor(
-	messages: SavedMessage[],
-	refs = refByModelId,
-	criteria = rubric
-): string {
+function promptFor(messages: SavedMessage[], refs = refByModelId, criteria = rubric): string {
 	return buildJudgePrompt({
 		systemInstructions: CHAT_SYSTEM_PROMPT,
 		turns: buildTurns(messages, refs),
@@ -96,12 +94,7 @@ describe('assignRefs', () => {
 		vi.spyOn(Math, 'random').mockReturnValue(0.999);
 		const red = reply('ollama:red', 'One');
 		const blue = reply('ollama:blue', 'Three');
-		const responses = [
-			red,
-			reply('ollama:green', 'Two'),
-			reply('ollama:green', 'Two again'),
-			blue
-		];
+		const responses = [red, reply('ollama:green', 'Two'), reply('ollama:green', 'Two again'), blue];
 		expect(assignRefs(responses)).toEqual([
 			{ ref: 'A', response: red },
 			{ ref: 'B', response: blue }

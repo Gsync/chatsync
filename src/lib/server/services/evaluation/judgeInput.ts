@@ -18,10 +18,7 @@ export function shuffle<T>(items: T[]): T[] {
 	return shuffled;
 }
 
-function onlyReplyFrom(
-	modelId: string,
-	responses: AssistantResponse[]
-): AssistantResponse | null {
+function onlyReplyFrom(modelId: string, responses: AssistantResponse[]): AssistantResponse | null {
 	const matches = responses.filter((r) => r.modelId === modelId);
 	return matches.length === 1 ? matches[0] : null;
 }

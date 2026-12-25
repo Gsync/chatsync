@@ -183,7 +183,9 @@ describe('POST /api/conversations/:id/messages', () => {
 	}
 
 	beforeEach(() => {
-		vi.mocked(saveTurn).mockReset().mockResolvedValue(savedTurn as never);
+		vi.mocked(saveTurn)
+			.mockReset()
+			.mockResolvedValue(savedTurn as never);
 		vi.mocked(generateTitle).mockReset().mockResolvedValue(undefined);
 		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [{ id: 'm1' }] } as never);
 	});

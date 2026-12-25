@@ -166,40 +166,43 @@ beforeEach(() => {
 	});
 });
 
-it.each(['new chat', 'load conversation', 'stop'])('stops both panes on %s and skips interrupted saves', async (action) => {
-	const pending = Promise.withResolvers<void>();
-	send.mockReturnValue(pending.promise);
-	setInputValue('First turn');
-	const interrupted = sendTurn();
-	const first = getChatInstance(1)!;
-	const second = getChatInstance(2)!;
-	expect(send).toHaveBeenCalledTimes(2);
+it.each(['new chat', 'load conversation', 'stop'])(
+	'stops both panes on %s and skips interrupted saves',
+	async (action) => {
+		const pending = Promise.withResolvers<void>();
+		send.mockReturnValue(pending.promise);
+		setInputValue('First turn');
+		const interrupted = sendTurn();
+		const first = getChatInstance(1)!;
+		const second = getChatInstance(2)!;
+		expect(send).toHaveBeenCalledTimes(2);
 
-	if (action === 'new chat') startNewChat();
-	else if (action === 'load conversation') await loadConversation('other');
-	else stopAllStreaming();
+		if (action === 'new chat') startNewChat();
+		else if (action === 'load conversation') await loadConversation('other');
+		else stopAllStreaming();
 
-	expect(first.stop).toHaveBeenCalledOnce();
-	expect(second.stop).toHaveBeenCalledOnce();
-	if (action === 'load conversation') {
-		expect(request).toHaveBeenCalledWith('/api/conversations/other');
-		expect(getChatInstance(1)).not.toBe(first);
+		expect(first.stop).toHaveBeenCalledOnce();
+		expect(second.stop).toHaveBeenCalledOnce();
+		if (action === 'load conversation') {
+			expect(request).toHaveBeenCalledWith('/api/conversations/other');
+			expect(getChatInstance(1)).not.toBe(first);
+		}
+		request.mockClear();
+
+		const replacement = Promise.withResolvers<void>();
+		send.mockReturnValue(replacement.promise);
+		setInputValue('Next turn');
+		const next = sendTurn();
+		expect(send).toHaveBeenCalledTimes(4);
+		pending.resolve();
+		await interrupted;
+		expect(request).not.toHaveBeenCalled();
+		stopAllStreaming();
+		replacement.resolve();
+		await next;
+		expect(request).not.toHaveBeenCalled();
 	}
-	request.mockClear();
-
-	const replacement = Promise.withResolvers<void>();
-	send.mockReturnValue(replacement.promise);
-	setInputValue('Next turn');
-	const next = sendTurn();
-	expect(send).toHaveBeenCalledTimes(4);
-	pending.resolve();
-	await interrupted;
-	expect(request).not.toHaveBeenCalled();
-	stopAllStreaming();
-	replacement.resolve();
-	await next;
-	expect(request).not.toHaveBeenCalled();
-});
+);
 
 describe('unsaved turns', () => {
 	it('leaves a failed turn out of the next request', async () => {
@@ -393,25 +396,28 @@ describe('saving a turn', () => {
 		expect(getTurnMessageIds().at(-1)).toBe('saved-2');
 	});
 
-	it.each(['message', 'chat'])('reports a %s not saved after another chat is opened', async (failing) => {
-		const pending = Promise.withResolvers<unknown>();
-		if (failing === 'chat') request.mockReturnValueOnce(pending.promise);
-		else respondToSave(() => pending.promise);
-		setInputValue('one');
-		const earlier = sendTurn();
-		await vi.waitFor(() =>
-			expect(failing === 'chat' ? request.mock.calls : savedTurns()).toHaveLength(1)
-		);
+	it.each(['message', 'chat'])(
+		'reports a %s not saved after another chat is opened',
+		async (failing) => {
+			const pending = Promise.withResolvers<unknown>();
+			if (failing === 'chat') request.mockReturnValueOnce(pending.promise);
+			else respondToSave(() => pending.promise);
+			setInputValue('one');
+			const earlier = sendTurn();
+			await vi.waitFor(() =>
+				expect(failing === 'chat' ? request.mock.calls : savedTurns()).toHaveLength(1)
+			);
 
-		await loadTurns(savedTurn('m1', FIRST.id, SECOND.id));
-		pending.resolve({ ok: false, error: new Error('db error') });
-		await earlier;
+			await loadTurns(savedTurn('m1', FIRST.id, SECOND.id));
+			pending.resolve({ ok: false, error: new Error('db error') });
+			await earlier;
 
-		expect(getGlobalError()).toContain('another chat was not saved');
-		expect(getCurrentConversationId()).toBe('other');
-		expect(getTurnMessageIds()).toEqual(['m1']);
-		expect(isTurnUnsaved(1, 'm1')).toBe(false);
-	});
+			expect(getGlobalError()).toContain('another chat was not saved');
+			expect(getCurrentConversationId()).toBe('other');
+			expect(getTurnMessageIds()).toEqual(['m1']);
+			expect(isTurnUnsaved(1, 'm1')).toBe(false);
+		}
+	);
 
 	it('saves a turn to its own chat when the user leaves while the chat is created', async () => {
 		const pendingCreate = Promise.withResolvers<unknown>();
@@ -485,10 +491,7 @@ describe('replies stay under the right model', () => {
 	});
 
 	it('matches replies to panes by model only', async () => {
-		await loadTurns(
-			savedTurn('one', FIRST.id, SECOND.id),
-			savedTurn('two', FIRST.id, THIRD.id)
-		);
+		await loadTurns(savedTurn('one', FIRST.id, SECOND.id), savedTurn('two', FIRST.id, THIRD.id));
 
 		expect(shownTexts(2)).toEqual(['one', 'one from ollama:second', 'two']);
 	});

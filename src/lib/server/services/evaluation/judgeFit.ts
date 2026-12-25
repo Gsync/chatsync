@@ -59,10 +59,7 @@ export async function fitJudge(input: {
 	};
 }
 
-async function getModelContext(
-	judgeModelId: string,
-	signal: AbortSignal
-): Promise<number | null> {
+async function getModelContext(judgeModelId: string, signal: AbortSignal): Promise<number | null> {
 	if (judgeModelId.startsWith(OLLAMA_PREFIX)) {
 		return getOllamaMaxContext(judgeModelId.slice(OLLAMA_PREFIX.length), signal);
 	}

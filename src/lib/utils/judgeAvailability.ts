@@ -42,9 +42,7 @@ export function getJudgeAvailability(input: {
 		warning: limitWarning(checks, input.judgeModelId),
 		earlyNote: earlyNote(checks, input.judgeModelId),
 		disabledReasons,
-		blockedReason: fitting.length
-			? null
-			: (disabledReasons.cloud ?? disabledReasons.local ?? null)
+		blockedReason: fitting.length ? null : (disabledReasons.cloud ?? disabledReasons.local ?? null)
 	};
 }
 

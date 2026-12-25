@@ -15,7 +15,8 @@ async function checkEndpoint(url: string, path: string): Promise<boolean> {
 }
 
 export const GET: RequestHandler = async () => {
-	const results: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> = {};
+	const results: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> =
+		{};
 
 	const ollamaUrl = env.OLLAMA_BASE_URL;
 	results.ollama = {
