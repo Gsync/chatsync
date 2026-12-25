@@ -27,3 +27,9 @@
 	--color-warning-fg: var(--color-amber-200);
 	--color-warning-surface: var(--color-amber-950);
 }
+
+@layer base {
+	html {
+		@apply bg-canvas scheme-dark;
+	}
+}

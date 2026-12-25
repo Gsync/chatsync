@@ -24,6 +24,7 @@
 	} from '$lib/state/evaluation.svelte';
 	import { estimateChatTokens } from '$lib/utils/evaluationLimit';
 	import { getJudgeAvailability } from '$lib/utils/judgeAvailability';
+	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
@@ -49,8 +50,8 @@
 	);
 </script>
 
-<div class="flex h-full flex-1 flex-col bg-zinc-950">
-	<header class="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-3">
+<div class="flex h-full flex-1 flex-col bg-canvas">
+	<header class="flex flex-wrap items-center gap-3 border-b border-line-subtle px-4 py-3">
 		<div
 			class="overflow-hidden transition-all duration-300 {sidebarOpen
 				? '-ml-3 w-0 opacity-0'
@@ -62,11 +63,11 @@
 		</div>
 		<div class="flex items-center gap-2">
 			<div class="flex h-5 w-5 items-center justify-center">
-				<Globe class="h-5 w-5 text-emerald-500" />
+				<Globe class="h-5 w-5 text-accent-fg" />
 			</div>
-			<h1 class="text-lg font-medium text-zinc-100">ChatSync</h1>
+			<h1 class="text-lg font-medium text-fg">ChatSync</h1>
 		</div>
-		<span class="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">Compare Mode</span>
+		<span class="rounded bg-raised px-2 py-0.5 text-xs text-fg-muted">Compare Mode</span>
 		<div class="ml-auto flex items-center gap-2">
 			<EvaluateButton {availability} />
 			<Button
@@ -90,25 +91,15 @@
 	</header>
 
 	{#if globalError}
-		<div class="border-b border-red-900/40 bg-red-950/30 px-4 py-2 text-sm text-red-200">
-			{globalError}
-		</div>
+		<Banner tone="danger">{globalError}</Banner>
 	{/if}
 
 	{#if evaluationError}
-		<div
-			role="alert"
-			class="border-b border-red-900/40 bg-red-950/30 px-4 py-2 text-sm text-red-200"
-		>
-			{evaluationError}
-		</div>
+		<Banner tone="danger">{evaluationError}</Banner>
 	{/if}
 
 	{#if availability.warning}
-		<div
-			role="status"
-			class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-amber-900/40 bg-amber-950/30 px-4 py-2 text-sm text-amber-200"
-		>
+		<Banner tone="warning">
 			<p>{availability.warning}</p>
 			<button
 				type="button"
@@ -117,7 +108,7 @@
 			>
 				New chat
 			</button>
-		</div>
+		</Banner>
 	{/if}
 
 	<div class="flex-1 overflow-hidden">

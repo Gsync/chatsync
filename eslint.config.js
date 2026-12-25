@@ -41,5 +41,22 @@ export default defineConfig(
 				svelteConfig
 			}
 		}
+	},
+	{
+		files: ['src/**'],
+		ignores: ['src/lib/components/ui/**'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['bits-ui', 'svelte-sonner'],
+							message: 'Use a component from $lib/components/ui instead.'
+						}
+					]
+				}
+			]
+		}
 	}
 );

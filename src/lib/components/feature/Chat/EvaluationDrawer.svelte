@@ -37,6 +37,7 @@
 	import ModelSelector from './ModelSelector.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
+	import Select from '$lib/components/ui/Select.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
@@ -186,16 +187,16 @@
 						History
 					</Button>
 				{:else if historyRuns.length > 1}
-					<select
+					<Select
 						value={displayedRun?.id}
 						onchange={(e) => (selectedRunId = e.currentTarget.value)}
-						class="min-h-11 rounded-lg border border-line bg-raised px-2.5 text-sm text-fg-muted focus:outline-none focus:ring-1 focus:ring-accent-fg"
+						class="min-h-11"
 						aria-label="Select evaluation run"
 					>
 						{#each historyRuns as run (run.id)}
 							<option value={run.id}>{formatOption(run)}</option>
 						{/each}
-					</select>
+					</Select>
 				{:else}
 					<span class="text-sm text-fg-muted">No earlier runs</span>
 				{/if}
@@ -253,7 +254,9 @@
 				<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
 					<div class="flex max-w-[700px] flex-[1_1_480px] flex-col gap-2">
 						{#if view.headline}
-							<h3 class="text-[28px] leading-tight font-semibold tracking-tight text-balance text-fg">
+							<h3
+								class="text-[28px] leading-tight font-semibold tracking-tight text-balance text-fg"
+							>
 								{view.headline}
 							</h3>
 						{/if}

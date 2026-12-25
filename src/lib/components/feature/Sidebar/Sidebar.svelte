@@ -11,7 +11,7 @@
 </script>
 
 <aside
-	class="flex h-full flex-col bg-zinc-900 transition-all duration-300 {sidebarOpen
+	class="flex h-full flex-col bg-surface transition-all duration-300 {sidebarOpen
 		? 'w-[280px]'
 		: 'w-0 overflow-hidden'}"
 >

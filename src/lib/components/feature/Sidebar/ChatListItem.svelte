@@ -50,16 +50,16 @@
 
 <div
 	class="group flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors {active
-		? 'bg-zinc-800'
-		: 'hover:bg-zinc-800'}"
+		? 'bg-raised'
+		: 'hover:bg-raised'}"
 >
 	<button onclick={handleClick} class="min-w-0 flex-1 cursor-pointer text-left">
-		<span class="block truncate text-sm text-zinc-100">{conversation.title || 'New chat'}</span>
-		<span class="block truncate text-xs text-zinc-500">{formatDate(conversation.updatedAt)}</span>
+		<span class="block truncate text-sm text-fg">{conversation.title || 'New chat'}</span>
+		<span class="block truncate text-xs text-fg-subtle">{formatDate(conversation.updatedAt)}</span>
 	</button>
 	<button
 		onclick={handleDelete}
-		class="shrink-0 cursor-pointer rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-zinc-700 hover:text-zinc-300"
+		class="shrink-0 cursor-pointer rounded p-1 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-fg"
 		aria-label="Delete conversation"
 	>
 		<Trash2 class="h-4 w-4" />

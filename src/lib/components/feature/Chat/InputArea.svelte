@@ -33,16 +33,16 @@
 	}
 </script>
 
-<div class="border-t border-zinc-800 p-4">
+<div class="border-t border-line-subtle p-4">
 	<div class="mx-auto max-w-3xl">
-		<div class="flex items-start gap-3 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3">
+		<div class="flex items-start gap-3 rounded-xl border border-line bg-raised px-4 py-3">
 			<textarea
 				value={inputValue}
 				oninput={handleInput}
 				onkeydown={handleKeydown}
 				placeholder="Message ChatSync..."
 				rows="2"
-				class="max-h-32 min-h-[48px] flex-1 resize-none bg-transparent text-zinc-100 placeholder-zinc-500 focus:outline-none"
+				class="max-h-32 min-h-[48px] flex-1 resize-none bg-transparent text-fg placeholder-fg-subtle focus:outline-none"
 			></textarea>
 			{#if isLoading}
 				<IconButton onclick={stopAllStreaming} tone="danger" aria-label="Stop response">
@@ -59,7 +59,7 @@
 				</IconButton>
 			{/if}
 		</div>
-		<p class="mt-2 text-center text-xs text-zinc-500">
+		<p class="mt-2 text-center text-xs text-fg-subtle">
 			AI models can make mistakes. Check important info.
 		</p>
 	</div>

@@ -8,6 +8,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
+	import Select from '$lib/components/ui/Select.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import type { RubricCriterion } from '$lib/types/database';
 	import { safeRequestJson } from '$lib/utils/apiClient';
@@ -21,7 +22,10 @@
 	let saving = $state(false);
 	let confirmDelete: string | null = $state(null);
 
-	let localProviders: Record<string, { configured: boolean; running: boolean; baseUrl: string | null }> = $state({});
+	let localProviders: Record<
+		string,
+		{ configured: boolean; running: boolean; baseUrl: string | null }
+	> = $state({});
 	let localProvidersLoading = $state(true);
 
 	// Rubric editor
@@ -223,7 +227,7 @@
 			</div>
 		{/if}
 
-		<h1 class="mb-6 mt-8 text-xl font-bold text-fg">API Keys</h1>
+		<h1 class="mt-8 mb-6 text-xl font-bold text-fg">API Keys</h1>
 
 		<div class="space-y-3">
 			{#each data.providers as provider (provider.type)}
@@ -269,31 +273,26 @@
 
 					{#if editingProvider === provider.type}
 						<div class="mt-3 flex gap-2">
-							<Input
-								type="text"
-								bind:value={keyInput}
-								placeholder="Enter API key"
-								class="flex-1"
-							/>
+							<Input type="text" bind:value={keyInput} placeholder="Enter API key" class="flex-1" />
 							<Button onclick={() => saveKey(provider.type)} disabled={saving || !keyInput.trim()}>
 								{saving ? 'Saving...' : 'Save'}
 							</Button>
-							<Button onclick={cancelEditing} variant="ghost">
-								Cancel
-							</Button>
+							<Button onclick={cancelEditing} variant="ghost">Cancel</Button>
 						</div>
 					{/if}
 				</div>
 			{/each}
 		</div>
 
-		<h2 class="mb-3 mt-8 text-xl font-bold text-fg">Evaluation Rubric</h2>
+		<h2 class="mt-8 mb-3 text-xl font-bold text-fg">Evaluation Rubric</h2>
 		<p class="mb-3 text-sm text-fg-muted">
 			Criteria used when judging model responses. Max 8. Changes apply to new evaluations.
 		</p>
 
 		{#if rubricError}
-			<div class="mb-3 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-fg">{rubricError}</div>
+			<div class="mb-3 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-fg">
+				{rubricError}
+			</div>
 		{/if}
 
 		<div class="space-y-2">
@@ -316,15 +315,15 @@
 						<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fg-muted">
 							<label class="flex items-center gap-2">
 								Weight
-								<select
+								<Select
 									bind:value={criterion.weight}
 									aria-label="Weight for {label}"
-									class="rounded border border-line bg-raised px-2 py-1 text-sm text-fg focus:border-accent-fg focus:outline-none"
+									selectSize="sm"
 								>
 									<option value={1}>1x</option>
 									<option value={2}>2x</option>
 									<option value={3}>3x</option>
-								</select>
+								</Select>
 							</label>
 							<span class="text-xs text-fg-subtle">{shares[i]}% of score</span>
 							<label class="flex items-center gap-2">
@@ -356,9 +355,7 @@
 
 		<div class="mt-3 flex flex-wrap gap-2">
 			{#if rubric.length < 8}
-				<Button onclick={addCriterion} variant="ghost">
-					+ Add criterion
-				</Button>
+				<Button onclick={addCriterion} variant="ghost">+ Add criterion</Button>
 			{/if}
 			<Button onclick={saveRubric} disabled={rubricSaving}>
 				{rubricSaving ? 'Saving…' : 'Save rubric'}

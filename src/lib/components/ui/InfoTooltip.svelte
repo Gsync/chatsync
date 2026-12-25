@@ -28,7 +28,7 @@
 <span class="inline-flex" role="presentation" onmouseenter={show} onmouseleave={hide}>
 	<button
 		type="button"
-		class="cursor-help rounded-full p-1 text-zinc-400 transition-colors hover:text-zinc-200 focus-visible:ring-1 focus-visible:ring-emerald-500 focus-visible:outline-none"
+		class="cursor-help rounded-full p-1 text-fg-muted transition-colors hover:text-fg focus-visible:ring-1 focus-visible:ring-accent-fg focus-visible:outline-none"
 		style:anchor-name="--{id}"
 		aria-label={label}
 		aria-describedby={id}
@@ -43,7 +43,7 @@
 		role="tooltip"
 		popover="manual"
 		style:position-anchor="--{id}"
-		class="m-0 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm font-normal text-zinc-200 shadow-lg [position-area:bottom_center] [position-try-fallbacks:flip-block,bottom_span-left,bottom_span-right]"
+		class="m-0 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-raised px-3 py-2 text-sm font-normal text-fg shadow-lg [position-area:bottom_center] [position-try-fallbacks:flip-block,bottom_span-left,bottom_span-right]"
 	>
 		{@render children()}
 	</div>

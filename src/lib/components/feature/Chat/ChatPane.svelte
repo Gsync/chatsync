@@ -83,16 +83,16 @@
 	});
 </script>
 
-<div class="relative flex h-full flex-col bg-zinc-950">
+<div class="relative flex h-full flex-col bg-canvas">
 	<div class={isLocked && lockedModelName ? 'shrink-0' : 'absolute top-0 left-0 z-10'}>
 		{#if isLocked && lockedModelName}
 			<div
-				class="flex w-fit flex-wrap items-center gap-x-2 gap-y-1 rounded-br-xl bg-zinc-800 px-3.5 py-2"
+				class="flex w-fit flex-wrap items-center gap-x-2 gap-y-1 rounded-br-xl bg-raised px-3.5 py-2"
 			>
-				<div class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15">
-					<Globe class="h-3 w-3 text-emerald-400" />
+				<div class="flex h-5 w-5 items-center justify-center rounded-full bg-accent-fg/15">
+					<Globe class="h-3 w-3 text-accent-fg" />
 				</div>
-				<span class="text-[13px] font-medium tracking-tight text-zinc-200">
+				<span class="text-[13px] font-medium tracking-tight text-fg">
 					{lockedModelName}
 				</span>
 				{#if paneModelId}
@@ -104,12 +104,11 @@
 				{#if modelsLoaded}
 					<a
 						href={resolve('/settings')}
-						class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-300"
+						class="rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
 						>Add API keys in Settings</a
 					>
 				{:else}
-					<span
-						class="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-400"
+					<span class="rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-fg-muted"
 						>Loading models...</span
 					>
 				{/if}
@@ -127,19 +126,19 @@
 
 	{#if showEmptyState}
 		<div class="flex flex-1 flex-col items-center justify-center p-8">
-			<div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800">
-				<Globe class="h-6 w-6 text-emerald-500" />
+			<div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-raised">
+				<Globe class="h-6 w-6 text-accent-fg" />
 			</div>
 			{#if error}
-				<p class="text-center text-sm text-red-400">
+				<p class="text-center text-sm text-danger-fg">
 					{error}
 				</p>
 			{:else if paneError}
-				<p class="text-center text-sm text-red-400">
+				<p class="text-center text-sm text-danger-fg">
 					{paneError}
 				</p>
 			{:else}
-				<p class="text-center text-sm text-zinc-400">
+				<p class="text-center text-sm text-fg-muted">
 					Start typing to compare responses{model ? ` from ${model.name}` : ''}
 				</p>
 			{/if}
@@ -155,17 +154,17 @@
 				{/each}
 				{#if showLoadingDots}
 					<div class="flex gap-3">
-						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700">
-							<Globe class="h-5 w-5 text-emerald-500" />
+						<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover">
+							<Globe class="h-5 w-5 text-accent-fg" />
 						</div>
 						<div class="flex items-center gap-1.5">
 							<span
-								class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.3s]"
+								class="h-2.5 w-2.5 animate-bounce rounded-full bg-accent-fg [animation-delay:-0.3s]"
 							></span>
 							<span
-								class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500 [animation-delay:-0.15s]"
+								class="h-2.5 w-2.5 animate-bounce rounded-full bg-accent-fg [animation-delay:-0.15s]"
 							></span>
-							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-emerald-500"></span>
+							<span class="h-2.5 w-2.5 animate-bounce rounded-full bg-accent-fg"></span>
 						</div>
 					</div>
 				{/if}

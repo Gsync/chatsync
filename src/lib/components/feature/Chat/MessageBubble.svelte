@@ -65,30 +65,30 @@
 {#if isUser}
 	<div class="flex justify-end">
 		<div class="max-w-[85%]">
-			<div class="inline-block rounded-2xl bg-emerald-600 px-4 py-2 text-white">
+			<div class="inline-block rounded-2xl bg-accent px-4 py-2 text-white">
 				{content}
 			</div>
 			{#if isUnsaved}
-				<p class="mt-1 text-right text-xs text-zinc-500">Not saved</p>
+				<p class="mt-1 text-right text-xs text-fg-subtle">Not saved</p>
 			{/if}
 		</div>
 	</div>
 {:else if isError}
 	<div class="flex justify-center">
 		<div
-			class="max-w-[85%] rounded-lg border border-red-900/40 bg-red-950/40 px-3 py-2 text-center text-sm text-red-200"
+			class="max-w-[85%] rounded-lg border border-danger-fg/20 bg-danger-surface px-3 py-2 text-center text-sm text-danger-fg"
 		>
 			{content}
 		</div>
 	</div>
 {:else}
 	<div>
-		<div class="prose prose-base max-w-none text-zinc-400 prose-invert">
+		<div class="prose prose-base max-w-none text-fg-muted prose-invert">
 			<Markdown md={content} {plugins} />
 		</div>
 
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
-			<div class="mt-2 flex flex-wrap gap-3 text-sm text-green-500">
+			<div class="mt-2 flex flex-wrap gap-3 text-sm text-accent-fg">
 				{#if message.metadata.ttftMs !== undefined}
 					<span class="flex items-center gap-1">
 						<Zap class="h-3 w-3" />
@@ -115,7 +115,7 @@
 				{/if}
 				<button
 					onclick={copyToClipboard}
-					class="flex cursor-pointer items-center gap-1 text-zinc-500 transition-colors hover:text-zinc-300"
+					class="flex cursor-pointer items-center gap-1 text-fg-subtle transition-colors hover:text-fg"
 					title="Copy to clipboard"
 				>
 					{#if copied}
