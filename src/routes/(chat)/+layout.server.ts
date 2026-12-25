@@ -4,9 +4,9 @@ import { listConversations } from '$lib/server/services/conversation';
 import { getEvalLimits } from '$lib/server/services/evaluation';
 import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import type { ProviderType } from '$lib/types/models';
-import type { PageServerLoad } from './$types';
+import type { LayoutServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: LayoutServerLoad = async ({ locals }) => {
 	const userId = locals.user!.id;
 
 	const conversations = await listConversations(userId);
@@ -25,6 +25,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		);
 		return fetchAllModels(globalThis.fetch, userKeys);
 	})();
+	// If the page load fails, nothing awaits this promise, and an unhandled rejection stops Node.
+	modelsPromise.catch(() => {});
 
 	return {
 		user: locals.user!,

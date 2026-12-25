@@ -4,6 +4,7 @@
 	import Input from '$lib/components/ui/Input.svelte';
 	import { safeRequestJson } from '$lib/utils/apiClient';
 	import type { EvalLimits, JudgeKind, SavedEvalLimits } from '$lib/utils/evaluationLimit';
+	import SettingsSection from './SettingsSection.svelte';
 
 	let {
 		limits,
@@ -15,14 +16,27 @@
 		onSaved: () => void;
 	} = $props();
 
-	const fields: { kind: JudgeKind; label: string }[] = [
-		{ kind: 'local', label: 'Local judges' },
+	const fields: { kind: JudgeKind; label: string; note?: string }[] = [
+		{
+			kind: 'local',
+			label: 'Local judges',
+			note: 'A higher limit uses more memory and may time out. The maximum is 32,000.'
+		},
 		{ kind: 'cloud', label: 'Cloud judges' }
 	];
 
+	let saved = $state<SavedEvalLimits>(untrack(() => customLimits(limits)));
 	let draft = $state<SavedEvalLimits>(untrack(() => customLimits(limits)));
 	let saving = $state(false);
 	let error = $state<string | null>(null);
+
+	export function hasUnsavedChanges(): boolean {
+		return fields.some(({ kind }) => (draft[kind] ?? null) !== saved[kind]);
+	}
+
+	export function isSaving(): boolean {
+		return saving;
+	}
 
 	function customLimits(current: EvalLimits): SavedEvalLimits {
 		return {
@@ -45,46 +59,48 @@
 			error = result.error.message;
 			return;
 		}
+		saved = customLimits(result.data.limits);
 		draft = customLimits(result.data.limits);
 		onSaved();
 	}
 </script>
 
-<h2 class="mt-8 mb-3 text-xl font-bold text-fg">Evaluation limits</h2>
-<p class="mb-3 text-sm text-fg-muted">
-	The longest chat a judge can evaluate, in tokens. Leave empty for the default.
-</p>
+<form onsubmit={save} class="contents">
+	<SettingsSection
+		title="Evaluation limits"
+		description="The longest chat a judge can evaluate, in tokens. Leave empty for the default."
+	>
+		{#if error}
+			<div class="mb-3 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-fg">{error}</div>
+		{/if}
 
-{#if error}
-	<div class="mb-3 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-fg">{error}</div>
-{/if}
-
-<form onsubmit={save}>
-	<div class="space-y-2">
-		{#each fields as { kind, label } (kind)}
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<label for="eval-limit-{kind}" class="w-24 text-sm text-fg-muted">{label}</label>
-				<!-- step="any" leaves range errors to the server, so they show in the banner. -->
-				<div class="w-32">
-					<Input
-						id="eval-limit-{kind}"
-						type="number"
-						step="any"
-						inputSize="sm"
-						bind:value={draft[kind]}
-						aria-describedby="eval-limit-{kind}-default"
-					/>
+		<div class="divide-y divide-line-subtle border-b border-line-subtle">
+			{#each fields as { kind, label, note } (kind)}
+				{@const defaultLimit = defaults[kind].toLocaleString('en-US')}
+				<div class="flex flex-wrap items-center justify-between gap-3 py-4">
+					<div class="min-w-55 flex-1">
+						<label for="eval-limit-{kind}" class="text-sm font-medium text-fg">{label}</label>
+						<p id="eval-limit-{kind}-hint" class="mt-0.5 text-xs text-fg-muted">
+							Default {defaultLimit}. {note}
+						</p>
+					</div>
+					<!-- step="any" leaves range errors to the server, so they show in the banner. -->
+					<div class="w-44">
+						<Input
+							id="eval-limit-{kind}"
+							type="number"
+							step="any"
+							bind:value={draft[kind]}
+							placeholder={defaultLimit}
+							aria-describedby="eval-limit-{kind}-hint"
+						/>
+					</div>
 				</div>
-				<span id="eval-limit-{kind}-default" class="text-xs text-fg-subtle">
-					Default {defaults[kind].toLocaleString('en-US')}
-				</span>
-			</div>
-		{/each}
-	</div>
-	<p class="mt-3 text-xs text-fg-subtle">
-		A higher local limit uses more memory and may time out. The maximum is 32,000.
-	</p>
-	<Button type="submit" disabled={saving} class="mt-3">
-		{saving ? 'Saving…' : 'Save limits'}
-	</Button>
+			{/each}
+		</div>
+
+		{#snippet footer()}
+			<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save limits'}</Button>
+		{/snippet}
+	</SettingsSection>
 </form>
