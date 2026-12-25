@@ -5,7 +5,7 @@
 	import { setAvailableModels, setConversations } from '$lib/state/chatStore.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
 
-	let { data } = $props();
+	let { data, children } = $props();
 
 	$effect(() => {
 		const { conversations, evalLimits } = data;
@@ -29,3 +29,4 @@
 	<Sidebar user={data.user} />
 	<ChatWindow />
 </div>
+{@render children()}
