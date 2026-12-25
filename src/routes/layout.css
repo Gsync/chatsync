@@ -1,2 +1,35 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
+
+@theme inline {
+	--color-canvas: var(--color-zinc-950);
+	--color-surface: var(--color-zinc-900);
+	--color-raised: var(--color-zinc-800);
+	--color-hover: var(--color-zinc-700);
+
+	--color-fg: var(--color-zinc-100);
+	--color-fg-muted: var(--color-zinc-400);
+	--color-fg-subtle: var(--color-zinc-500);
+
+	--color-line: var(--color-zinc-700);
+	--color-line-subtle: var(--color-zinc-800);
+
+	--color-accent: var(--color-emerald-600);
+	--color-accent-hover: var(--color-emerald-700);
+	--color-accent-fg: var(--color-emerald-400);
+	--color-accent-surface: var(--color-emerald-950);
+
+	--color-danger: var(--color-red-600);
+	--color-danger-hover: var(--color-red-700);
+	--color-danger-fg: var(--color-red-400);
+	--color-danger-surface: var(--color-red-950);
+
+	--color-warning-fg: var(--color-amber-200);
+	--color-warning-surface: var(--color-amber-950);
+}
+
+@layer base {
+	html {
+		@apply bg-canvas scheme-dark;
+	}
+}

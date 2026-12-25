@@ -15,10 +15,7 @@ import { isPromptTooLongError } from '$lib/server/services/evaluation/promptTooL
 import { findDuplicateName } from '$lib/server/services/evaluation/rubric';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
 import { rankRun } from '$lib/server/services/evaluation/scoring';
-import {
-	buildJudgeResultSchema,
-	type JudgeResult
-} from '$lib/server/services/evaluation/schema';
+import { buildJudgeResultSchema, type JudgeResult } from '$lib/server/services/evaluation/schema';
 import { extractJson } from '$lib/server/services/evaluation/extractJson';
 import type { RequestHandler } from './$types';
 
@@ -36,7 +33,8 @@ async function runJudge({
 }): Promise<JudgeResult | null> {
 	const input = {
 		...options,
-		system: 'You are an impartial LLM response evaluator. Output only valid JSON matching the requested schema. No prose, no markdown fences.',
+		system:
+			'You are an impartial LLM response evaluator. Output only valid JSON matching the requested schema. No prose, no markdown fences.',
 		temperature: 0
 	};
 

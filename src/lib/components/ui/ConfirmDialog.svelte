@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { AlertDialog } from 'bits-ui';
 	import Button from './Button.svelte';
 
 	interface Props {
@@ -21,40 +22,32 @@
 		oncancel
 	}: Props = $props();
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			oncancel();
-		}
-	}
-
-	function handleBackdropClick(e: MouseEvent) {
-		if (e.target === e.currentTarget) {
-			oncancel();
-		}
+	function handleOpenChange(next: boolean) {
+		if (!next) oncancel();
 	}
 </script>
 
-{#if open}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-		role="dialog"
-		tabindex="-1"
-		aria-modal="true"
-		aria-labelledby="confirm-dialog-title"
-		onclick={handleBackdropClick}
-		onkeydown={handleKeydown}
-	>
-		<div class="mx-4 w-full max-w-sm rounded-xl border border-zinc-700 bg-zinc-900 p-6 shadow-xl">
-			<h3 id="confirm-dialog-title" class="text-base font-semibold text-zinc-100">{title}</h3>
+<AlertDialog.Root bind:open onOpenChange={handleOpenChange}>
+	<AlertDialog.Portal>
+		<AlertDialog.Overlay class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
+		<AlertDialog.Content
+			interactOutsideBehavior="close"
+			class="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-6 shadow-xl focus:outline-none"
+		>
+			<AlertDialog.Title class="text-base font-semibold text-fg">{title}</AlertDialog.Title>
 			{#if message}
-				<p class="mt-2 text-sm text-zinc-400">{message}</p>
+				<AlertDialog.Description class="mt-2 text-sm text-fg-muted">
+					{message}
+				</AlertDialog.Description>
 			{/if}
 			<div class="mt-5 flex justify-end gap-3">
-				<Button variant="secondary" onclick={oncancel}>{cancelLabel}</Button>
-				<Button variant="primary" class="!bg-red-600 hover:!bg-red-700" onclick={onconfirm}
-					>{confirmLabel}</Button
-				>
+				<AlertDialog.Cancel>
+					{#snippet child({ props })}
+						<Button variant="secondary" {...props}>{cancelLabel}</Button>
+					{/snippet}
+				</AlertDialog.Cancel>
+				<Button variant="danger" onclick={onconfirm}>{confirmLabel}</Button>
 			</div>
-		</div>
-	</div>
-{/if}
+		</AlertDialog.Content>
+	</AlertDialog.Portal>
+</AlertDialog.Root>

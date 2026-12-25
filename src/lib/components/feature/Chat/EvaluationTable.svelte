@@ -5,14 +5,14 @@
 
 	let { view, showNotes }: { view: EvaluationView; showNotes: boolean } = $props();
 
-	const CELL = 'border-t border-zinc-800 px-5 py-4 align-top font-normal';
-	const ROW_HEADER = 'border-t border-zinc-800 py-4 pr-5 align-top font-medium text-zinc-200';
-	const SECTION_HEADER = 'pt-8 pb-3 text-base font-semibold text-zinc-100';
+	const CELL = 'border-t border-line-subtle px-5 py-4 align-top font-normal';
+	const ROW_HEADER = 'border-t border-line-subtle py-4 pr-5 align-top font-medium text-fg';
+	const SECTION_HEADER = 'pt-8 pb-3 text-base font-semibold text-fg';
 </script>
 
 {#snippet notes(text: string)}
 	{#if showNotes && text}
-		<div class="mt-2 text-pretty text-zinc-400"><Markdown md={text} /></div>
+		<div class="mt-2 text-pretty text-fg-muted"><Markdown md={text} /></div>
 	{/if}
 {/snippet}
 
@@ -20,7 +20,7 @@
 	<th scope="row" class={ROW_HEADER}>
 		{row.criterion}
 		{#if row.weight}
-			<span class="font-normal text-zinc-400">{row.weight}x</span>
+			<span class="font-normal text-fg-muted">{row.weight}x</span>
 		{/if}
 	</th>
 {/snippet}
@@ -31,18 +31,18 @@
 		{#each view.columns as column, i (column.id)}
 			{@const entry = row.entries[i]}
 			<td
-				class="{CELL} {column.rank === 1 ? 'bg-emerald-400/10' : ''} {isLast ? 'rounded-b-xl' : ''}"
+				class="{CELL} {column.rank === 1 ? 'bg-accent-fg/10' : ''} {isLast ? 'rounded-b-xl' : ''}"
 			>
 				{#if entry}
-					<strong class="text-lg font-bold tabular-nums {entry.isBest ? 'text-emerald-300' : ''}">
+					<strong class="text-lg font-bold tabular-nums {entry.isBest ? 'text-accent-fg' : ''}">
 						{entry.score}<span class="sr-only"> out of 5</span>
 					</strong>
 					{#if entry.behind > 0}
-						<span class="text-zinc-400">{entry.behind} behind</span>
+						<span class="text-fg-muted">{entry.behind} behind</span>
 					{/if}
 					{@render notes(entry.justification)}
 				{:else}
-					<span class="text-zinc-400">Not scored</span>
+					<span class="text-fg-muted">Not scored</span>
 				{/if}
 			</td>
 		{/each}
@@ -51,17 +51,17 @@
 
 <div class="overflow-x-auto">
 	<table
-		class="w-full min-w-[calc(7rem+var(--columns)*14rem)] table-fixed border-separate border-spacing-0 text-left text-sm text-zinc-100"
+		class="w-full min-w-[calc(7rem+var(--columns)*14rem)] table-fixed border-separate border-spacing-0 text-left text-sm text-fg"
 		style:--columns={view.columns.length}
 	>
 		<thead>
 			<tr>
-				<th scope="col" class="w-[16%] py-4 pr-5 align-top font-normal text-zinc-400">Overall</th>
+				<th scope="col" class="w-[16%] py-4 pr-5 align-top font-normal text-fg-muted">Overall</th>
 				{#each view.columns as column (column.id)}
 					<th
 						scope="col"
 						class="px-5 py-4 align-top font-normal {column.rank === 1
-							? 'rounded-t-xl bg-emerald-400/10'
+							? 'rounded-t-xl bg-accent-fg/10'
 							: ''} {view.differences.length === 0 ? 'rounded-b-xl' : ''}"
 					>
 						<div class="flex items-center gap-1">
@@ -76,18 +76,18 @@
 						</div>
 						<div
 							class="mt-1 text-[28px] leading-tight font-semibold tabular-nums {column.rank === 1
-								? 'text-emerald-300'
-								: 'text-zinc-300'}"
+								? 'text-accent-fg'
+								: 'text-fg'}"
 						>
 							{column.overall}<span class="sr-only"> out of 5</span>
 						</div>
-						<div class="mt-1 {column.rank === 1 ? 'text-emerald-300' : 'text-zinc-400'}">
+						<div class="mt-1 {column.rank === 1 ? 'text-accent-fg' : 'text-fg-muted'}">
 							{column.rankLabel}{#if column.isSelfEvaluated}{column.rankLabel ? ', ' : ''}<span
-									class="text-amber-200">self-judged</span
+									class="text-warning-fg">self-judged</span
 								>{/if}
 						</div>
 						{#if column.cappedBy}
-							<div class="mt-1 text-zinc-400">Capped by {column.cappedBy}</div>
+							<div class="mt-1 text-fg-muted">Capped by {column.cappedBy}</div>
 						{/if}
 					</th>
 				{/each}
@@ -129,7 +129,7 @@
 					<th scope="rowgroup" colspan={view.columns.length + 1} class={SECTION_HEADER}>
 						Speed and length{view.lastTurn ? `, turn ${view.lastTurn}` : ''}
 						{#if view.hasSharedLocalTiming}
-							<p class="mt-1 text-sm font-normal text-zinc-400">
+							<p class="mt-1 text-sm font-normal text-fg-muted">
 								Local models ran at the same time, so these times may not reflect their speed alone.
 							</p>
 						{/if}
@@ -143,20 +143,20 @@
 							<td class={CELL}>
 								{#if cell}
 									<div class="flex items-center gap-3 tabular-nums">
-										<span class={cell.isBest ? 'font-bold text-emerald-300' : ''}>{cell.text}</span>
+										<span class={cell.isBest ? 'font-bold text-accent-fg' : ''}>{cell.text}</span>
 										{#if metric.label === 'Total time'}
 											<span class="flex-1" aria-hidden="true">
 												<span
 													class="block h-1.5 rounded-r {cell.isBest
-														? 'bg-emerald-400'
-														: 'bg-zinc-500'}"
+														? 'bg-accent-fg'
+														: 'bg-fg-subtle'}"
 													style:width="{cell.share * 100}%"
 												></span>
 											</span>
 										{/if}
 									</div>
 								{:else}
-									<span class="text-zinc-400">Not recorded</span>
+									<span class="text-fg-muted">Not recorded</span>
 								{/if}
 							</td>
 						{/each}

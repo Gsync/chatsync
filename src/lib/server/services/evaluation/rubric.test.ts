@@ -39,9 +39,7 @@ describe('resolveRubric', () => {
 
 	it('keeps old defaults with one changed description', () => {
 		const saved = OLD_DEFAULTS.with(1, { name: 'Relevance', description: 'Stays on topic.' });
-		expect(resolveRubric(saved)).toEqual(
-			saved.map((c) => ({ ...c, weight: 1, mustPass: false }))
-		);
+		expect(resolveRubric(saved)).toEqual(saved.map((c) => ({ ...c, weight: 1, mustPass: false })));
 	});
 
 	it('keeps old defaults that have explicit weights', () => {
@@ -50,9 +48,7 @@ describe('resolveRubric', () => {
 	});
 
 	it('keeps saved weights and must-pass settings', () => {
-		const saved: RubricCriterion[] = [
-			{ name: 'Tone', description: '', weight: 3, mustPass: true }
-		];
+		const saved: RubricCriterion[] = [{ name: 'Tone', description: '', weight: 3, mustPass: true }];
 		expect(resolveRubric(saved)).toEqual(saved);
 	});
 });
@@ -94,7 +90,11 @@ describe('parseRubric', () => {
 		['a blank name', [{ ...tone, name: ' ' }], 'Each criterion must have a non-empty name'],
 		['a missing name', [{ description: '' }], 'Each criterion must have a non-empty name'],
 		['a non-string description', [{ ...tone, description: 5 }], 'Each description must be text'],
-		['duplicate names', [tone, { ...tone, name: ' tone ' }], 'Two criteria are named "tone". Rename one.'],
+		[
+			'duplicate names',
+			[tone, { ...tone, name: ' tone ' }],
+			'Two criteria are named "tone". Rename one.'
+		],
 		['weight 0', [{ ...tone, weight: 0 }], 'Each weight must be 1, 2 or 3'],
 		['weight 4', [{ ...tone, weight: 4 }], 'Each weight must be 1, 2 or 3'],
 		['weight 1.5', [{ ...tone, weight: 1.5 }], 'Each weight must be 1, 2 or 3'],

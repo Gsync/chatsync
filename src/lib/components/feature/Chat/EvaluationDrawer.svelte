@@ -1,4 +1,8 @@
 <script lang="ts">
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import X from '@lucide/svelte/icons/x';
+	import type { Snippet } from 'svelte';
 	import {
 		getLatestRun,
 		getEvaluationError,
@@ -31,6 +35,9 @@
 	import Markdown from 'svelte-exmarkdown';
 	import EvaluationTable from './EvaluationTable.svelte';
 	import ModelSelector from './ModelSelector.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
+	import Select from '$lib/components/ui/Select.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	interface Props {
@@ -51,7 +58,6 @@
 		getIsTurnInProgress() ? 'Wait for all panes to finish' : availability.blockedReason
 	);
 
-	const pickerId = $props.id();
 	let historyRuns = $state<EvaluationWithScores[]>([]);
 	let historyLoading = $state(false);
 	let historyLoaded = $state(false);
@@ -103,12 +109,6 @@
 		evaluateChat({ conversationId, messageId, judgeModelId: modelId });
 	}
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key !== 'Escape') return;
-		if (document.getElementById(pickerId)?.matches(':popover-open')) return;
-		closeDrawer();
-	}
-
 	function formatDate(d: string | Date) {
 		return new Date(d).toLocaleString(undefined, {
 			month: 'short',
@@ -125,33 +125,50 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+{#snippet judgePicker(trigger: Snippet<[{ props: Record<string, unknown> }]>)}
+	<ModelSelector
+		{trigger}
+		{modelsByProvider}
+		selectedModelId={judgeModelId ?? ''}
+		onSelect={handleJudgeSelect}
+		notes={getJudgePickerNotes(availability, availableModels)}
+		isDisabled={(modelId) => isJudgeOverLimit(availability, modelId)}
+	/>
+{/snippet}
 
-<!-- Scrim -->
-<div
-	class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity"
-	onclick={closeDrawer}
-	aria-hidden="true"
-></div>
+{#snippet reevaluateTrigger({ props }: { props: Record<string, unknown> })}
+	<Button
+		variant="ghost"
+		{...props}
+		disabled={disabledReason !== null}
+		title={disabledReason}
+		class="min-h-11"
+	>
+		Re-evaluate
+	</Button>
+{/snippet}
 
-<!-- Drawer -->
-<div
-	class="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85vh] max-w-6xl overflow-y-auto rounded-t-2xl border border-b-0 border-zinc-800 bg-zinc-950 shadow-2xl"
-	role="dialog"
-	aria-modal="true"
-	aria-label="Evaluation comparison"
->
+{#snippet otherJudgeTrigger({ props }: { props: Record<string, unknown> })}
+	<button
+		{...props}
+		class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"
+	>
+		Try another judge
+	</button>
+{/snippet}
+
+<div class="max-h-[85vh] overflow-y-auto">
 	<!-- Handle -->
-	<div class="sticky top-0 z-10 bg-zinc-950 px-4 pt-3 pb-2 md:px-6">
-		<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-700"></div>
+	<div class="sticky top-0 z-10 bg-canvas px-4 pt-3 pb-2 md:px-6">
+		<div class="mx-auto mb-2 h-1 w-10 rounded-full bg-hover"></div>
 
 		<!-- Header row -->
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<h2 class="text-sm font-semibold text-zinc-100">Evaluation</h2>
+				<h2 class="text-sm font-semibold text-fg">Evaluation</h2>
 
 				{#if displayedRun}
-					<span class="text-sm text-zinc-400">
+					<span class="text-sm text-fg-muted">
 						{formatDate(displayedRun.createdAt)} · judged by {displayedRun.judgeModelName}
 						{#if coverage}· {coverage}{/if}
 					</span>
@@ -159,75 +176,42 @@
 
 				<!-- History selector -->
 				{#if historyLoading}
-					<span class="text-sm text-zinc-400">Loading…</span>
+					<span class="text-sm text-fg-muted">Loading…</span>
 				{:else if !historyLoaded}
-					<button
+					<Button
+						variant="ghost"
 						onclick={loadHistory}
-						class="min-h-11 cursor-pointer rounded-lg px-2.5 text-sm text-zinc-400 transition-colors hover:bg-zinc-800"
+						class="min-h-11"
 						aria-label="Load evaluation history"
 					>
 						History
-					</button>
+					</Button>
 				{:else if historyRuns.length > 1}
-					<select
+					<Select
 						value={displayedRun?.id}
 						onchange={(e) => (selectedRunId = e.currentTarget.value)}
-						class="min-h-11 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 text-sm text-zinc-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+						class="min-h-11"
 						aria-label="Select evaluation run"
 					>
 						{#each historyRuns as run (run.id)}
 							<option value={run.id}>{formatOption(run)}</option>
 						{/each}
-					</select>
+					</Select>
 				{:else}
-					<span class="text-sm text-zinc-400">No earlier runs</span>
+					<span class="text-sm text-fg-muted">No earlier runs</span>
 				{/if}
 			</div>
 
 			<div class="flex items-center gap-1">
-				<ModelSelector
-					popoverId={pickerId}
-					{modelsByProvider}
-					selectedModelId={judgeModelId ?? ''}
-					onSelect={handleJudgeSelect}
-					notes={getJudgePickerNotes(availability, availableModels)}
-					isDisabled={(modelId) => isJudgeOverLimit(availability, modelId)}
-				/>
-
 				{#if evaluating}
-					<button
-						onclick={cancelEvaluation}
-						class="min-h-11 cursor-pointer rounded-lg px-3 text-sm text-zinc-400 hover:bg-zinc-800"
-					>
-						Cancel
-					</button>
+					<Button variant="ghost" onclick={cancelEvaluation} class="min-h-11">Cancel</Button>
 				{:else}
-					<button
-						popovertarget={pickerId}
-						disabled={disabledReason !== null}
-						title={disabledReason}
-						class="min-h-11 rounded-lg px-3 text-sm transition-colors {disabledReason
-							? 'cursor-not-allowed text-zinc-600'
-							: 'cursor-pointer text-zinc-400 hover:bg-zinc-800'}"
-					>
-						Re-evaluate
-					</button>
+					{@render judgePicker(reevaluateTrigger)}
 				{/if}
 
-				<button
-					onclick={closeDrawer}
-					class="flex size-11 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
-					aria-label="Close evaluation drawer"
-				>
-					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M6 18L18 6M6 6l12 12"
-						/>
-					</svg>
-				</button>
+				<IconButton onclick={closeDrawer} size="lg" aria-label="Close evaluation drawer">
+					<X class="h-4 w-4" />
+				</IconButton>
 			</div>
 		</div>
 	</div>
@@ -235,18 +219,18 @@
 	<!-- Body -->
 	<div class="px-4 pb-10 md:px-6">
 		{#if evaluationError}
-			<div class="mb-3 rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-300">
+			<div class="mb-3 rounded-lg bg-danger-surface px-3 py-2 text-xs text-danger-fg">
 				{evaluationError}
 			</div>
 		{/if}
 
 		{#if contextNote}
-			<p class="mb-3 rounded-lg bg-zinc-900 px-3 py-2 text-xs text-zinc-300">{contextNote}</p>
+			<p class="mb-3 rounded-lg bg-surface px-3 py-2 text-xs text-fg-muted">{contextNote}</p>
 		{/if}
 
 		{#if availability.blockedReason && !evaluating}
 			<div
-				class="mb-3 flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-zinc-900 px-3 text-xs text-zinc-300"
+				class="mb-3 flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-surface px-3 text-xs text-fg-muted"
 			>
 				<p class="py-2">{availability.blockedReason}</p>
 				<button
@@ -260,21 +244,8 @@
 		{/if}
 
 		{#if evaluating}
-			<div
-				role="status"
-				class="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400"
-			>
-				<svg
-					class="h-4 w-4 animate-spin text-emerald-500"
-					fill="none"
-					viewBox="0 0 24 24"
-					aria-hidden="true"
-				>
-					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-					></circle>
-					<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-					></path>
-				</svg>
+			<div role="status" class="flex items-center justify-center gap-2 py-8 text-sm text-fg-muted">
+				<LoaderCircle class="h-4 w-4 animate-spin text-accent-fg" />
 				Evaluating…
 			</div>
 		{/if}
@@ -283,59 +254,43 @@
 				<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
 					<div class="flex max-w-[700px] flex-[1_1_480px] flex-col gap-2">
 						{#if view.headline}
-							<h3 class="text-[28px] leading-tight font-semibold tracking-tight text-balance text-zinc-100">
+							<h3
+								class="text-[28px] leading-tight font-semibold tracking-tight text-balance text-fg"
+							>
 								{view.headline}
 							</h3>
 						{/if}
 						{#if view.verdict}
 							<div>
-								<p class="text-sm text-zinc-400">Judge's analysis</p>
-								<div class="text-base text-pretty text-zinc-300">
+								<p class="text-sm text-fg-muted">Judge's analysis</p>
+								<div class="text-base text-pretty text-fg-muted">
 									<Markdown md={view.verdict} />
 								</div>
 							</div>
 						{/if}
 					</div>
-					<button
-						type="button"
+					<Button
+						variant="secondary"
 						onclick={() => (showNotes = !showNotes)}
 						aria-expanded={showNotes}
-						class="min-h-11 cursor-pointer rounded-lg border border-zinc-700 px-4.5 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+						class="min-h-11"
 					>
 						{showNotes ? 'Hide notes' : 'Show notes'}
-					</button>
+					</Button>
 				</div>
 
 				{#if view.columns.some((column) => column.isSelfEvaluated)}
 					<div
-						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-amber-400/10 py-1 pr-2 pl-4 text-sm text-amber-200"
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-warning-surface py-1 pr-2 pl-4 text-sm text-warning-fg"
 					>
 						<div class="flex min-h-11 items-center gap-2.5">
-							<svg
-								class="h-4.5 w-4.5 shrink-0"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-								aria-hidden="true"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"
-								/>
-							</svg>
+							<TriangleAlert class="h-4.5 w-4.5 shrink-0" />
 							<span>
 								{displayedRun?.judgeModelName} judged its own answer, so its score may be biased.
 							</span>
 						</div>
 						{#if !evaluating && !disabledReason}
-							<button
-								popovertarget={pickerId}
-								class="min-h-11 cursor-pointer px-3 font-semibold underline underline-offset-3"
-							>
-								Try another judge
-							</button>
+							{@render judgePicker(otherJudgeTrigger)}
 						{/if}
 					</div>
 				{/if}
@@ -343,7 +298,7 @@
 				<EvaluationTable {view} {showNotes} />
 			</div>
 		{:else}
-			<p class="py-8 text-center text-sm text-zinc-500">No evaluation yet.</p>
+			<p class="py-8 text-center text-sm text-fg-subtle">No evaluation yet.</p>
 		{/if}
 	</div>
 </div>

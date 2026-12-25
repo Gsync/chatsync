@@ -506,9 +506,8 @@ export async function loadConversation(id: string): Promise<void> {
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
 		// Hydrate the latest evaluation
-		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } = await import(
-			'$lib/state/evaluation.svelte'
-		);
+		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } =
+			await import('$lib/state/evaluation.svelte');
 		clearEvaluations();
 		setConversationJudgeModelId(conversation.judgeModelId ?? null);
 		setLatestRun(conversation.latestEvaluation);

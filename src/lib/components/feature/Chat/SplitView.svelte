@@ -66,17 +66,18 @@
 		type="button"
 		aria-label="Resize panels"
 		{onmousedown}
-		class="group relative w-1 cursor-col-resize border-none bg-zinc-700 p-0 transition-colors hover:bg-emerald-500 focus:outline-none"
-		class:bg-emerald-500={active}
+		class="group relative w-1 cursor-col-resize border-none p-0 transition-colors hover:bg-accent-fg focus:outline-none {active
+			? 'bg-accent-fg'
+			: 'bg-line'}"
 	>
 		<div
-			class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-zinc-600 px-1 py-3 opacity-0 transition-opacity group-hover:opacity-100"
+			class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-hover px-1 py-3 opacity-0 transition-opacity group-hover:opacity-100"
 			class:opacity-100={active}
 		>
 			<div class="flex flex-col gap-1">
-				<div class="h-1 w-1 rounded-full bg-zinc-400"></div>
-				<div class="h-1 w-1 rounded-full bg-zinc-400"></div>
-				<div class="h-1 w-1 rounded-full bg-zinc-400"></div>
+				<div class="h-1 w-1 rounded-full bg-fg-muted"></div>
+				<div class="h-1 w-1 rounded-full bg-fg-muted"></div>
+				<div class="h-1 w-1 rounded-full bg-fg-muted"></div>
 			</div>
 		</div>
 	</button>
