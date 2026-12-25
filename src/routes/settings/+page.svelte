@@ -68,6 +68,10 @@
 			showToast(result.error.message, 'error');
 			return;
 		}
+		if (!Array.isArray(result.data)) {
+			showToast('Rubric was reset but could not be loaded. Refresh the page.', 'error');
+			return;
+		}
 		rubric = result.data;
 		showToast('Rubric reset to defaults', 'success');
 	}
