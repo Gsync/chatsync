@@ -41,7 +41,7 @@
 </svelte:head>
 
 <div class="flex h-screen bg-canvas">
-	<Sidebar user={data.user} project={data.project} />
+	<Sidebar user={data.user} project={data.project} projects={data.projects} />
 	<ChatWindow projectName={data.project.name} />
 </div>
 {@render children()}

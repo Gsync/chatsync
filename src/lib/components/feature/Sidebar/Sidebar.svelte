@@ -2,6 +2,7 @@
 	import { getSidebarOpen, setSidebarOpen } from '$lib/state/sidebar.svelte';
 	import type { Project } from '$lib/types/database';
 	import SidebarHeader from './SidebarHeader.svelte';
+	import ProjectSwitcher from './ProjectSwitcher.svelte';
 	import NavLinks from './NavLinks.svelte';
 	import ChatList from './ChatList.svelte';
 	import UserMenu from './UserMenu.svelte';
@@ -9,9 +10,10 @@
 	interface Props {
 		user: { id: string; name: string; email: string };
 		project: Project;
+		projects: Project[];
 	}
 
-	let { user, project }: Props = $props();
+	let { user, project, projects }: Props = $props();
 
 	let sidebarOpen = $derived(getSidebarOpen());
 </script>
@@ -34,6 +36,7 @@
 >
 	<SidebarHeader />
 	<div class="space-y-3.5">
+		<ProjectSwitcher {project} {projects} />
 		<NavLinks projectId={project.id} />
 	</div>
 	<ChatList />

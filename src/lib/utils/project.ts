@@ -16,3 +16,17 @@ export function parseProjectName(value: unknown): ProjectNameResult {
 	if (name.length > MAX_NAME_LENGTH) return { ok: false, message: 'Use 60 characters or fewer.' };
 	return { ok: true, name };
 }
+
+export function getDeleteBlockedReason(input: {
+	projectCount: number;
+	isBusy: boolean;
+}): string | null {
+	if (input.projectCount < 2) return 'You need at least one project.';
+	return input.isBusy ? 'Wait for all panes to finish.' : null;
+}
+
+export function getDeleteMessage(name: string, chatCount: number): string {
+	const chats = chatCount === 1 ? 'its 1 chat' : `its ${chatCount} chats`;
+	const subject = chatCount === 0 ? `"${name}"` : `"${name}" and ${chats}`;
+	return `${subject} will be permanently deleted. This can't be undone.`;
+}
