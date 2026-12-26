@@ -1,14 +1,22 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
-	import { setAvailableModels, setConversations } from '$lib/state/chatStore.svelte';
+	import { openProject, setAvailableModels } from '$lib/state/chatStore.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
+	import { lastProjectCookie } from '$lib/utils/project';
 
 	let { data, children } = $props();
 
-	// Only once: the store keeps the list current, and a settings refresh could bring back an older one.
-	onMount(() => setConversations(data.conversations));
+	let projectId = $derived(data.project.id);
+
+	// Runs when another project opens, not when a refresh reloads this one: the store keeps the chat
+	// list current, and a refresh or another tab must not change the last project.
+	$effect(() => {
+		const id = projectId;
+		untrack(() => openProject(id, data.conversations));
+		document.cookie = lastProjectCookie(id);
+	});
 
 	$effect(() => {
 		const { evalLimits } = data;
@@ -25,6 +33,10 @@
 		};
 	});
 </script>
+
+<svelte:head>
+	<title>{data.project.name} - ChatSync</title>
+</svelte:head>
 
 <div class="flex h-screen bg-canvas">
 	<Sidebar user={data.user} />

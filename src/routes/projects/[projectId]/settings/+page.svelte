@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import SettingsDialog from '$lib/components/feature/Settings/SettingsDialog.svelte';
 	import type { PageData } from './$types';
 
@@ -9,7 +10,7 @@
 	let openedFromChat = false;
 
 	afterNavigate(({ from }) => {
-		openedFromChat = from?.route.id === '/(chat)';
+		openedFromChat = from?.route.id === '/projects/[projectId]';
 	});
 
 	function close() {
@@ -17,7 +18,9 @@
 			history.back();
 			return;
 		}
-		goto(resolve('/'), { replaceState: true });
+		goto(resolve('/projects/[projectId]', { projectId: page.params.projectId! }), {
+			replaceState: true
+		});
 	}
 </script>
 

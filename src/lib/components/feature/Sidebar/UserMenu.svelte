@@ -7,6 +7,7 @@
 	import DropdownItem from '$lib/components/ui/DropdownItem.svelte';
 	import { signOut } from '$lib/auth-client';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 
 	let { user }: { user: { name: string } } = $props();
 
@@ -37,7 +38,9 @@
 				<ChevronUp class="h-4 w-4 text-fg-muted" />
 			</button>
 		{/snippet}
-		<DropdownItem href={resolve('/settings')}>
+		<DropdownItem
+			href={resolve('/projects/[projectId]/settings', { projectId: page.params.projectId! })}
+		>
 			<Settings class="h-4 w-4" />
 			Settings
 		</DropdownItem>

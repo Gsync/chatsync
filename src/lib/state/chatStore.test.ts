@@ -17,6 +17,7 @@ import {
 	isPaneLocked,
 	isTurnUnsaved,
 	loadConversation,
+	openProject,
 	sendMessage as sendTurn,
 	setAvailableModels,
 	setInputValue,
@@ -154,14 +155,15 @@ function shownTexts(paneId: PaneId): string[] {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	startNewChat();
+	openProject('p1', []);
 	setAvailableModels([]);
 	setAvailableModels([FIRST, SECOND]);
 	send.mockImplementation(answer);
 	let saveCount = 0;
 	request.mockImplementation(async (url: string, init?: RequestInit) => {
 		if (url.endsWith('/messages')) return { ok: true, data: { id: `saved-${++saveCount}` } };
-		if (url !== '/api/conversations') return { ok: true, data: { id: 'other', messages: [] } };
+		if (!/^\/api\/conversations(\?projectId=\w+)?$/.test(url))
+			return { ok: true, data: { id: 'other', messages: [] } };
 		return { ok: true, data: init?.method === 'POST' ? { id: 'c1' } : [{ id: 'c1' }] };
 	});
 });

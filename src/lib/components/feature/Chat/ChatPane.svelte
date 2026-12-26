@@ -17,6 +17,7 @@
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import ScoreBadge from './ScoreBadge.svelte';
@@ -103,7 +104,9 @@
 			<div class="relative p-3">
 				{#if modelsLoaded}
 					<a
-						href={resolve('/settings')}
+						href={resolve('/projects/[projectId]/settings', {
+							projectId: page.params.projectId!
+						})}
 						class="rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-fg-muted transition-colors hover:bg-hover hover:text-fg"
 						>Add API keys in Settings</a
 					>

@@ -1,3 +1,11 @@
+export const LAST_PROJECT_COOKIE = 'last_project';
+
+const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
+
+export function lastProjectCookie(projectId: string): string {
+	return `${LAST_PROJECT_COOKIE}=${projectId}; path=/; max-age=${ONE_YEAR_IN_SECONDS}; samesite=lax`;
+}
+
 const MAX_NAME_LENGTH = 60;
 
 export type ProjectNameResult = { ok: true; name: string } | { ok: false; message: string };

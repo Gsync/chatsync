@@ -9,6 +9,11 @@ import type {
 	SavedTurn
 } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
+import {
+	clearEvaluations,
+	setConversationJudgeModelId,
+	setLatestRun
+} from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 import {
 	generateLocalId,
@@ -52,6 +57,9 @@ let activeTurn = $state<symbol | null>(null);
 const savedMessageIds = new SvelteSet<string>();
 
 let thirdPaneActive = $state(false);
+
+// Async work outlives a project switch, so it compares against this instead of the address.
+let openProjectId = $state<string | null>(null);
 
 export function getActivePaneIds(): PaneId[] {
 	return thirdPaneActive ? [1, 2, 3] : [1, 2];
@@ -374,7 +382,8 @@ function collectReplies(panes: PaneTurn[]): ReplyPayload[] | null {
 
 // If the user leaves during a save, the turn still goes to its own chat and the open one is kept.
 async function saveTurn({ turn, text, replies, messageIds }: TurnToSave): Promise<void> {
-	const conversationId = currentConversationId ?? (await createConversation(turn));
+	const projectId = openProjectId;
+	const conversationId = currentConversationId ?? (await createConversation(turn, projectId));
 	if (!conversationId) return;
 
 	const saved = await safeRequestJson<SavedTurn>(`/api/conversations/${conversationId}/messages`, {
@@ -386,21 +395,21 @@ async function saveTurn({ turn, text, replies, messageIds }: TurnToSave): Promis
 		reportUnsavedTurn(turn, saved.error);
 		return;
 	}
-	fetchConversations();
+	if (projectId === openProjectId) fetchConversations();
 	if (activeTurn !== turn) return;
 
 	for (const id of messageIds) savedMessageIds.add(id);
 	turnMessageIds = [...turnMessageIds, saved.data.id];
 }
 
-async function createConversation(turn: symbol): Promise<string | null> {
+async function createConversation(turn: symbol, projectId: string | null): Promise<string | null> {
 	const created = await safeRequestJson<Conversation>('/api/conversations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({})
+		body: JSON.stringify({ projectId })
 	});
 	if (created.ok) {
-		conversations = [created.data, ...conversations];
+		if (projectId === openProjectId) conversations = [created.data, ...conversations];
 		if (activeTurn === turn) currentConversationId = created.data.id;
 		return created.data.id;
 	}
@@ -443,7 +452,7 @@ export function startNewChat(): void {
 	}
 	replaceUnlistedModels();
 	thirdPaneActive = false;
-	import('$lib/state/evaluation.svelte').then(({ clearEvaluations }) => clearEvaluations());
+	clearEvaluations();
 }
 
 // Conversation state
@@ -476,12 +485,18 @@ export function getConversations(): Conversation[] {
 	return conversations;
 }
 
-export function setConversations(convs: Conversation[]): void {
-	conversations = convs;
+export function openProject(projectId: string, projectConversations: Conversation[]): void {
+	openProjectId = projectId;
+	conversations = projectConversations;
+	inputValue = '';
+	startNewChat();
+	clearErrors();
 }
 
 export async function fetchConversations(): Promise<void> {
-	const result = await safeRequestJson<Conversation[]>('/api/conversations');
+	const projectId = openProjectId;
+	const result = await safeRequestJson<Conversation[]>(`/api/conversations?projectId=${projectId}`);
+	if (projectId !== openProjectId) return;
 	if (result.ok) {
 		conversations = result.data.filter((c) => c && c.id);
 		return;
@@ -506,8 +521,6 @@ export async function loadConversation(id: string): Promise<void> {
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
 		// Hydrate the latest evaluation
-		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } =
-			await import('$lib/state/evaluation.svelte');
 		clearEvaluations();
 		setConversationJudgeModelId(conversation.judgeModelId ?? null);
 		setLatestRun(conversation.latestEvaluation);

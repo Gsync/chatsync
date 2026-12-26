@@ -2,36 +2,51 @@ import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { createConversation, listConversations } from '$lib/server/services/conversation';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ request, locals }) => {
+export const GET: RequestHandler = async ({ request, url, locals }) => {
 	const requestId = getRequestId({ request });
+	const headers = { 'x-request-id': requestId };
 	try {
-		const conversations = await listConversations(locals.user!.id);
-		return apiOk(conversations, { headers: { 'x-request-id': requestId }, requestId });
+		const projectId = url.searchParams.get('projectId');
+		if (!projectId) {
+			return apiFail('BAD_REQUEST', 'Missing projectId', { status: 400, headers, requestId });
+		}
+		const conversations = await listConversations(projectId, locals.user!.id);
+		if (!conversations) {
+			return apiFail('NOT_FOUND', 'Project not found', { status: 404, headers, requestId });
+		}
+		return apiOk(conversations, { headers, requestId });
 	} catch (error) {
 		console.error(`[${requestId}] Failed to list conversations:`, error);
 		return apiFail('INTERNAL', 'Failed to fetch conversations', {
 			status: 500,
-			headers: { 'x-request-id': requestId },
+			headers,
 			requestId
 		});
 	}
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-	const requestId = getRequestId({ request } as never);
+	const requestId = getRequestId({ request });
+	const headers = { 'x-request-id': requestId };
 	try {
-		const body = await request.json().catch(() => ({}));
-		const conversation = await createConversation(locals.user!.id, body.title);
-		return apiOk(conversation, {
-			status: 201,
-			headers: { 'x-request-id': requestId },
-			requestId
+		const body = await request.json().catch(() => null);
+		if (!body?.projectId || typeof body.projectId !== 'string') {
+			return apiFail('BAD_REQUEST', 'Missing projectId', { status: 400, headers, requestId });
+		}
+		const conversation = await createConversation({
+			projectId: body.projectId,
+			userId: locals.user!.id,
+			title: body.title
 		});
+		if (!conversation) {
+			return apiFail('NOT_FOUND', 'Project not found', { status: 404, headers, requestId });
+		}
+		return apiOk(conversation, { status: 201, headers, requestId });
 	} catch (error) {
 		console.error(`[${requestId}] Failed to create conversation:`, error);
 		return apiFail('INTERNAL', 'Failed to create conversation', {
 			status: 500,
-			headers: { 'x-request-id': requestId },
+			headers,
 			requestId
 		});
 	}
