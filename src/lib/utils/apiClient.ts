@@ -135,10 +135,14 @@ export async function requestJson<T>(
 	});
 }
 
+export type ApiResult<T> =
+	| { ok: true; data: T; requestId?: string }
+	| { ok: false; error: ApiClientError };
+
 export async function safeRequestJson<T>(
 	input: RequestInfo | URL,
 	init?: RequestInit
-): Promise<{ ok: true; data: T; requestId?: string } | { ok: false; error: ApiClientError }> {
+): Promise<ApiResult<T>> {
 	try {
 		const result = await requestJson<T>(input, init);
 		return { ok: true, data: result.data, requestId: result.requestId };

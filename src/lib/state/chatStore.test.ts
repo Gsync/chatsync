@@ -1,8 +1,10 @@
 import type { DefaultChatTransport, UIMessage } from 'ai';
+import type { Conversation } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLatestRun } from './evaluation.svelte';
 import {
+	deleteConversation,
 	getChatInstance,
 	getConversations,
 	getCurrentConversationId,
@@ -17,6 +19,7 @@ import {
 	isPaneLocked,
 	isTurnUnsaved,
 	loadConversation,
+	openProject,
 	sendMessage as sendTurn,
 	setAvailableModels,
 	setInputValue,
@@ -154,14 +157,15 @@ function shownTexts(paneId: PaneId): string[] {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	startNewChat();
+	openProject('p1', []);
 	setAvailableModels([]);
 	setAvailableModels([FIRST, SECOND]);
 	send.mockImplementation(answer);
 	let saveCount = 0;
 	request.mockImplementation(async (url: string, init?: RequestInit) => {
 		if (url.endsWith('/messages')) return { ok: true, data: { id: `saved-${++saveCount}` } };
-		if (url !== '/api/conversations') return { ok: true, data: { id: 'other', messages: [] } };
+		if (!/^\/api\/conversations(\?projectId=\w+)?$/.test(url))
+			return { ok: true, data: { id: 'other', messages: [] } };
 		return { ok: true, data: init?.method === 'POST' ? { id: 'c1' } : [{ id: 'c1' }] };
 	});
 });
@@ -531,4 +535,75 @@ describe('replies stay under the right model', () => {
 
 		expect((await sentBody(3)).modelId).toBe(THIRD.id);
 	});
+});
+
+describe('leaving before a request finishes', () => {
+	const inOtherProject = { id: 'b1' } as Conversation;
+
+	it('keeps a late save in its own project', async () => {
+		const pendingCreate = Promise.withResolvers<unknown>();
+		request.mockReturnValueOnce(pendingCreate.promise);
+		setInputValue('one');
+		const earlier = sendTurn();
+		await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+		expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ projectId: 'p1' });
+
+		openProject('p2', [inOtherProject]);
+		pendingCreate.resolve({ ok: true, data: { id: 'c1' } });
+		await earlier;
+
+		expect(savedTurns()).toMatchObject([{ url: '/api/conversations/c1/messages' }]);
+		expect(getConversations()).toEqual([inOtherProject]);
+		expect(getCurrentConversationId()).toBeNull();
+
+		openProject('p1', []);
+		await vi.waitFor(() => expect(getConversations().map((c) => c.id)).toEqual(['c1']));
+	});
+
+	it.each(['switching project', 'switching and returning', 'starting a chat', 'sending a message'])(
+		'does not open a chat that loads after %s',
+		async (move) => {
+			const pendingLoad = Promise.withResolvers<unknown>();
+			request.mockReturnValueOnce(pendingLoad.promise);
+			const late = loadConversation('other');
+
+			if (move === 'starting a chat') startNewChat();
+			else if (move === 'sending a message') await sendText('one');
+			else openProject('p2', []);
+			if (move === 'switching and returning') openProject('p1', []);
+			const openId = getCurrentConversationId();
+
+			pendingLoad.resolve({
+				ok: true,
+				data: { id: 'other', messages: [savedTurn('m1', FIRST.id, SECOND.id)] }
+			});
+			await late;
+
+			expect(getCurrentConversationId()).toBe(openId);
+			expect(shownTexts(1)).not.toContain('m1');
+		}
+	);
+
+	it.each(['before', 'after'])(
+		'a late delete does not clear a chat opened %s it finishes',
+		async (opened) => {
+			await sendText('one');
+			const pendingDelete = Promise.withResolvers<unknown>();
+			const pendingLoad = Promise.withResolvers<unknown>();
+			request.mockReturnValueOnce(pendingDelete.promise).mockReturnValueOnce(pendingLoad.promise);
+			const deletion = deleteConversation('c1');
+			const load = loadConversation('other');
+			const finishDelete = async () => {
+				pendingDelete.resolve({ ok: true, data: undefined });
+				await deletion;
+			};
+
+			if (opened === 'after') await finishDelete();
+			pendingLoad.resolve({ ok: true, data: { id: 'other', messages: [] } });
+			await load;
+			if (opened === 'before') await finishDelete();
+
+			expect(getCurrentConversationId()).toBe('other');
+		}
+	);
 });

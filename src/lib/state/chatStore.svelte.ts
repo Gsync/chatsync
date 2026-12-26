@@ -1,6 +1,6 @@
 import { Chat } from '@ai-sdk/svelte';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type {
 	AssistantResponse,
 	Conversation,
@@ -9,6 +9,11 @@ import type {
 	SavedTurn
 } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
+import {
+	clearEvaluations,
+	setConversationJudgeModelId,
+	setLatestRun
+} from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 import {
 	generateLocalId,
@@ -52,6 +57,15 @@ let activeTurn = $state<symbol | null>(null);
 const savedMessageIds = new SvelteSet<string>();
 
 let thirdPaneActive = $state(false);
+
+// Async work outlives a project switch, so it compares against this instead of the address.
+let openProjectId = $state<string | null>(null);
+// Replaced whenever the user starts, opens or switches to something else, so a late chat load can tell.
+let currentView = Symbol();
+// Projects whose chats changed while another project was open. Data loaded on hover can miss that.
+const staleProjectIds = new SvelteSet<string>();
+// Turns being saved, with their project. activeTurn is no use here: leaving the turn clears it.
+const savingTurns = new SvelteMap<symbol, string>();
 
 export function getActivePaneIds(): PaneId[] {
 	return thirdPaneActive ? [1, 2, 3] : [1, 2];
@@ -300,6 +314,7 @@ export async function sendMessage(): Promise<void> {
 
 	const turn = Symbol();
 	activeTurn = turn;
+	currentView = Symbol();
 	try {
 		const panes = await streamTurn(text);
 		if (!panes || activeTurn !== turn) return;
@@ -373,8 +388,20 @@ function collectReplies(panes: PaneTurn[]): ReplyPayload[] | null {
 }
 
 // If the user leaves during a save, the turn still goes to its own chat and the open one is kept.
-async function saveTurn({ turn, text, replies, messageIds }: TurnToSave): Promise<void> {
-	const conversationId = currentConversationId ?? (await createConversation(turn));
+async function saveTurn(turnToSave: TurnToSave): Promise<void> {
+	const projectId = openProjectId;
+	if (!projectId) return;
+	savingTurns.set(turnToSave.turn, projectId);
+	try {
+		await saveTurnTo(projectId, turnToSave);
+	} finally {
+		savingTurns.delete(turnToSave.turn);
+	}
+}
+
+async function saveTurnTo(projectId: string, turnToSave: TurnToSave): Promise<void> {
+	const { turn, text, replies, messageIds } = turnToSave;
+	const conversationId = currentConversationId ?? (await createConversation(turn, projectId));
 	if (!conversationId) return;
 
 	const saved = await safeRequestJson<SavedTurn>(`/api/conversations/${conversationId}/messages`, {
@@ -386,21 +413,24 @@ async function saveTurn({ turn, text, replies, messageIds }: TurnToSave): Promis
 		reportUnsavedTurn(turn, saved.error);
 		return;
 	}
-	fetchConversations();
+	refreshConversations(projectId);
 	if (activeTurn !== turn) return;
 
 	for (const id of messageIds) savedMessageIds.add(id);
 	turnMessageIds = [...turnMessageIds, saved.data.id];
 }
 
-async function createConversation(turn: symbol): Promise<string | null> {
+async function createConversation(turn: symbol, projectId: string): Promise<string | null> {
 	const created = await safeRequestJson<Conversation>('/api/conversations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({})
+		body: JSON.stringify({ projectId })
 	});
 	if (created.ok) {
-		conversations = [created.data, ...conversations];
+		if (projectId === openProjectId) {
+			const others = conversations.filter((c) => c.id !== created.data.id);
+			conversations = [created.data, ...others];
+		}
 		if (activeTurn === turn) currentConversationId = created.data.id;
 		return created.data.id;
 	}
@@ -431,6 +461,11 @@ export function clearMessages(): void {
 }
 
 export function startNewChat(): void {
+	currentView = Symbol();
+	clearChat();
+}
+
+function clearChat(): void {
 	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
@@ -443,12 +478,14 @@ export function startNewChat(): void {
 	}
 	replaceUnlistedModels();
 	thirdPaneActive = false;
-	import('$lib/state/evaluation.svelte').then(({ clearEvaluations }) => clearEvaluations());
+	clearEvaluations();
 }
 
 // Conversation state
 let currentConversationId = $state<string | null>(null);
 let conversations = $state<Conversation[]>([]);
+// The list request still waiting for an answer. Answers to any other request are out of date.
+let listRequest: symbol | null = null;
 // DB UUIDs for each user-message turn (index = turn index, 0-based)
 let turnMessageIds = $state<string[]>([]);
 
@@ -476,12 +513,33 @@ export function getConversations(): Conversation[] {
 	return conversations;
 }
 
-export function setConversations(convs: Conversation[]): void {
-	conversations = convs;
+export function openProject(projectId: string, projectConversations: Conversation[]): void {
+	openProjectId = projectId;
+	conversations = projectConversations;
+	listRequest = null;
+	inputValue = '';
+	startNewChat();
+	clearErrors();
+	if (staleProjectIds.delete(projectId)) fetchConversations();
+}
+
+export function isProjectBusy(): boolean {
+	return activeTurn !== null || [...savingTurns.values()].some((id) => id === openProjectId);
+}
+
+function refreshConversations(projectId: string): void {
+	if (projectId === openProjectId) fetchConversations();
+	else staleProjectIds.add(projectId);
 }
 
 export async function fetchConversations(): Promise<void> {
-	const result = await safeRequestJson<Conversation[]>('/api/conversations');
+	const request = Symbol();
+	listRequest = request;
+	const result = await safeRequestJson<Conversation[]>(
+		`/api/conversations?projectId=${openProjectId}`
+	);
+	if (listRequest !== request) return;
+	listRequest = null;
 	if (result.ok) {
 		conversations = result.data.filter((c) => c && c.id);
 		return;
@@ -490,10 +548,13 @@ export async function fetchConversations(): Promise<void> {
 }
 
 export async function loadConversation(id: string): Promise<void> {
+	const view = Symbol();
+	currentView = view;
 	// Reloading would stop the replies, or miss the turn being saved.
 	if (id === currentConversationId && getIsTurnInProgress()) return;
 	clearErrors();
 	const result = await safeRequestJson<ConversationWithMessages>(`/api/conversations/${id}`);
+	if (currentView !== view) return;
 	if (!result.ok) {
 		globalError = `Failed to load conversation: ${formatErrorForUi(result.error)}`;
 		return;
@@ -506,8 +567,6 @@ export async function loadConversation(id: string): Promise<void> {
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
 		// Hydrate the latest evaluation
-		const { setLatestRun, clearEvaluations, setConversationJudgeModelId } =
-			await import('$lib/state/evaluation.svelte');
 		clearEvaluations();
 		setConversationJudgeModelId(conversation.judgeModelId ?? null);
 		setLatestRun(conversation.latestEvaluation);
@@ -593,11 +652,16 @@ export async function loadConversation(id: string): Promise<void> {
 
 export async function deleteConversation(id: string): Promise<void> {
 	clearErrors();
+	const projectId = openProjectId;
 	const result = await safeRequestJson<void>(`/api/conversations/${id}`, { method: 'DELETE' });
 	if (!result.ok) {
 		globalError = `Failed to delete conversation: ${formatErrorForUi(result.error)}`;
 		return;
 	}
 	conversations = conversations.filter((c) => c.id !== id);
-	startNewChat();
+	if (projectId && projectId !== openProjectId) staleProjectIds.add(projectId);
+	// The waiting answer may still list the deleted chat, so ask again.
+	else if (listRequest) fetchConversations();
+	// Not startNewChat(), which would also cancel a chat the user has since asked to open.
+	if (currentConversationId === id) clearChat();
 }

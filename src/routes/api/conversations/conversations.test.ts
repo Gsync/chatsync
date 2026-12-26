@@ -36,6 +36,7 @@ import {
 } from '$lib/server/services/conversation';
 
 const USER = { id: 'user-1' };
+const LIST_URL = new URL('http://localhost/api/conversations?projectId=p1');
 
 function makeEvent(overrides: Record<string, unknown> = {}) {
 	const request = new Request('http://localhost/api/conversations', { method: 'GET' });
@@ -64,7 +65,7 @@ describe('GET /api/conversations', () => {
 		const convs = [{ id: 'c1', title: 'Chat 1' }];
 		vi.mocked(listConversations).mockResolvedValue(convs as never);
 
-		const response = await listGET(makeEvent());
+		const response = await listGET(makeEvent({ url: LIST_URL }));
 		expect(response.status).toBe(200);
 		const body = await response.json();
 		expect(body.ok).toBe(true);
@@ -74,7 +75,7 @@ describe('GET /api/conversations', () => {
 	it('returns 500 when service throws', async () => {
 		vi.mocked(listConversations).mockRejectedValue(new Error('db error'));
 
-		const response = await listGET(makeEvent());
+		const response = await listGET(makeEvent({ url: LIST_URL }));
 		expect(response.status).toBe(500);
 		const body = await response.json();
 		expect(body.ok).toBe(false);
@@ -89,7 +90,7 @@ describe('POST /api/conversations', () => {
 
 		const response = await listPOST(
 			makeEvent({
-				request: makeJsonRequest('http://localhost/api/conversations', {})
+				request: makeJsonRequest('http://localhost/api/conversations', { projectId: 'p1' })
 			})
 		);
 		expect(response.status).toBe(201);
@@ -103,7 +104,7 @@ describe('POST /api/conversations', () => {
 
 		const response = await listPOST(
 			makeEvent({
-				request: makeJsonRequest('http://localhost/api/conversations', {})
+				request: makeJsonRequest('http://localhost/api/conversations', { projectId: 'p1' })
 			})
 		);
 		expect(response.status).toBe(500);

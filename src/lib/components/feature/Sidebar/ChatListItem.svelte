@@ -6,6 +6,7 @@
 		deleteConversation,
 		getCurrentConversationId
 	} from '$lib/state/chatStore.svelte';
+	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 
 	interface Props {
@@ -19,6 +20,7 @@
 	let showDeleteConfirm = $state(false);
 
 	async function handleClick() {
+		closeSidebarOnPhone();
 		await loadConversation(conversation.id);
 	}
 

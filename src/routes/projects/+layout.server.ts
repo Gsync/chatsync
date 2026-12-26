@@ -1,6 +1,5 @@
 import { fetchAllModels } from '$lib/services/models';
 import { registry } from '$lib/services/models/registry';
-import { listConversations } from '$lib/server/services/conversation';
 import { getEvalLimits } from '$lib/server/services/evaluation';
 import { getDecryptedKey } from '$lib/server/services/apiKeys';
 import type { ProviderType } from '$lib/types/models';
@@ -9,7 +8,6 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const userId = locals.user!.id;
 
-	const conversations = await listConversations(userId);
 	const evalLimits = await getEvalLimits(userId);
 
 	const modelsPromise = (async () => {
@@ -31,7 +29,6 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 	return {
 		user: locals.user!,
 		models: modelsPromise,
-		conversations,
 		evalLimits
 	};
 };

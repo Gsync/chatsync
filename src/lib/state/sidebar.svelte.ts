@@ -11,3 +11,7 @@ export function setSidebarOpen(value: boolean) {
 export function toggleSidebar() {
 	sidebarOpen = !sidebarOpen;
 }
+
+export function closeSidebarOnPhone(): void {
+	if (matchMedia('(max-width: 767px)').matches) sidebarOpen = false;
+}

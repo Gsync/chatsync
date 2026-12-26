@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Globe from '@lucide/svelte/icons/globe';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -34,6 +33,8 @@
 	import EvaluateButton from './EvaluateButton.svelte';
 	import EvaluationDrawer from './EvaluationDrawer.svelte';
 
+	let { projectName }: { projectName: string } = $props();
+
 	let sidebarOpen = $derived(getSidebarOpen());
 	let globalError = $derived(getGlobalError());
 	let evaluationError = $derived(getEvaluationError());
@@ -50,7 +51,7 @@
 	);
 </script>
 
-<div class="flex h-full flex-1 flex-col bg-canvas">
+<div class="flex h-full min-w-0 flex-1 flex-col bg-canvas">
 	<header class="flex flex-wrap items-center gap-3 border-b border-line-subtle px-4 py-3">
 		<div
 			class="overflow-hidden transition-all duration-300 {sidebarOpen
@@ -61,13 +62,13 @@
 				<Menu class="h-5 w-5" />
 			</IconButton>
 		</div>
-		<div class="flex items-center gap-2">
-			<div class="flex h-5 w-5 items-center justify-center">
-				<Globe class="h-5 w-5 text-accent-fg" />
-			</div>
-			<h1 class="text-lg font-medium text-fg">ChatSync</h1>
-		</div>
-		<span class="rounded bg-raised px-2 py-0.5 text-xs text-fg-muted">Compare Mode</span>
+		<h1 class="flex min-w-40 flex-1 gap-2 text-base font-semibold text-fg">
+			{#if !sidebarOpen}
+				<span class="truncate font-normal text-fg-muted" title={projectName}>{projectName}</span>
+				<span class="font-normal text-fg-muted">/</span>
+			{/if}
+			<span>Playground</span>
+		</h1>
 		<div class="ml-auto flex items-center gap-2">
 			<EvaluateButton {availability} />
 			<Button

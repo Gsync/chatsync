@@ -2,6 +2,7 @@ import { db } from '$lib/server/db';
 import { conversations, messages, assistantResponses } from '$lib/server/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { getLatestEvaluation } from '$lib/server/services/evaluation';
+import { getProject, isInProjectOf } from '$lib/server/services/project';
 import type {
 	Conversation,
 	Message,
@@ -11,8 +12,14 @@ import type {
 	ConversationWithMessages
 } from '$lib/types/database';
 
-export async function createConversation(userId: string, title?: string): Promise<Conversation> {
-	const [conversation] = await db.insert(conversations).values({ userId, title }).returning();
+export async function createConversation(input: {
+	projectId: string;
+	userId: string;
+	title?: string;
+}): Promise<Conversation | null> {
+	const { projectId, userId, title } = input;
+	if (!(await getProject(projectId, userId))) return null;
+	const [conversation] = await db.insert(conversations).values({ projectId, title }).returning();
 	return conversation;
 }
 
@@ -21,7 +28,7 @@ export async function getConversation(
 	userId: string
 ): Promise<ConversationWithMessages | null> {
 	const result = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, id), eq(conversations.userId, userId)),
+		where: and(eq(conversations.id, id), isInProjectOf(userId)),
 		with: {
 			messages: {
 				orderBy: (messages, { asc }) => [asc(messages.createdAt)],
@@ -88,16 +95,20 @@ export async function saveTurn(input: {
 	});
 }
 
-export async function listConversations(userId: string): Promise<Conversation[]> {
+export async function listConversations(
+	projectId: string,
+	userId: string
+): Promise<Conversation[] | null> {
+	if (!(await getProject(projectId, userId))) return null;
 	return db.query.conversations.findMany({
-		where: eq(conversations.userId, userId),
+		where: eq(conversations.projectId, projectId),
 		orderBy: [desc(conversations.updatedAt)]
 	});
 }
 
 export async function deleteConversation(id: string, userId: string): Promise<void> {
 	const conversation = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, id), eq(conversations.userId, userId))
+		where: and(eq(conversations.id, id), isInProjectOf(userId))
 	});
 	if (!conversation) throw new Error('Conversation not found');
 
@@ -106,7 +117,7 @@ export async function deleteConversation(id: string, userId: string): Promise<vo
 
 export async function generateTitle(conversationId: string, userId: string): Promise<void> {
 	const conversation = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, conversationId), eq(conversations.userId, userId)),
+		where: and(eq(conversations.id, conversationId), isInProjectOf(userId)),
 		with: {
 			messages: {
 				orderBy: (messages, { asc }) => [asc(messages.createdAt)],

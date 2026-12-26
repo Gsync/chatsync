@@ -6,9 +6,10 @@ import {
 	integer,
 	jsonb,
 	boolean,
-	unique
+	unique,
+	uniqueIndex
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 
 export type RubricCriterion = {
 	name: string;
@@ -106,11 +107,25 @@ export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
 }));
 
 // App tables
+export const projects = pgTable(
+	'projects',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		createdAt: timestamp('created_at').defaultNow().notNull(),
+		updatedAt: timestamp('updated_at').defaultNow().notNull()
+	},
+	(t) => [uniqueIndex('projects_user_id_lower_name_unique').on(t.userId, sql`lower(${t.name})`)]
+);
+
 export const conversations = pgTable('conversations', {
 	id: uuid('id').primaryKey().defaultRandom(),
-	userId: text('user_id')
+	projectId: uuid('project_id')
 		.notNull()
-		.references(() => user.id, { onDelete: 'cascade' }),
+		.references(() => projects.id, { onDelete: 'cascade' }),
 	title: text('title'),
 	judgeModelId: text('judge_model_id'),
 	createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -192,9 +207,9 @@ export const evaluationScores = pgTable('evaluation_scores', {
 
 // Relations
 export const conversationsRelations = relations(conversations, ({ one, many }) => ({
-	user: one(user, {
-		fields: [conversations.userId],
-		references: [user.id]
+	project: one(projects, {
+		fields: [conversations.projectId],
+		references: [projects.id]
 	}),
 	messages: many(messages),
 	assistantResponses: many(assistantResponses)

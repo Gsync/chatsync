@@ -8,6 +8,9 @@
 		message?: string;
 		confirmLabel?: string;
 		cancelLabel?: string;
+		error?: string | null;
+		busy?: boolean;
+		returnFocusTo?: HTMLElement;
 		onconfirm: () => void;
 		oncancel: () => void;
 	}
@@ -18,35 +21,54 @@
 		message = '',
 		confirmLabel = 'Delete',
 		cancelLabel = 'Cancel',
+		error = null,
+		busy = false,
+		returnFocusTo,
 		onconfirm,
 		oncancel
 	}: Props = $props();
 
-	function handleOpenChange(next: boolean) {
-		if (!next) oncancel();
+	function setOpen(next: boolean) {
+		if (!next && !busy) oncancel();
+	}
+
+	function handleCloseAutoFocus(event: Event) {
+		if (!returnFocusTo) return;
+		event.preventDefault();
+		returnFocusTo.focus();
 	}
 </script>
 
-<AlertDialog.Root bind:open onOpenChange={handleOpenChange}>
+<AlertDialog.Root bind:open={() => open, setOpen}>
 	<AlertDialog.Portal>
 		<AlertDialog.Overlay class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
 		<AlertDialog.Content
 			interactOutsideBehavior="close"
+			onCloseAutoFocus={handleCloseAutoFocus}
 			class="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-6 shadow-xl focus:outline-none"
 		>
 			<AlertDialog.Title class="text-base font-semibold text-fg">{title}</AlertDialog.Title>
 			{#if message}
-				<AlertDialog.Description class="mt-2 text-sm text-fg-muted">
+				<AlertDialog.Description class="mt-2 text-sm wrap-anywhere text-fg-muted">
 					{message}
 				</AlertDialog.Description>
+			{/if}
+			{#if error}
+				<p role="alert" class="mt-3 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-fg">
+					{error}
+				</p>
 			{/if}
 			<div class="mt-5 flex justify-end gap-3">
 				<AlertDialog.Cancel>
 					{#snippet child({ props })}
-						<Button variant="secondary" {...props}>{cancelLabel}</Button>
+						<Button variant="secondary" {...props} disabled={busy} class="h-11 md:h-9"
+							>{cancelLabel}</Button
+						>
 					{/snippet}
 				</AlertDialog.Cancel>
-				<Button variant="danger" onclick={onconfirm}>{confirmLabel}</Button>
+				<Button variant="danger" onclick={onconfirm} disabled={busy} class="h-11 md:h-9"
+					>{confirmLabel}</Button
+				>
 			</div>
 		</AlertDialog.Content>
 	</AlertDialog.Portal>
