@@ -4,7 +4,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { goto, invalidate } from '$app/navigation';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import Dropdown from '$lib/components/ui/Dropdown.svelte';
@@ -23,7 +23,8 @@
 	let dialog = $state<'create' | 'rename' | 'delete' | null>(null);
 	let error = $state<string | null>(null);
 	let saving = $state(false);
-	// Set on opening, because the next project opens before the confirmation closes.
+	// Set on opening, because another project can open before the dialog closes.
+	let targetId = '';
 	let deleteMessage = $state('');
 	let triggerElement = $state<HTMLElement>();
 
@@ -33,6 +34,7 @@
 
 	function open(next: typeof dialog) {
 		error = null;
+		targetId = project.id;
 		if (next === 'delete') {
 			deleteMessage = getDeleteMessage(project.name, getConversations().length);
 		}
@@ -42,6 +44,8 @@
 	function close() {
 		if (!saving) dialog = null;
 	}
+
+	afterNavigate(close);
 
 	async function run(action: () => Promise<string | null>) {
 		if (saving) return;
@@ -65,14 +69,14 @@
 	}
 
 	async function rename(name: string): Promise<string | null> {
-		const result = await renameProject(project.id, name);
+		const result = await renameProject(targetId, name);
 		if (!result.ok) return describe(result.error);
 		await invalidate('app:projects');
 		return null;
 	}
 
 	async function remove(): Promise<string | null> {
-		const result = await deleteProject(project.id);
+		const result = await deleteProject(targetId);
 		if (!result.ok) return describe(result.error);
 		await goto(resolve('/projects/[projectId]', { projectId: result.data.nextProjectId }), {
 			replaceState: true

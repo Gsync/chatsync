@@ -484,6 +484,8 @@ function clearChat(): void {
 // Conversation state
 let currentConversationId = $state<string | null>(null);
 let conversations = $state<Conversation[]>([]);
+// The list request still waiting for an answer. Answers to any other request are out of date.
+let listRequest: symbol | null = null;
 // DB UUIDs for each user-message turn (index = turn index, 0-based)
 let turnMessageIds = $state<string[]>([]);
 
@@ -514,6 +516,7 @@ export function getConversations(): Conversation[] {
 export function openProject(projectId: string, projectConversations: Conversation[]): void {
 	openProjectId = projectId;
 	conversations = projectConversations;
+	listRequest = null;
 	inputValue = '';
 	startNewChat();
 	clearErrors();
@@ -530,9 +533,13 @@ function refreshConversations(projectId: string): void {
 }
 
 export async function fetchConversations(): Promise<void> {
-	const projectId = openProjectId;
-	const result = await safeRequestJson<Conversation[]>(`/api/conversations?projectId=${projectId}`);
-	if (projectId !== openProjectId) return;
+	const request = Symbol();
+	listRequest = request;
+	const result = await safeRequestJson<Conversation[]>(
+		`/api/conversations?projectId=${openProjectId}`
+	);
+	if (listRequest !== request) return;
+	listRequest = null;
 	if (result.ok) {
 		conversations = result.data.filter((c) => c && c.id);
 		return;
@@ -653,6 +660,8 @@ export async function deleteConversation(id: string): Promise<void> {
 	}
 	conversations = conversations.filter((c) => c.id !== id);
 	if (projectId && projectId !== openProjectId) staleProjectIds.add(projectId);
+	// The waiting answer may still list the deleted chat, so ask again.
+	else if (listRequest) fetchConversations();
 	// Not startNewChat(), which would also cancel a chat the user has since asked to open.
 	if (currentConversationId === id) clearChat();
 }
