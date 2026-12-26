@@ -8,6 +8,7 @@
 		setSelectedModel,
 		getAvailableModels,
 		getModelsLoaded,
+		getModelsFailed,
 		getModelError,
 		getPaneError,
 		isPaneLocked,
@@ -33,6 +34,7 @@
 	let model = $derived.by(() => getSelectedModel(paneId));
 	let availableModels = $derived.by(() => getAvailableModels());
 	let modelsLoaded = $derived.by(() => getModelsLoaded());
+	let modelsFailed = $derived(getModelsFailed());
 	let isLocked = $derived.by(() => isPaneLocked(paneId));
 	let lockedModelName = $derived.by(() => getLockedModelName(paneId));
 	let paneModelId = $derived(getPaneModelId(paneId));
@@ -112,7 +114,7 @@
 					>
 				{:else}
 					<span class="rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-fg-muted"
-						>Loading models...</span
+						>{modelsFailed ? 'Models unavailable' : 'Loading models...'}</span
 					>
 				{/if}
 			</div>

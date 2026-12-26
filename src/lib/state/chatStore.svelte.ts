@@ -37,6 +37,7 @@ type ChatMessage = UIMessage<MessageMetadata>;
 
 let availableModels = $state<ModelOption[]>([]);
 let modelsLoaded = $state(false);
+let modelsFailed = $state(false);
 const selectedModels = $state<Record<PaneId, string>>({ 1: '', 2: '', 3: '' });
 let inputValue = $state('');
 const lockedPanes = $state<Record<PaneId, boolean>>({ 1: false, 2: false, 3: false });
@@ -144,9 +145,18 @@ export function getModelsLoaded(): boolean {
 	return modelsLoaded;
 }
 
+export function getModelsFailed(): boolean {
+	return modelsFailed;
+}
+
+export function setModelsFailed(): void {
+	modelsFailed = true;
+}
+
 export function setAvailableModels(models: ModelOption[]): void {
 	availableModels = models;
 	modelsLoaded = true;
+	modelsFailed = false;
 	replaceUnlistedModels();
 }
 

@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
-	import { openProject, setAvailableModels } from '$lib/state/chatStore.svelte';
+	import { openProject, setAvailableModels, setModelsFailed } from '$lib/state/chatStore.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
 	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 	import { lastProjectCookie } from '$lib/utils/project';
@@ -27,9 +27,14 @@
 
 	$effect(() => {
 		let superseded = false;
-		data.models.then((result) => {
-			if (!superseded) setAvailableModels(result.models);
-		});
+		data.models.then(
+			(result) => {
+				if (!superseded) setAvailableModels(result.models);
+			},
+			() => {
+				if (!superseded) setModelsFailed();
+			}
+		);
 		return () => {
 			superseded = true;
 		};

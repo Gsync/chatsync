@@ -7,6 +7,7 @@
 		getAvailableModels,
 		getCurrentConversationId,
 		getGlobalError,
+		getModelsFailed,
 		getSavedChatTexts,
 		isThirdPaneActive,
 		setThirdPaneActive,
@@ -37,6 +38,7 @@
 
 	let sidebarOpen = $derived(getSidebarOpen());
 	let globalError = $derived(getGlobalError());
+	let modelsFailed = $derived(getModelsFailed());
 	let evaluationError = $derived(getEvaluationError());
 	let conversationId = $derived(getCurrentConversationId());
 	let thirdPane = $derived(isThirdPaneActive());
@@ -93,6 +95,10 @@
 
 	{#if globalError}
 		<Banner tone="danger">{globalError}</Banner>
+	{/if}
+
+	{#if modelsFailed}
+		<Banner tone="danger">Couldn't load models. Reload the page to try again.</Banner>
 	{/if}
 
 	{#if evaluationError}
