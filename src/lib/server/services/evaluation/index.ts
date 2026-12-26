@@ -1,6 +1,7 @@
 import { db } from '$lib/server/db';
 import { evaluations, evaluationScores, userPreferences } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
+import { isInProjectOf } from '$lib/server/services/project';
 import type { EvaluationWithScores, RankingEntry } from '$lib/types/database';
 import {
 	resolveEvalLimits,
@@ -138,5 +139,5 @@ export async function updateConversationJudge(
 	await db
 		.update(conversations)
 		.set({ judgeModelId })
-		.where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)));
+		.where(and(eq(conversations.id, conversationId), isInProjectOf(userId)));
 }

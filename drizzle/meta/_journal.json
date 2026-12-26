@@ -29,6 +29,20 @@
       "when": 1798209631669,
       "tag": "0003_fluffy_phantom_reporter",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798288228380,
+      "tag": "0004_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798288240633,
+      "tag": "0005_drop_conversation_user",
+      "breakpoints": true
     }
   ]
 }

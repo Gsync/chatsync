@@ -13,6 +13,7 @@ const { insert, update, dbInsert, findConversation, findEvaluation } = vi.hoiste
 vi.mock('$lib/server/db', () => ({
 	db: {
 		insert: dbInsert,
+		select: () => ({ from: () => ({ where: () => ({}) }) }),
 		query: {
 			conversations: { findFirst: findConversation },
 			evaluations: { findFirst: findEvaluation }

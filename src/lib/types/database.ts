@@ -1,4 +1,5 @@
 import type {
+	projects,
 	conversations,
 	messages,
 	assistantResponses,
@@ -12,6 +13,7 @@ import type {
 } from '$lib/server/db/schema';
 
 // Inferred types from schema
+export type Project = typeof projects.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;

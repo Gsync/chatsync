@@ -2,6 +2,7 @@ import { db } from '$lib/server/db';
 import { conversations, messages, assistantResponses } from '$lib/server/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 import { getLatestEvaluation } from '$lib/server/services/evaluation';
+import { getStartingProject, isInProjectOf } from '$lib/server/services/project';
 import type {
 	Conversation,
 	Message,
@@ -12,7 +13,11 @@ import type {
 } from '$lib/types/database';
 
 export async function createConversation(userId: string, title?: string): Promise<Conversation> {
-	const [conversation] = await db.insert(conversations).values({ userId, title }).returning();
+	const project = await getStartingProject(userId);
+	const [conversation] = await db
+		.insert(conversations)
+		.values({ projectId: project.id, title })
+		.returning();
 	return conversation;
 }
 
@@ -21,7 +26,7 @@ export async function getConversation(
 	userId: string
 ): Promise<ConversationWithMessages | null> {
 	const result = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, id), eq(conversations.userId, userId)),
+		where: and(eq(conversations.id, id), isInProjectOf(userId)),
 		with: {
 			messages: {
 				orderBy: (messages, { asc }) => [asc(messages.createdAt)],
@@ -90,14 +95,14 @@ export async function saveTurn(input: {
 
 export async function listConversations(userId: string): Promise<Conversation[]> {
 	return db.query.conversations.findMany({
-		where: eq(conversations.userId, userId),
+		where: isInProjectOf(userId),
 		orderBy: [desc(conversations.updatedAt)]
 	});
 }
 
 export async function deleteConversation(id: string, userId: string): Promise<void> {
 	const conversation = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, id), eq(conversations.userId, userId))
+		where: and(eq(conversations.id, id), isInProjectOf(userId))
 	});
 	if (!conversation) throw new Error('Conversation not found');
 
@@ -106,7 +111,7 @@ export async function deleteConversation(id: string, userId: string): Promise<vo
 
 export async function generateTitle(conversationId: string, userId: string): Promise<void> {
 	const conversation = await db.query.conversations.findFirst({
-		where: and(eq(conversations.id, conversationId), eq(conversations.userId, userId)),
+		where: and(eq(conversations.id, conversationId), isInProjectOf(userId)),
 		with: {
 			messages: {
 				orderBy: (messages, { asc }) => [asc(messages.createdAt)],
