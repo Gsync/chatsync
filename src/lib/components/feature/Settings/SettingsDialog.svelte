@@ -104,6 +104,9 @@
 </script>
 
 <Modal open title="Settings" {onClose}>
+	<p class="border-b border-line-subtle px-6 py-2 text-sm text-fg-muted">
+		These settings apply to all your projects.
+	</p>
 	<div class="flex min-h-0 flex-1 flex-col md:flex-row">
 		<nav
 			aria-label="Settings sections"

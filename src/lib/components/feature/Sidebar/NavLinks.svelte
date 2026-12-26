@@ -1,24 +1,19 @@
 <script lang="ts">
-	import Search from '@lucide/svelte/icons/search';
-	import Star from '@lucide/svelte/icons/star';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import { resolve } from '$app/paths';
+	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 
-	const links = [
-		{ icon: 'search', label: 'Search chats' },
-		{ icon: 'star', label: 'Starred' }
-	];
+	let { projectId }: { projectId: string } = $props();
 </script>
 
-<div class="space-y-1 px-3">
-	{#each links as link (link.icon)}
-		<button
-			class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-fg-muted transition-colors hover:bg-raised hover:text-fg"
-		>
-			{#if link.icon === 'search'}
-				<Search class="h-4 w-4" />
-			{:else if link.icon === 'star'}
-				<Star class="h-4 w-4" />
-			{/if}
-			{link.label}
-		</button>
-	{/each}
-</div>
+<nav aria-label="Project" class="px-3">
+	<a
+		href={resolve('/projects/[projectId]', { projectId })}
+		aria-current="page"
+		onclick={closeSidebarOnPhone}
+		class="flex h-11 items-center gap-2.5 rounded-lg bg-raised px-2.5 text-sm font-medium text-fg md:h-9"
+	>
+		<MessageSquare class="h-4 w-4 text-accent-fg" />
+		Playground
+	</a>
+</nav>

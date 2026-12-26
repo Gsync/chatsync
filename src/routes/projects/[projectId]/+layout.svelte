@@ -4,6 +4,7 @@
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
 	import { openProject, setAvailableModels } from '$lib/state/chatStore.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
+	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 	import { lastProjectCookie } from '$lib/utils/project';
 
 	let { data, children } = $props();
@@ -16,6 +17,7 @@
 		const id = projectId;
 		untrack(() => openProject(id, data.conversations));
 		document.cookie = lastProjectCookie(id);
+		closeSidebarOnPhone();
 	});
 
 	$effect(() => {
@@ -39,7 +41,7 @@
 </svelte:head>
 
 <div class="flex h-screen bg-canvas">
-	<Sidebar user={data.user} />
-	<ChatWindow />
+	<Sidebar user={data.user} project={data.project} />
+	<ChatWindow projectName={data.project.name} />
 </div>
 {@render children()}
