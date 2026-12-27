@@ -69,8 +69,15 @@ export async function resolveModel(
 		requestId,
 		signal,
 		think,
-		contextSize
-	}: { requestId: string; signal: AbortSignal; think?: boolean; contextSize?: number }
+		contextSize,
+		mustFit = contextSize !== undefined
+	}: {
+		requestId: string;
+		signal: AbortSignal;
+		think?: boolean;
+		contextSize?: number;
+		mustFit?: boolean;
+	}
 ): Promise<ResolveModelResult> {
 	const [provider, ...modelParts] = modelId.split(':');
 	const modelName = modelParts.join(':');
@@ -108,7 +115,7 @@ export async function resolveModel(
 			fetch: (input, init) =>
 				fetch(input, {
 					...init,
-					body: contextSize ? refuseOverflow(init?.body) : init?.body,
+					body: mustFit ? refuseOverflow(init?.body) : init?.body,
 					signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal
 				})
 		});

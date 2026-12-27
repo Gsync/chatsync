@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantResponses, conversations, messages } from '$lib/server/db/schema';
+import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
 import { getConversation, saveTurn } from './conversation';
 
 const { insert, update, dbInsert, findConversation, findEvaluation } = vi.hoisted(() => ({
@@ -57,6 +58,15 @@ describe('getConversation', () => {
 		expect(conversation?.latestEvaluation).toEqual({ id: 'e1', messageId: 'm2' });
 		expect(conversation?.messages).toEqual(turns);
 		expect(findEvaluation).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['the default for a chat older than system prompts', null, DEFAULT_SYSTEM_PROMPT],
+		['none for a chat that was sent none', '', ''],
+		["the chat's own", 'Be brief.', 'Be brief.']
+	])('returns %s', async (_, systemPrompt, expected) => {
+		findConversation.mockResolvedValue({ id: 'c1', messages: [], systemPrompt });
+		expect((await getConversation('c1', 'u1'))?.systemPrompt).toBe(expected);
 	});
 
 	it('returns null for a chat that was never evaluated', async () => {

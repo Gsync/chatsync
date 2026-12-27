@@ -51,6 +51,7 @@ import { POST } from './+server';
 import { env } from '$env/dynamic/private';
 import { streamText } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
+import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
 
 function makeRequest(body: unknown, headers?: Record<string, string>): Request {
 	return new Request('http://localhost/api/chat', {
@@ -266,6 +267,55 @@ describe('POST /api/chat', () => {
 			expect(networkSignal?.aborted).toBe(true);
 			expect(cancel).toHaveBeenCalledOnce();
 		});
+	});
+});
+
+describe('system prompt', () => {
+	const messages = [{ role: 'user', content: 'hi' }];
+
+	beforeEach(() => {
+		vi.mocked(streamText).mockReset();
+		vi.mocked(streamText).mockReturnValue({
+			toUIMessageStreamResponse: () => new Response('stream')
+		} as never);
+	});
+
+	it.each([
+		['the default when it is missing', undefined, DEFAULT_SYSTEM_PROMPT],
+		['the text it was given', 'Reply only in French', 'Reply only in French'],
+		['none when it is empty', ' \n', undefined]
+	])('sends %s', async (_, systemPrompt, system) => {
+		await POST(makeEvent({ modelId: 'deepseek:chat', messages, systemPrompt }));
+		expect(vi.mocked(streamText).mock.lastCall![0].system).toBe(system);
+	});
+
+	it('refuses one that is too long before calling a model', async () => {
+		const systemPrompt = 'a'.repeat(20_001);
+		const response = await POST(makeEvent({ modelId: 'deepseek:chat', messages, systemPrompt }));
+		expect(response.status).toBe(400);
+		expect((await response.json()).error.message).toBe('Use 20,000 characters or fewer.');
+		expect(streamText).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['refuses a chat that does not fit', 'Be brief.', { truncate: false, shift: false }],
+		['works as before with the default text', DEFAULT_SYSTEM_PROMPT, {}]
+	])('Ollama %s', async (_, systemPrompt, added) => {
+		const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
+		await POST(makeEvent({ modelId: 'ollama:local', messages, systemPrompt }));
+		const ollamaFetch = vi.mocked(createOllama).mock.lastCall![0]!.fetch!;
+		await ollamaFetch('http://localhost:11434/api/chat', { body: '{"model":"local"}' });
+		const body = JSON.parse(network.mock.lastCall![1]!.body as string);
+		expect(body).toEqual({ model: 'local', ...added });
+	});
+
+	it('keeps prompt text out of the log when a reply fails', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await POST(makeEvent({ modelId: 'deepseek:chat', messages, systemPrompt: 'SECRET' }));
+		const error = Object.assign(new Error('SECRET'), { requestBodyValues: 'SECRET' });
+		vi.mocked(streamText).mock.lastCall![0].onError!({ error });
+		expect(log).toHaveBeenCalledOnce();
+		expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
 	});
 });
 

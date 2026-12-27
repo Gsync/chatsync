@@ -18,6 +18,10 @@ const WARNING_PERCENT = 80;
 // Cloud reasoning models spend the same budget on thinking.
 const MAX_REPLY_TOKENS: Record<JudgeKind, number> = { local: 4_000, cloud: 16_000 };
 
+export const SYSTEM_PROMPT_ADVICE =
+	'Shorten the system prompt in a new chat, or raise the limit in Settings.';
+export const CLOUD_JUDGE_ADVICE = 'You can also choose a cloud judge.';
+
 export function resolveEvalLimits(saved: SavedEvalLimits | null): EvalLimits {
 	return {
 		local: Math.min(saved?.local ?? DEFAULT_EVAL_LIMITS.local, MAX_EVAL_LIMITS.local),

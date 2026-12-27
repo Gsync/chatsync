@@ -15,6 +15,8 @@ import type {
 // Inferred types from schema
 export type Project = typeof projects.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
+// The chat list leaves out system prompts, which can be long.
+export type ConversationSummary = Omit<Conversation, 'systemPrompt'>;
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;
 export type Evaluation = typeof evaluations.$inferSelect;
@@ -57,7 +59,8 @@ export type ReplyPayload = {
 export type SavedTurn = Message & { assistantResponses: AssistantResponse[] };
 
 // Composite types for queries
-export type ConversationWithMessages = Conversation & {
+export type ConversationWithMessages = ConversationSummary & {
+	systemPrompt: string;
 	messages: SavedTurn[];
 	latestEvaluation: EvaluationWithScores | null;
 };

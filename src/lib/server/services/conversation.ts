@@ -3,8 +3,10 @@ import { conversations, messages, assistantResponses } from '$lib/server/db/sche
 import { eq, desc, and } from 'drizzle-orm';
 import { getLatestEvaluation } from '$lib/server/services/evaluation';
 import { getProject, isInProjectOf } from '$lib/server/services/project';
+import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSettings';
 import type {
 	Conversation,
+	ConversationSummary,
 	Message,
 	NewAssistantResponse,
 	ReplyPayload,
@@ -16,10 +18,14 @@ export async function createConversation(input: {
 	projectId: string;
 	userId: string;
 	title?: string;
+	settings: ChatSettings;
 }): Promise<Conversation | null> {
-	const { projectId, userId, title } = input;
+	const { projectId, userId, title, settings } = input;
 	if (!(await getProject(projectId, userId))) return null;
-	const [conversation] = await db.insert(conversations).values({ projectId, title }).returning();
+	const [conversation] = await db
+		.insert(conversations)
+		.values({ projectId, title, ...settings })
+		.returning();
 	return conversation;
 }
 
@@ -42,7 +48,11 @@ export async function getConversation(
 	});
 	if (!result) return null;
 
-	return { ...result, latestEvaluation: await getLatestEvaluation(id) };
+	return {
+		...result,
+		systemPrompt: result.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+		latestEvaluation: await getLatestEvaluation(id)
+	};
 }
 
 function toReplyRow(reply: ReplyPayload, index: number, message: Message): NewAssistantResponse {
@@ -98,9 +108,10 @@ export async function saveTurn(input: {
 export async function listConversations(
 	projectId: string,
 	userId: string
-): Promise<Conversation[] | null> {
+): Promise<ConversationSummary[] | null> {
 	if (!(await getProject(projectId, userId))) return null;
 	return db.query.conversations.findMany({
+		columns: { systemPrompt: false },
 		where: eq(conversations.projectId, projectId),
 		orderBy: [desc(conversations.updatedAt)]
 	});

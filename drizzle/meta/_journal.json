@@ -43,6 +43,13 @@
       "when": 1798288240633,
       "tag": "0005_drop_conversation_user",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798395356667,
+      "tag": "0006_conversation_system_prompt",
+      "breakpoints": true
     }
   ]
 }

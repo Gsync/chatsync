@@ -4,6 +4,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type {
 	AssistantResponse,
 	Conversation,
+	ConversationSummary,
 	ConversationWithMessages,
 	ReplyPayload,
 	SavedTurn
@@ -493,7 +494,7 @@ function clearChat(): void {
 
 // Conversation state
 let currentConversationId = $state<string | null>(null);
-let conversations = $state<Conversation[]>([]);
+let conversations = $state<ConversationSummary[]>([]);
 // The list request still waiting for an answer. Answers to any other request are out of date.
 let listRequest: symbol | null = null;
 // DB UUIDs for each user-message turn (index = turn index, 0-based)
@@ -519,11 +520,11 @@ export function getSavedChatTexts(): { requests: string[]; replies: string[] } {
 	};
 }
 
-export function getConversations(): Conversation[] {
+export function getConversations(): ConversationSummary[] {
 	return conversations;
 }
 
-export function openProject(projectId: string, projectConversations: Conversation[]): void {
+export function openProject(projectId: string, projectConversations: ConversationSummary[]): void {
 	openProjectId = projectId;
 	conversations = projectConversations;
 	listRequest = null;
@@ -545,7 +546,7 @@ function refreshConversations(projectId: string): void {
 export async function fetchConversations(): Promise<void> {
 	const request = Symbol();
 	listRequest = request;
-	const result = await safeRequestJson<Conversation[]>(
+	const result = await safeRequestJson<ConversationSummary[]>(
 		`/api/conversations?projectId=${openProjectId}`
 	);
 	if (listRequest !== request) return;

@@ -127,6 +127,8 @@ export const conversations = pgTable('conversations', {
 		.notNull()
 		.references(() => projects.id, { onDelete: 'cascade' }),
 	title: text('title'),
+	// Empty means none was sent. Null means the chat is older than this column and used the default.
+	systemPrompt: text('system_prompt'),
 	judgeModelId: text('judge_model_id'),
 	createdAt: timestamp('created_at').defaultNow().notNull(),
 	updatedAt: timestamp('updated_at').defaultNow().notNull()

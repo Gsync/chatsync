@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import type { Conversation } from '$lib/types/database';
+	import type { ConversationSummary } from '$lib/types/database';
 	import {
 		loadConversation,
 		deleteConversation,
@@ -10,7 +10,7 @@
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 
 	interface Props {
-		conversation: Conversation;
+		conversation: ConversationSummary;
 	}
 
 	let { conversation }: Props = $props();
