@@ -101,8 +101,5 @@
 				</IconButton>
 			{/if}
 		</div>
-		<p class="mt-2 text-center text-xs text-fg-subtle">
-			AI models can make mistakes. Check important info.
-		</p>
 	</div>
 </div>

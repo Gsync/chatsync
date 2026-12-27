@@ -92,9 +92,6 @@
 			<div
 				class="flex w-fit flex-wrap items-center gap-x-2 gap-y-1 rounded-br-xl bg-raised px-3.5 py-2"
 			>
-				<div class="flex h-5 w-5 items-center justify-center rounded-full bg-accent-fg/15">
-					<Globe class="h-3 w-3 text-accent-fg" />
-				</div>
 				<span class="text-[13px] font-medium tracking-tight text-fg">
 					{lockedModelName}
 				</span>
