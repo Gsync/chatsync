@@ -13,6 +13,7 @@
 	import { showToast } from '$lib/components/ui/toast';
 	import { createProject, deleteProject, renameProject } from '$lib/services/projects';
 	import { getConversations, isProjectBusy } from '$lib/state/chatStore.svelte';
+	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
 	import ProjectNameForm from './ProjectNameForm.svelte';
 	import type { Project } from '$lib/types/database';
 	import { formatErrorForUi, type ApiClientError } from '$lib/utils/apiClient';
@@ -36,7 +37,11 @@
 		error = null;
 		targetId = project.id;
 		if (next === 'delete') {
-			deleteMessage = getDeleteMessage(project.name, getConversations().length);
+			deleteMessage = getDeleteMessage({
+				name: project.name,
+				chatCount: getConversations().length,
+				promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null
+			});
 		}
 		dialog = next;
 	}

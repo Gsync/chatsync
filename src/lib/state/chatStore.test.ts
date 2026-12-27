@@ -27,6 +27,7 @@ import {
 	hasChatStarted,
 	isPaneLocked,
 	isTurnUnsaved,
+	leavePlayground,
 	loadConversation,
 	openProject,
 	sendMessage as sendTurn,
@@ -653,6 +654,38 @@ describe('system prompt', () => {
 		openProject('p2', []);
 		expect(getQuestion()).toBeNull();
 		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
+	});
+});
+
+describe('opening the Prompts page', () => {
+	it('lets a finished turn save, and does not mark it unsaved', async () => {
+		const save = Promise.withResolvers<unknown>();
+		respondToSave(() => save.promise);
+		const turn = sendText('one');
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+		leavePlayground();
+		save.resolve({ ok: true, data: { id: 'saved-1' } });
+		await turn;
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(false);
+	});
+
+	it('stops replies, and leaves the turn unsaved', async () => {
+		const reply = Promise.withResolvers<void>();
+		send.mockImplementation(async (chat, message) => {
+			chat.status = 'streaming';
+			await answer(chat, message);
+			await reply.promise;
+			chat.status = 'ready';
+		});
+		const turn = sendText('one');
+		await vi.waitFor(() => expect(shownTexts(2)).toHaveLength(2));
+		const chat = getChatInstance(1)!;
+		leavePlayground();
+		expect(chat.stop).toHaveBeenCalledOnce();
+		reply.resolve();
+		await turn;
+		expect(savedTurns()).toEqual([]);
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
 	});
 });
 

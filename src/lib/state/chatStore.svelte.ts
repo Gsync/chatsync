@@ -12,6 +12,7 @@ import type {
 import type { ModelOption } from '$lib/types/models';
 import {
 	ask,
+	closePanel,
 	getChatSettings,
 	getInputValue,
 	getSystemPrompt,
@@ -484,6 +485,12 @@ export function stopAllStreaming(): void {
 	for (const paneId of getActivePaneIds()) {
 		chatInstances[paneId]?.stop();
 	}
+}
+
+// A finished turn may still be saving. Stopping it as well would mark a saved turn "Not saved".
+export function leavePlayground(): void {
+	closePanel();
+	if (getIsAnyLoading()) stopAllStreaming();
 }
 
 export function clearMessages(): void {

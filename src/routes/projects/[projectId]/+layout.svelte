@@ -1,21 +1,49 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
-	import { openProject, setAvailableModels, setModelsFailed } from '$lib/state/chatStore.svelte';
+	import PromptsPage from '$lib/components/feature/Prompts/PromptsPage.svelte';
+	import {
+		leavePlayground,
+		openProject,
+		setAvailableModels,
+		setModelsFailed
+	} from '$lib/state/chatStore.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
+	import { loadPrompts } from '$lib/state/prompts.svelte';
 	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
-	import { lastProjectCookie } from '$lib/utils/project';
+	import { lastProjectCookie, type ProjectSection } from '$lib/utils/project';
+
+	const PROMPTS_ROUTE = '/projects/[projectId]/prompts';
+	const SETTINGS_ROUTE = '/projects/[projectId]/settings';
 
 	let { data, children } = $props();
 
 	let projectId = $derived(data.project.id);
+	let section = $state<ProjectSection>(sectionOf(page.route.id));
+
+	function sectionOf(routeId: string | null): ProjectSection {
+		return routeId === PROMPTS_ROUTE ? 'prompts' : 'playground';
+	}
+
+	afterNavigate(({ to }) => {
+		const routeId = to?.route.id ?? null;
+		// Settings opens over the page it was opened from, and replies continue behind it.
+		if (routeId === SETTINGS_ROUTE) return;
+		section = sectionOf(routeId);
+		if (section === 'prompts') leavePlayground();
+	});
 
 	// Runs when another project opens, not when a refresh reloads this one: the store keeps the chat
 	// list current, and a refresh or another tab must not change the last project.
 	$effect(() => {
 		const id = projectId;
-		untrack(() => openProject(id, data.conversations));
+		untrack(() => {
+			openProject(id, data.conversations);
+			loadPrompts(id);
+		});
 		document.cookie = lastProjectCookie(id);
 		closeSidebarOnPhone();
 	});
@@ -46,7 +74,10 @@
 </svelte:head>
 
 <div class="flex h-screen bg-canvas">
-	<Sidebar user={data.user} project={data.project} projects={data.projects} />
-	<ChatWindow projectName={data.project.name} />
+	<Sidebar user={data.user} project={data.project} projects={data.projects} {section} />
+	<ChatWindow projectName={data.project.name} isVisible={section === 'playground'} />
+	{#if section === 'prompts'}
+		<PromptsPage project={data.project} />
+	{/if}
 </div>
 {@render children()}

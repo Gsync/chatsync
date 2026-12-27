@@ -6,6 +6,8 @@ export function lastProjectCookie(projectId: string): string {
 	return `${LAST_PROJECT_COOKIE}=${projectId}; path=/; max-age=${ONE_YEAR_IN_SECONDS}; samesite=lax`;
 }
 
+export type ProjectSection = 'playground' | 'prompts';
+
 const MAX_NAME_LENGTH = 60;
 
 export type NameResult = { ok: true; name: string } | { ok: false; message: string };
@@ -29,8 +31,23 @@ export function getDeleteBlockedReason(input: {
 	return input.isBusy ? 'Wait for all panes to finish.' : null;
 }
 
-export function getDeleteMessage(name: string, chatCount: number): string {
-	const chats = chatCount === 1 ? 'its 1 chat' : `its ${chatCount} chats`;
-	const subject = chatCount === 0 ? `"${name}"` : `"${name}" and ${chats}`;
+function countLabel(count: number, noun: string): string {
+	return `its ${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+// A prompt count of null means the prompts couldn't be loaded.
+export function getDeleteMessage(input: {
+	name: string;
+	chatCount: number;
+	promptCount: number | null;
+}): string {
+	const { name, chatCount, promptCount } = input;
+	const parts = [`"${name}"`];
+	if (chatCount > 0) parts.push(countLabel(chatCount, 'chat'));
+	if (promptCount === null) parts.push('any saved prompts');
+	else if (promptCount > 0) parts.push(countLabel(promptCount, 'prompt'));
+
+	const last = parts.pop()!;
+	const subject = parts.length > 0 ? `${parts.join(', ')} and ${last}` : last;
 	return `${subject} will be permanently deleted. This can't be undone.`;
 }

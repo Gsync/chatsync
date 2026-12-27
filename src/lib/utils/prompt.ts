@@ -1,3 +1,4 @@
+import type { Prompt } from '$lib/types/database';
 import { cleanText, isTextTooLong, TEXT_TOO_LONG } from './chatSettings';
 import { parseName } from './project';
 
@@ -5,6 +6,16 @@ export type PromptValues = { name: string; systemPrompt: string; userMessage: st
 export type PromptErrors = { name: string | null; text: string | null };
 export type PromptResult = { ok: true; values: PromptValues } | { ok: false; errors: PromptErrors };
 
+// What the prompt dialog opens with. Without a target, saving creates a prompt.
+export type PromptDraft = {
+	title: string;
+	projectId: string;
+	target: Prompt | null;
+	values: PromptValues;
+	isCopied: boolean;
+};
+
+export const EMPTY_PROMPT: PromptValues = { name: '', systemPrompt: '', userMessage: '' };
 export const PROMPT_NAME_TAKEN = 'This project already has a prompt with this name.';
 
 function findTextError(systemPrompt: string, userMessage: string): string | null {
