@@ -1,13 +1,21 @@
+import type { Prompt } from '$lib/types/database';
 import { cleanText, type ChatSettings } from '$lib/utils/chatSettings';
 import {
 	clearingLosesText,
 	clearSetup,
+	continueSetup,
 	describeSetup,
 	findInvalidField,
+	forgetPrompt,
 	isDefaultSetup,
+	isEdited,
 	losesSystemPrompt,
 	NEW_SETUP,
 	openChatSetup,
+	pickingLosesText,
+	pickPrompt,
+	takeSavedPrompt,
+	takeSentMessage,
 	type ChatSetup,
 	type SetupField
 } from '$lib/utils/chatSetup';
@@ -49,6 +57,54 @@ export function getInputValue(): string {
 
 export function setInputValue(message: string): void {
 	setup = { ...setup, message };
+}
+
+export function clearSentMessage(): void {
+	setup = takeSentMessage(setup);
+}
+
+export function getSelectedPrompt(): Prompt | null {
+	return setup.selected;
+}
+
+export function isPromptEdited(): boolean {
+	return isEdited(setup);
+}
+
+// beforePick runs only once the user has agreed to lose any text.
+export function choosePrompt(
+	prompt: Prompt | null,
+	{ focusAfter, beforePick }: { focusAfter?: HTMLElement; beforePick?: () => void } = {}
+): void {
+	const pick = () => {
+		beforePick?.();
+		fill(pickPrompt(setup, prompt));
+		openPanel();
+	};
+	if (!pickingLosesText(setup, prompt)) return pick();
+	ask({
+		title: 'Replace your current text?',
+		confirmLabel: 'Replace',
+		onConfirm: pick,
+		focusOnConfirm: focusAfter,
+		focusOnCancel: focusAfter
+	});
+}
+
+export function applySavedPrompt(
+	prompt: Prompt,
+	options: { hasStarted: boolean; keepsEdits: boolean }
+): void {
+	fill(takeSavedPrompt(setup, prompt, options));
+}
+
+export function forgetSelectedPrompt(id: string): void {
+	setup = forgetPrompt(setup, id);
+}
+
+export function continueInNewChat(): void {
+	const next = continueSetup(setup);
+	if (next !== setup) fill(next);
 }
 
 export function getChatSettings(): ChatSettings {

@@ -12,13 +12,14 @@ import type {
 import type { ModelOption } from '$lib/types/models';
 import {
 	ask,
+	clearSentMessage,
 	closePanel,
+	continueInNewChat,
 	getChatSettings,
 	getInputValue,
 	getSystemPrompt,
 	markSystemPromptSaved,
 	resetSetup,
-	setInputValue,
 	showChatSetup,
 	wouldLoseSystemPrompt
 } from '$lib/state/chatSetup.svelte';
@@ -301,6 +302,11 @@ export function getMessages(paneId: PaneId): ChatMessage[] {
 	return chatInstances[paneId]?.messages ?? [];
 }
 
+export function getFirstRequest(): string | null {
+	const first = getActivePaneIds().flatMap(getMessages)[0];
+	return first ? extractTextFromMessage(first) : null;
+}
+
 export function getIsLoading(paneId: PaneId): boolean {
 	return (
 		chatInstances[paneId]?.status === 'streaming' || chatInstances[paneId]?.status === 'submitted'
@@ -336,7 +342,7 @@ export async function sendMessage(): Promise<void> {
 	if (!getActivePaneIds().some((paneId) => selectedModels[paneId])) return;
 	clearErrors();
 
-	setInputValue('');
+	clearSentMessage();
 	lockActivePanes();
 	// Kept for the save, which can finish after the user has moved to another chat.
 	const settings = getChatSettings();
@@ -518,6 +524,7 @@ function clearChat(): void {
 	replaceUnlistedModels();
 	thirdPaneActive = false;
 	clearEvaluations();
+	continueInNewChat();
 }
 
 // Conversation state

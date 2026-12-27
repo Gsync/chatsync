@@ -1,46 +1,144 @@
+import type { Prompt } from '$lib/types/database';
 import { cleanText, DEFAULT_SYSTEM_PROMPT, isTextTooLong } from './chatSettings';
+
+type Texts = Pick<Prompt, 'systemPrompt' | 'userMessage'>;
 
 export type ChatSetup = {
 	systemPrompt: string;
 	message: string;
 	// The one last saved with a chat, so replacing it loses nothing.
 	savedSystemPrompt: string | null;
+	selected: Prompt | null;
+	// The texts last filled in from a saved prompt, or saved to one. Text that still matches is
+	// untouched.
+	filled: Texts;
 };
+
+const NOTHING_FILLED: Texts = { systemPrompt: DEFAULT_SYSTEM_PROMPT, userMessage: '' };
 
 export const NEW_SETUP: ChatSetup = {
 	systemPrompt: DEFAULT_SYSTEM_PROMPT,
 	message: '',
-	savedSystemPrompt: null
+	savedSystemPrompt: null,
+	selected: null,
+	filled: NOTHING_FILLED
 };
 
 export type SetupField = 'system-prompt';
 
+function isSystemPromptUntouched({ systemPrompt, filled }: ChatSetup): boolean {
+	return cleanText(systemPrompt) === filled.systemPrompt;
+}
+
+function isMessageUntouched({ message, filled }: ChatSetup): boolean {
+	return cleanText(message) === filled.userMessage;
+}
+
 export function losesSystemPrompt(setup: ChatSetup, next: string): boolean {
 	const current = cleanText(setup.systemPrompt);
-	if (!current) return false;
+	if (!current || isSystemPromptUntouched(setup)) return false;
 	return ![DEFAULT_SYSTEM_PROMPT, setup.savedSystemPrompt, next].includes(current);
 }
 
-export function clearSetup(setup: ChatSetup): ChatSetup {
-	return { ...setup, systemPrompt: DEFAULT_SYSTEM_PROMPT, message: '' };
+function losesMessage(setup: ChatSetup, next: string): boolean {
+	const current = cleanText(setup.message);
+	return current !== '' && current !== next && !isMessageUntouched(setup);
 }
 
-export function isDefaultSetup(setup: ChatSetup): boolean {
-	return cleanText(setup.systemPrompt) === DEFAULT_SYSTEM_PROMPT;
+// A prompt without a user message leaves the user's own message alone.
+export function pickingLosesText(setup: ChatSetup, prompt: Prompt | null): boolean {
+	const { systemPrompt, userMessage } = prompt ?? NOTHING_FILLED;
+	return (
+		losesSystemPrompt(setup, systemPrompt) ||
+		(userMessage !== '' && losesMessage(setup, userMessage))
+	);
+}
+
+export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
+	const { systemPrompt, userMessage } = prompt ?? NOTHING_FILLED;
+	const replacesMessage = userMessage !== '' || isMessageUntouched(setup);
+	return {
+		...setup,
+		systemPrompt,
+		message: replacesMessage ? userMessage : setup.message,
+		selected: prompt,
+		filled: { systemPrompt, userMessage }
+	};
+}
+
+export function clearSetup(setup: ChatSetup): ChatSetup {
+	return { ...pickPrompt(setup, null), message: '' };
 }
 
 export function clearingLosesText(setup: ChatSetup): boolean {
-	return cleanText(setup.message) !== '' || losesSystemPrompt(setup, DEFAULT_SYSTEM_PROMPT);
+	return losesMessage(setup, '') || losesSystemPrompt(setup, DEFAULT_SYSTEM_PROMPT);
+}
+
+export function isDefaultSetup(setup: ChatSetup): boolean {
+	return !setup.selected && cleanText(setup.systemPrompt) === DEFAULT_SYSTEM_PROMPT;
+}
+
+export function isEdited(setup: ChatSetup): boolean {
+	return setup.selected !== null && !isSystemPromptUntouched(setup);
 }
 
 // Empty when nothing is set, so the header button has no mark.
 export function describeSetup(setup: ChatSetup): string {
+	if (setup.selected) return setup.selected.name;
 	if (isDefaultSetup(setup)) return '';
 	return cleanText(setup.systemPrompt) ? 'Custom' : 'No system prompt';
 }
 
+export function takeSentMessage(setup: ChatSetup): ChatSetup {
+	return { ...setup, message: '', filled: { ...setup.filled, userMessage: '' } };
+}
+
+// Takes the latest saved system prompt, unless the user has changed theirs.
+export function continueSetup(setup: ChatSetup): ChatSetup {
+	if (!setup.selected || !isSystemPromptUntouched(setup)) return setup;
+	const { systemPrompt } = setup.selected;
+	return { ...setup, systemPrompt, filled: { ...setup.filled, systemPrompt } };
+}
+
 export function openChatSetup(setup: ChatSetup, systemPrompt: string): ChatSetup {
-	return { ...setup, systemPrompt, savedSystemPrompt: systemPrompt };
+	return {
+		systemPrompt,
+		message: isMessageUntouched(setup) ? '' : setup.message,
+		savedSystemPrompt: systemPrompt,
+		selected: null,
+		filled: { systemPrompt, userMessage: '' }
+	};
+}
+
+// For the selected prompt after a save. On the Prompts page the user didn't see the Playground's
+// text, so a system prompt they changed there is kept.
+export function takeSavedPrompt(
+	setup: ChatSetup,
+	prompt: Prompt,
+	{ hasStarted, keepsEdits }: { hasStarted: boolean; keepsEdits: boolean }
+): ChatSetup {
+	const takesSystemPrompt = !keepsEdits || isSystemPromptUntouched(setup);
+	// A chat that has started keeps its text. Counting it as untouched lets New chat load the new one.
+	const systemPrompt = hasStarted ? cleanText(setup.systemPrompt) : prompt.systemPrompt;
+	const next: ChatSetup = takesSystemPrompt
+		? { ...setup, systemPrompt, selected: prompt, filled: { ...setup.filled, systemPrompt } }
+		: { ...setup, selected: prompt };
+
+	const message = cleanText(setup.message);
+	const takesMessage = !hasStarted && message !== '' && isMessageUntouched(setup);
+	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
+	if (!takesMessage && !isMessageSaved) return next;
+	return {
+		...next,
+		message: prompt.userMessage,
+		filled: { ...next.filled, userMessage: prompt.userMessage }
+	};
+}
+
+// The text stays, and counts as the user's own.
+export function forgetPrompt(setup: ChatSetup, id: string): ChatSetup {
+	if (setup.selected?.id !== id) return setup;
+	return { ...setup, selected: null, filled: NOTHING_FILLED };
 }
 
 export function findInvalidField(setup: ChatSetup): SetupField | null {

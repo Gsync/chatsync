@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import Sidebar from '$lib/components/feature/Sidebar/Sidebar.svelte';
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
+	import ReplaceTextDialog from '$lib/components/feature/Chat/ReplaceTextDialog.svelte';
 	import PromptsPage from '$lib/components/feature/Prompts/PromptsPage.svelte';
 	import {
 		leavePlayground,
@@ -75,9 +76,11 @@
 
 <div class="flex h-screen bg-canvas">
 	<Sidebar user={data.user} project={data.project} projects={data.projects} {section} />
-	<ChatWindow projectName={data.project.name} isVisible={section === 'playground'} />
+	<ChatWindow project={data.project} isVisible={section === 'playground'} />
 	{#if section === 'prompts'}
 		<PromptsPage project={data.project} />
 	{/if}
 </div>
+<!-- Both pages can ask before replacing the Playground's text. -->
+<ReplaceTextDialog />
 {@render children()}

@@ -21,6 +21,7 @@
 		getLatestRun,
 		isDrawerOpen
 	} from '$lib/state/evaluation.svelte';
+	import type { Project } from '$lib/types/database';
 	import { getJudgeAvailability } from '$lib/utils/judgeAvailability';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
@@ -31,13 +32,12 @@
 	import InputArea from './InputArea.svelte';
 	import EvaluateButton from './EvaluateButton.svelte';
 	import EvaluationDrawer from './EvaluationDrawer.svelte';
-	import ReplaceTextDialog from './ReplaceTextDialog.svelte';
 	import SetupButton from './SetupButton.svelte';
 	import SetupPanel from './SetupPanel.svelte';
 
 	const PANEL_ID = 'setup-panel';
 
-	let { projectName, isVisible }: { projectName: string; isVisible: boolean } = $props();
+	let { project, isVisible }: { project: Project; isVisible: boolean } = $props();
 
 	let setupButton = $state<HTMLElement>();
 	let globalError = $derived(getGlobalError());
@@ -57,7 +57,7 @@
 </script>
 
 <main class="h-full min-w-0 flex-1 flex-col bg-canvas {isVisible ? 'flex' : 'hidden'}">
-	<PageHeader {projectName} title="Playground">
+	<PageHeader projectName={project.name} title="Playground">
 		<EvaluateButton {availability} />
 		<Button
 			variant="secondary"
@@ -111,7 +111,7 @@
 
 	<!-- The panel covers the panes only, so the message box stays in reach. -->
 	<div class="relative flex-1 overflow-hidden">
-		<SetupPanel id={PANEL_ID} trigger={setupButton} />
+		<SetupPanel id={PANEL_ID} projectId={project.id} trigger={setupButton} />
 		<SplitView paneCount={thirdPane ? 3 : 2}>
 			{#snippet left()}
 				<ChatPane paneId={1} />
@@ -131,8 +131,6 @@
 
 	<InputArea />
 </main>
-
-<ReplaceTextDialog />
 
 <!-- An evaluation can finish while the Prompts page is open. -->
 <Drawer

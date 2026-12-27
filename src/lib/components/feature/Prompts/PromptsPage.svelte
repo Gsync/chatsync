@@ -2,11 +2,20 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { showToast } from '$lib/components/ui/toast';
+	import {
+		choosePrompt,
+		forgetSelectedPrompt,
+		getSelectedPrompt,
+		applySavedPrompt
+	} from '$lib/state/chatSetup.svelte';
+	import { hasChatStarted, startNewChat } from '$lib/state/chatStore.svelte';
 	import { getPrompts, getPromptsStatus, removePrompt } from '$lib/state/prompts.svelte';
 	import type { Project, Prompt } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
@@ -36,6 +45,21 @@
 		};
 	}
 
+	function useInPlayground(prompt: Prompt) {
+		choosePrompt(prompt, {
+			beforePick: () => {
+				if (hasChatStarted()) startNewChat();
+				goto(resolve('/projects/[projectId]', { projectId: project.id }));
+			}
+		});
+	}
+
+	// Creating a prompt here doesn't select it.
+	function takeSaved(prompt: Prompt) {
+		if (getSelectedPrompt()?.id !== prompt.id) return;
+		applySavedPrompt(prompt, { hasStarted: hasChatStarted(), keepsEdits: true });
+	}
+
 	function askToDelete(prompt: Prompt) {
 		deleteError = null;
 		returnFocusTo = undefined;
@@ -51,6 +75,7 @@
 			deleteError = formatErrorForUi(result.error);
 			return;
 		}
+		forgetSelectedPrompt(deleting.id);
 		returnFocusTo = newPromptButton;
 		deleting = null;
 		showToast('Prompt deleted', 'success');
@@ -81,7 +106,7 @@
 						<th class="w-1/4 px-3 py-2 font-normal">Name</th>
 						<th class="px-3 py-2 font-normal">Prompt</th>
 						<th class="w-30 px-3 py-2 font-normal">Updated</th>
-						<th class="w-28 px-3 py-2"><span class="sr-only">Actions</span></th>
+						<th class="w-64 px-3 py-2"><span class="sr-only">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -93,7 +118,10 @@
 							</td>
 							<td class="px-3 py-2 text-fg-muted">{formatDay(prompt.updatedAt)}</td>
 							<td class="px-3 py-2">
-								<div class="flex justify-end gap-1">
+								<div class="flex items-center justify-end gap-1">
+									<Button variant="secondary" size="sm" onclick={() => useInPlayground(prompt)}>
+										Use in Playground
+									</Button>
 									<IconButton
 										size="sm"
 										onclick={() => openForm(prompt)}
@@ -125,7 +153,12 @@
 	</div>
 </main>
 
-<PromptDialog {draft} onClose={() => (draft = null)} />
+<PromptDialog
+	{draft}
+	onSaved={takeSaved}
+	onMissing={(prompt) => forgetSelectedPrompt(prompt.id)}
+	onClose={() => (draft = null)}
+/>
 
 <ConfirmDialog
 	open={deleting !== null}
