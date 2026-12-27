@@ -92,38 +92,7 @@
 		</div>
 	{/if}
 
-	<PromptPicker disabled={isLocked} />
-
-	<div class="flex min-h-45 flex-1 flex-col gap-1.5">
-		<label for="system-prompt" class="text-[13px] text-fg-muted">System prompt</label>
-		<Textarea
-			id="system-prompt"
-			bind:value={getSystemPrompt, setSystemPrompt}
-			readonly={isLocked}
-			placeholder="No system prompt"
-			aria-invalid={isTooLong}
-			aria-describedby={isTooLong ? 'system-prompt-error' : undefined}
-			class="min-h-0 flex-1"
-			{@attach (node) => {
-				systemPromptField = node;
-			}}
-		/>
-	</div>
-	{#if isTooLong}
-		<p id="system-prompt-error" role="alert" class="text-[13px] text-danger-fg">{TEXT_TOO_LONG}</p>
-	{/if}
-	<div class="flex shrink-0 gap-2">
-		<Button variant="secondary" onclick={() => openForm(null)} class="h-9">
-			Save as new prompt
-		</Button>
-		{#if selected}
-			<Button variant="secondary" onclick={() => openForm(selected)} class="h-9">
-				Update prompt
-			</Button>
-		{/if}
-	</div>
-
-	<div class="shrink-0 space-y-1.5 border-t border-line-subtle pt-3.5">
+	<div class="shrink-0 space-y-1.5 border-b border-line-subtle pb-3.5">
 		<div class="flex items-center gap-2">
 			<label for="temperature" class="flex-1 text-[13px] text-fg-muted">Temperature</label>
 			<div class="w-35">
@@ -155,6 +124,37 @@
 			0 to 2. Lower is more predictable. Higher is more varied. Applies to every model. Some models
 			ignore it.
 		</p>
+	</div>
+
+	<PromptPicker disabled={isLocked} />
+
+	<div class="flex min-h-45 flex-1 flex-col gap-1.5">
+		<label for="system-prompt" class="text-[13px] text-fg-muted">System prompt</label>
+		<Textarea
+			id="system-prompt"
+			bind:value={getSystemPrompt, setSystemPrompt}
+			readonly={isLocked}
+			placeholder="No system prompt"
+			aria-invalid={isTooLong}
+			aria-describedby={isTooLong ? 'system-prompt-error' : undefined}
+			class="min-h-0 flex-1"
+			{@attach (node) => {
+				systemPromptField = node;
+			}}
+		/>
+	</div>
+	{#if isTooLong}
+		<p id="system-prompt-error" role="alert" class="text-[13px] text-danger-fg">{TEXT_TOO_LONG}</p>
+	{/if}
+	<div class="flex shrink-0 gap-2">
+		<Button variant="secondary" onclick={() => openForm(null)} class="h-9">
+			Save as new prompt
+		</Button>
+		{#if selected}
+			<Button variant="secondary" onclick={() => openForm(selected)} class="h-9">
+				Update prompt
+			</Button>
+		{/if}
 	</div>
 </SidePanel>
 
