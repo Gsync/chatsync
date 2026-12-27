@@ -89,6 +89,12 @@
 			<Markdown md={content} {plugins} />
 		</div>
 
+		{#if message.metadata?.isTemperatureDropped}
+			<p class="mt-2 text-sm text-fg-muted">
+				This model doesn't support temperature, so its default was used.
+			</p>
+		{/if}
+
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-accent-fg">
 				{#if message.metadata.ttftMs !== undefined}

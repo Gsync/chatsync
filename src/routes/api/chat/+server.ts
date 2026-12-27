@@ -1,4 +1,4 @@
-import { streamText, convertToModelMessages, type UIMessage } from 'ai';
+import { streamText, convertToModelMessages, type CallWarning, type UIMessage } from 'ai';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
 import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import { describeReplyError } from '$lib/server/services/models/replyError';
@@ -21,6 +21,10 @@ function cancelOnDisconnect(response: Response, generation: AbortController): Re
 		}
 	});
 	return new Response(body, response);
+}
+
+function isTemperatureDropped(warnings: CallWarning[]): boolean {
+	return warnings.some((w) => w.type === 'unsupported' && w.feature === 'temperature');
 }
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -55,7 +59,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			requestId
 		});
 	}
-	const { systemPrompt } = parsed.settings;
+	const { systemPrompt, temperature } = parsed.settings;
 
 	const generation = new AbortController();
 	const signal = AbortSignal.any([request.signal, generation.signal]);
@@ -75,6 +79,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			model,
 			abortSignal: signal,
 			system: systemPrompt || undefined,
+			temperature: temperature ?? undefined,
 			messages: await convertToModelMessages(messages),
 			onChunk: () => {
 				if (ttftMs === null) {
@@ -88,10 +93,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 
 		const response = result.toUIMessageStreamResponse({
-			onError: describeReplyError,
+			onError: (error) => describeReplyError(error, temperature),
 			messageMetadata: ({ part }) => {
 				if (part.type === 'start') {
 					return { startTime };
+				}
+				if (part.type === 'start-step' && isTemperatureDropped(part.warnings)) {
+					return { isTemperatureDropped: true };
 				}
 				if (part.type === 'finish') {
 					return {

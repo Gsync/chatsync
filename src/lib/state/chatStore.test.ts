@@ -9,7 +9,9 @@ import {
 	getQuestion,
 	getSystemPrompt,
 	setInputValue,
-	setSystemPrompt
+	getTemperature,
+	setSystemPrompt,
+	setTemperature
 } from './chatSetup.svelte';
 import { getLatestRun } from './evaluation.svelte';
 import {
@@ -119,6 +121,7 @@ function lastUserMessageId(paneId: PaneId): string {
 async function sentBody(paneId: PaneId): Promise<{
 	modelId: string;
 	systemPrompt: string;
+	temperature: number | null;
 	messages: UIMessage[];
 }> {
 	const fetchSpy = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
@@ -163,8 +166,18 @@ async function loadTurns(...messages: ReturnType<typeof savedTurn>[]): Promise<v
 	await loadConversation('other');
 }
 
-function savedChat(chat: { systemPrompt?: string; messages?: ReturnType<typeof savedTurn>[] }) {
-	return { id: 'other', systemPrompt: DEFAULT_SYSTEM_PROMPT, messages: [], ...chat };
+function savedChat(chat: {
+	systemPrompt?: string;
+	temperature?: number;
+	messages?: ReturnType<typeof savedTurn>[];
+}) {
+	return {
+		id: 'other',
+		systemPrompt: DEFAULT_SYSTEM_PROMPT,
+		temperature: null,
+		messages: [],
+		...chat
+	};
 }
 
 function shownTexts(paneId: PaneId): string[] {
@@ -573,7 +586,7 @@ describe('system prompt', () => {
 		for (const paneId of [1, 2, 3] as PaneId[]) {
 			expect((await sentBody(paneId)).systemPrompt).toBe('Reply only in French');
 		}
-		expect(createdWith()).toEqual({ projectId: 'p1', systemPrompt: 'Reply only in French' });
+		expect(createdWith()).toMatchObject({ projectId: 'p1', systemPrompt: 'Reply only in French' });
 	});
 
 	it('is sent as none when it only has blank lines', async () => {
@@ -593,7 +606,7 @@ describe('system prompt', () => {
 		openProject('p2', []);
 		pending.resolve();
 		await earlier;
-		expect(createdWith()).toEqual({ projectId: 'p1', systemPrompt: 'Be brief.' });
+		expect(createdWith()).toMatchObject({ projectId: 'p1', systemPrompt: 'Be brief.' });
 		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
 
 		// The late save marked p1 as out of date, so let its list reload before the next test.
@@ -611,6 +624,22 @@ describe('system prompt', () => {
 		startNewChat();
 		expect(hasChatStarted()).toBe(false);
 		expect(getSystemPrompt()).toBe('Be brief.');
+	});
+
+	it('is joined by the temperature, which follows the same rules', async () => {
+		setTemperature(0.3);
+		await sendText('one');
+		await sendText('two');
+		expect((await sentBody(2)).temperature).toBe(0.3);
+		expect(createdWith()).toMatchObject({ temperature: 0.3 });
+
+		startNewChat();
+		expect(getTemperature()).toBe(0.3);
+		request.mockResolvedValue({ ok: true, data: savedChat({ temperature: 1.5 }) });
+		await loadConversation('other');
+		expect(getTemperature()).toBe(1.5);
+		openProject('p2', []);
+		expect(getTemperature()).toBeNull();
 	});
 
 	it('locks a saved chat that has no saved turns', async () => {
@@ -700,7 +729,8 @@ describe('leaving before a request finishes', () => {
 		await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
 		expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
 			projectId: 'p1',
-			systemPrompt: DEFAULT_SYSTEM_PROMPT
+			systemPrompt: DEFAULT_SYSTEM_PROMPT,
+			temperature: null
 		});
 
 		openProject('p2', [inOtherProject]);

@@ -99,12 +99,12 @@ describe('POST /api/conversations', () => {
 		expect(body.data).toEqual(conv);
 	});
 
-	it('saves the system prompt with the chat', async () => {
+	it('saves the system prompt and temperature with the chat', async () => {
 		vi.mocked(createConversation).mockResolvedValue({ id: 'c2' } as never);
-		const body = { projectId: 'p1', systemPrompt: 'Be brief.' };
+		const body = { projectId: 'p1', systemPrompt: 'Be brief.', temperature: 0.3 };
 		await listPOST(makeEvent({ request: makeJsonRequest(LIST_URL.href, body) }));
 		expect(createConversation).toHaveBeenCalledWith(
-			expect.objectContaining({ settings: { systemPrompt: 'Be brief.' } })
+			expect.objectContaining({ settings: { systemPrompt: 'Be brief.', temperature: 0.3 } })
 		);
 	});
 

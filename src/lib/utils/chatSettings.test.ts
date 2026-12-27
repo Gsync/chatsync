@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_SYSTEM_PROMPT, parseChatSettings, TEXT_TOO_LONG } from './chatSettings';
+import {
+	DEFAULT_SYSTEM_PROMPT,
+	parseChatSettings,
+	TEMPERATURE_INVALID,
+	TEXT_TOO_LONG
+} from './chatSettings';
 
 it.each([
 	['a missing prompt as the default', undefined, DEFAULT_SYSTEM_PROMPT],
@@ -10,7 +15,7 @@ it.each([
 ])('accepts %s', (_, systemPrompt, expected) => {
 	expect(parseChatSettings({ systemPrompt })).toEqual({
 		ok: true,
-		settings: { systemPrompt: expected }
+		settings: { systemPrompt: expected, temperature: null }
 	});
 });
 
@@ -19,4 +24,14 @@ it.each([
 	['a value that is not text', null, 'Invalid systemPrompt']
 ])('refuses %s', (_, systemPrompt, message) => {
 	expect(parseChatSettings({ systemPrompt })).toEqual({ ok: false, message });
+});
+
+it.each([undefined, null, 0, 0.35, 2])('accepts a temperature of %s', (temperature) => {
+	expect(parseChatSettings({ temperature })).toMatchObject({
+		settings: { temperature: temperature ?? null }
+	});
+});
+
+it.each([-0.1, 2.1, NaN, '1', {}])('refuses a temperature of %s', (temperature) => {
+	expect(parseChatSettings({ temperature })).toEqual({ ok: false, message: TEMPERATURE_INVALID });
 });

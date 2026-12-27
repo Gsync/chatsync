@@ -1,11 +1,20 @@
 import type { Prompt } from '$lib/types/database';
-import { cleanText, DEFAULT_SYSTEM_PROMPT, isTextTooLong } from './chatSettings';
+import {
+	cleanText,
+	DEFAULT_SYSTEM_PROMPT,
+	isTemperatureValid,
+	isTextTooLong,
+	type ChatSettings
+} from './chatSettings';
 
 type Texts = Pick<Prompt, 'systemPrompt' | 'userMessage'>;
 
 export type ChatSetup = {
 	systemPrompt: string;
 	message: string;
+	temperature: number | null;
+	// The field holds something that isn't a number, such as "1e".
+	isTemperatureUnreadable: boolean;
 	// The one last saved with a chat, so replacing it loses nothing.
 	savedSystemPrompt: string | null;
 	selected: Prompt | null;
@@ -19,12 +28,14 @@ const NOTHING_FILLED: Texts = { systemPrompt: DEFAULT_SYSTEM_PROMPT, userMessage
 export const NEW_SETUP: ChatSetup = {
 	systemPrompt: DEFAULT_SYSTEM_PROMPT,
 	message: '',
+	temperature: null,
+	isTemperatureUnreadable: false,
 	savedSystemPrompt: null,
 	selected: null,
 	filled: NOTHING_FILLED
 };
 
-export type SetupField = 'system-prompt';
+export type SetupField = 'system-prompt' | 'temperature';
 
 function isSystemPromptUntouched({ systemPrompt, filled }: ChatSetup): boolean {
 	return cleanText(systemPrompt) === filled.systemPrompt;
@@ -84,6 +95,12 @@ export function isEdited(setup: ChatSetup): boolean {
 
 // Empty when nothing is set, so the header button has no mark.
 export function describeSetup(setup: ChatSetup): string {
+	const { temperature } = setup;
+	const parts = [describePrompt(setup), temperature === null ? '' : `Temp ${temperature}`];
+	return parts.filter(Boolean).join(' · ');
+}
+
+function describePrompt(setup: ChatSetup): string {
 	if (setup.selected) return setup.selected.name;
 	if (isDefaultSetup(setup)) return '';
 	return cleanText(setup.systemPrompt) ? 'Custom' : 'No system prompt';
@@ -100,12 +117,16 @@ export function continueSetup(setup: ChatSetup): ChatSetup {
 	return { ...setup, systemPrompt, filled: { ...setup.filled, systemPrompt } };
 }
 
-export function openChatSetup(setup: ChatSetup, systemPrompt: string): ChatSetup {
+export function openChatSetup(
+	setup: ChatSetup,
+	{ systemPrompt, temperature }: ChatSettings
+): ChatSetup {
 	return {
+		...NEW_SETUP,
 		systemPrompt,
+		temperature,
 		message: isMessageUntouched(setup) ? '' : setup.message,
 		savedSystemPrompt: systemPrompt,
-		selected: null,
 		filled: { systemPrompt, userMessage: '' }
 	};
 }
@@ -142,5 +163,8 @@ export function forgetPrompt(setup: ChatSetup, id: string): ChatSetup {
 }
 
 export function findInvalidField(setup: ChatSetup): SetupField | null {
-	return isTextTooLong(setup.systemPrompt) ? 'system-prompt' : null;
+	if (isTextTooLong(setup.systemPrompt)) return 'system-prompt';
+	const { temperature, isTemperatureUnreadable } = setup;
+	const isInvalid = temperature !== null && !isTemperatureValid(temperature);
+	return isInvalid || isTemperatureUnreadable ? 'temperature' : null;
 }

@@ -47,6 +47,7 @@ export interface MessageMetadata {
 	totalLatencyMs?: number;
 	startTime?: number;
 	isError?: boolean;
+	isTemperatureDropped?: boolean;
 }
 
 type ChatMessage = UIMessage<MessageMetadata>;
@@ -619,7 +620,7 @@ function showConversation(conversation: ConversationWithMessages): void {
 	try {
 		stopAllStreaming();
 		currentConversationId = conversation.id;
-		showChatSetup(conversation.systemPrompt);
+		showChatSetup(conversation);
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
 		// Hydrate the latest evaluation

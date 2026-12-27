@@ -32,7 +32,7 @@ it('explains a chat that Ollama refuses because it is too long', async () => {
 
 	expect(chatBodies[0]).toMatchObject({ truncate: false, shift: false });
 	expect(chatBodies[0].options ?? {}).not.toHaveProperty('num_ctx');
-	expect(describeReplyError(errors[0])).toBe(
+	expect(describeReplyError(errors[0], 0.3)).toBe(
 		'This chat is too long for this model. Start a new chat. If this happens again, shorten the system prompt.'
 	);
 });
@@ -42,5 +42,14 @@ it.each([
 	['text', 'Rate limit reached', 'Rate limit reached'],
 	['an object from the provider', { message: 'Overloaded' }, '{"message":"Overloaded"}']
 ])("keeps the provider's words for %s", (_, error, expected) => {
-	expect(describeReplyError(error)).toBe(expected);
+	expect(describeReplyError(error, null)).toBe(expected);
+});
+
+it.each([
+	['Rate limit reached', 'Rate limit reached.'],
+	['Invalid temperature.', 'Invalid temperature.']
+])('adds a hint to "%s" when a temperature is set', (message, sentence) => {
+	expect(describeReplyError(new Error(message), 0)).toBe(
+		`${sentence} This model may not accept this temperature. Start a new chat to change it.`
+	);
 });

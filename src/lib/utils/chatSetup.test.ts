@@ -54,6 +54,31 @@ it.each([
 	expect(describeSetup(setup({ systemPrompt }))).toBe(expected);
 });
 
+it.each([
+	[{ temperature: 0.3 }, 'Temp 0.3'],
+	[{ temperature: 0, systemPrompt: 'Mine' }, 'Custom · Temp 0']
+])('describes a temperature', (changes, expected) => {
+	expect(describeSetup(setup(changes))).toBe(expected);
+});
+
+it.each([
+	[null, false, null],
+	[0, false, null],
+	[2, false, null],
+	[-0.1, false, 'temperature'],
+	[2.1, false, 'temperature'],
+	[null, true, 'temperature']
+])('checks a temperature of %s (unreadable: %s)', (temperature, unreadable, expected) => {
+	const changes = { temperature, isTemperatureUnreadable: unreadable };
+	expect(findInvalidField(setup(changes))).toBe(expected);
+});
+
+it('keeps the temperature when picking and clearing', () => {
+	const picked = pickPrompt(setup({ temperature: 0.3 }), BOTH);
+	expect(picked.temperature).toBe(0.3);
+	expect(clearSetup(picked).temperature).toBe(0.3);
+});
+
 it('finds a system prompt that is too long', () => {
 	expect(findInvalidField(setup({ systemPrompt: 'a'.repeat(20_000) }))).toBeNull();
 	expect(findInvalidField(setup({ systemPrompt: 'a'.repeat(20_001) }))).toBe('system-prompt');
@@ -186,10 +211,12 @@ it("makes the text the user's own when the selected prompt is deleted", () => {
 
 it('opening a chat deselects the prompt and removes only an untouched message', () => {
 	const picked = pickPrompt(NEW_SETUP, BOTH);
-	expect(openChatSetup(picked, 'Saved')).toMatchObject({
+	const saved = { systemPrompt: 'Saved', temperature: 0.3 };
+	expect(openChatSetup(picked, saved)).toMatchObject({
 		systemPrompt: 'Saved',
+		temperature: 0.3,
 		message: '',
 		selected: null
 	});
-	expect(openChatSetup({ ...picked, message: 'Mine' }, 'Saved').message).toBe('Mine');
+	expect(openChatSetup({ ...picked, message: 'Mine' }, saved).message).toBe('Mine');
 });

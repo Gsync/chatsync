@@ -51,6 +51,22 @@ export function setSystemPrompt(systemPrompt: string): void {
 	setup = { ...setup, systemPrompt };
 }
 
+export function getTemperature(): number | null {
+	return setup.temperature;
+}
+
+export function setTemperature(temperature: number | null): void {
+	setup = { ...setup, temperature };
+}
+
+export function isTemperatureUnreadable(): boolean {
+	return setup.isTemperatureUnreadable;
+}
+
+export function setTemperatureUnreadable(isTemperatureUnreadable: boolean): void {
+	setup = { ...setup, isTemperatureUnreadable };
+}
+
 export function getInputValue(): string {
 	return setup.message;
 }
@@ -108,7 +124,7 @@ export function continueInNewChat(): void {
 }
 
 export function getChatSettings(): ChatSettings {
-	return { systemPrompt: cleanText(setup.systemPrompt) };
+	return { systemPrompt: cleanText(setup.systemPrompt), temperature: setup.temperature };
 }
 
 export function getInvalidField(): SetupField | null {
@@ -166,9 +182,9 @@ export function markSystemPromptSaved(savedSystemPrompt: string): void {
 	setup = { ...setup, savedSystemPrompt };
 }
 
-export function showChatSetup(systemPrompt: string): void {
+export function showChatSetup(settings: ChatSettings): void {
 	panelOpen = false;
-	fill(openChatSetup(setup, systemPrompt));
+	fill(openChatSetup(setup, settings));
 }
 
 export function wouldLoseSystemPrompt(next: string): boolean {

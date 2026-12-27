@@ -2,6 +2,7 @@
 	import Lock from '@lucide/svelte/icons/lock';
 	import PromptDialog from '$lib/components/feature/Prompts/PromptDialog.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import Input from '$lib/components/ui/Input.svelte';
 	import SidePanel from '$lib/components/ui/SidePanel.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import {
@@ -12,13 +13,17 @@
 		getInvalidField,
 		getSelectedPrompt,
 		getSystemPrompt,
+		getTemperature,
 		isPanelOpen,
+		isTemperatureUnreadable,
 		setSystemPrompt,
+		setTemperature,
+		setTemperatureUnreadable,
 		applySavedPrompt
 	} from '$lib/state/chatSetup.svelte';
 	import { getFirstRequest, hasChatStarted, startNewChat } from '$lib/state/chatStore.svelte';
 	import type { Prompt } from '$lib/types/database';
-	import { cleanText, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
+	import { cleanText, TEMPERATURE_INVALID, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
 	import type { PromptDraft } from '$lib/utils/prompt';
 	import PromptPicker from './PromptPicker.svelte';
 
@@ -35,11 +40,19 @@
 
 	let isLocked = $derived(hasChatStarted());
 	let isTooLong = $derived(getInvalidField() === 'system-prompt');
+	let isTemperatureInvalid = $derived(getInvalidField() === 'temperature');
 	let systemPromptField: HTMLTextAreaElement | undefined;
+	let temperatureField: HTMLInputElement | undefined;
 
 	$effect(() => {
 		getFillCount();
 		if (isPanelOpen() && systemPromptField) systemPromptField.scrollTop = 0;
+	});
+
+	// Text such as "1e" counts as no value, so binding alone wouldn't remove it when a chat opens.
+	$effect(() => {
+		const isEmpty = getTemperature() === null && !isTemperatureUnreadable();
+		if (isEmpty && temperatureField) temperatureField.value = '';
 	});
 
 	// With a prompt selected, its own message is used, so test data in the message box stays out.
@@ -108,6 +121,40 @@
 				Update prompt
 			</Button>
 		{/if}
+	</div>
+
+	<div class="shrink-0 space-y-1.5 border-t border-line-subtle pt-3.5">
+		<div class="flex items-center gap-2">
+			<label for="temperature" class="flex-1 text-[13px] text-fg-muted">Temperature</label>
+			<div class="w-35">
+				<Input
+					id="temperature"
+					type="number"
+					min="0"
+					max="2"
+					step="0.1"
+					placeholder="Model default"
+					bind:value={getTemperature, setTemperature}
+					oninput={(event) => setTemperatureUnreadable(event.currentTarget.validity.badInput)}
+					readonly={isLocked}
+					aria-invalid={isTemperatureInvalid}
+					aria-describedby="temperature-help {isTemperatureInvalid ? 'temperature-error' : ''}"
+					class="read-only:bg-canvas"
+					{@attach (node: HTMLInputElement) => {
+						temperatureField = node;
+					}}
+				/>
+			</div>
+		</div>
+		{#if isTemperatureInvalid}
+			<p id="temperature-error" role="alert" class="text-[13px] text-danger-fg">
+				{TEMPERATURE_INVALID}
+			</p>
+		{/if}
+		<p id="temperature-help" class="text-[13px] text-fg-muted">
+			0 to 2. Lower is more predictable. Higher is more varied. Applies to every model. Some models
+			ignore it.
+		</p>
 	</div>
 </SidePanel>
 

@@ -319,6 +319,45 @@ describe('system prompt', () => {
 	});
 });
 
+describe('temperature', () => {
+	const toUIMessageStreamResponse = vi.fn();
+	const messages = [{ role: 'user', content: 'hi' }];
+
+	beforeEach(() => {
+		toUIMessageStreamResponse.mockReset().mockReturnValue(new Response('stream'));
+		vi.mocked(streamText).mockReset();
+		vi.mocked(streamText).mockReturnValue({ toUIMessageStreamResponse } as never);
+	});
+
+	it.each([
+		[0.3, 0.3],
+		[null, undefined],
+		[undefined, undefined]
+	])('of %s is sent as %s', async (temperature, sent) => {
+		await POST(makeEvent({ modelId: 'deepseek:chat', messages, temperature }));
+		expect(vi.mocked(streamText).mock.lastCall![0].temperature).toBe(sent);
+	});
+
+	it('is refused outside the range', async () => {
+		const response = await POST(
+			makeEvent({ modelId: 'deepseek:chat', messages, temperature: 2.1 })
+		);
+		expect(response.status).toBe(400);
+		expect(streamText).not.toHaveBeenCalled();
+	});
+
+	it('is reported to the pane when the AI SDK leaves it out', async () => {
+		await POST(makeEvent({ modelId: 'deepseek:chat', messages, temperature: 1 }));
+		const { messageMetadata } = toUIMessageStreamResponse.mock.lastCall![0];
+		const step = (warnings: object[]) =>
+			messageMetadata({ part: { type: 'start-step', warnings } });
+		expect(step([{ type: 'unsupported', feature: 'temperature' }])).toEqual({
+			isTemperatureDropped: true
+		});
+		expect(step([{ type: 'unsupported', feature: 'topK' }])).toBeUndefined();
+	});
+});
+
 describe('isOllamaConnectionError detection', () => {
 	it('detects ECONNREFUSED in error code', async () => {
 		const originalFetch = globalThis.fetch;

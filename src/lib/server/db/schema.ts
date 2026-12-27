@@ -7,6 +7,7 @@ import {
 	jsonb,
 	boolean,
 	check,
+	doublePrecision,
 	unique,
 	uniqueIndex
 } from 'drizzle-orm/pg-core';
@@ -130,6 +131,8 @@ export const conversations = pgTable('conversations', {
 	title: text('title'),
 	// Empty means none was sent. Null means the chat is older than this column and used the default.
 	systemPrompt: text('system_prompt'),
+	// Null means the model's own default.
+	temperature: doublePrecision('temperature'),
 	judgeModelId: text('judge_model_id'),
 	createdAt: timestamp('created_at').defaultNow().notNull(),
 	updatedAt: timestamp('updated_at').defaultNow().notNull()
