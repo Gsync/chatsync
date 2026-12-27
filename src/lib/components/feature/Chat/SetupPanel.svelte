@@ -25,6 +25,7 @@
 	import type { Prompt } from '$lib/types/database';
 	import { cleanText, TEMPERATURE_INVALID, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
 	import type { PromptDraft } from '$lib/utils/prompt';
+	import { untrack } from 'svelte';
 	import PromptPicker from './PromptPicker.svelte';
 
 	interface Props {
@@ -50,8 +51,10 @@
 	});
 
 	// Text such as "1e" counts as no value, so binding alone wouldn't remove it when a chat opens.
+	// Runs only on a fill: while typing, the value turns null before the text is marked unreadable.
 	$effect(() => {
-		const isEmpty = getTemperature() === null && !isTemperatureUnreadable();
+		getFillCount();
+		const isEmpty = untrack(() => getTemperature() === null && !isTemperatureUnreadable());
 		if (isEmpty && temperatureField) temperatureField.value = '';
 	});
 

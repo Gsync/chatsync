@@ -84,6 +84,8 @@
 				id="prompt-name"
 				bind:value={name}
 				autocomplete="off"
+				readonly={saving}
+				class="read-only:bg-canvas"
 				aria-invalid={errors.name !== null}
 				aria-describedby={errors.name ? 'prompt-name-error' : undefined}
 				{@attach focusOnOpen}
@@ -101,6 +103,7 @@
 				<Textarea
 					id="prompt-system"
 					bind:value={systemPrompt}
+					readonly={saving}
 					placeholder="No system prompt"
 					aria-describedby={errors.text ? 'prompt-text-error' : undefined}
 					class="min-h-0 flex-1"
@@ -111,6 +114,7 @@
 				<Textarea
 					id="prompt-message"
 					bind:value={userMessage}
+					readonly={saving}
 					aria-describedby="{draft.isCopied ? 'prompt-message-note' : ''} {errors.text
 						? 'prompt-text-error'
 						: ''}"
