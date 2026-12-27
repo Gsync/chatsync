@@ -25,7 +25,7 @@ const OVER_LIMIT_ADVICE: Record<JudgeKind, string> = {
 	cloud: 'Start a new chat.'
 };
 
-// Used when the system prompt alone is too long, because a new chat keeps it.
+// Used when the system prompt alone is too long, because a new chat with the same one is too long as well.
 const LONG_SYSTEM_PROMPT_ADVICE: Record<JudgeKind, string> = {
 	local: `${SYSTEM_PROMPT_ADVICE} ${CLOUD_JUDGE_ADVICE}`,
 	cloud: SYSTEM_PROMPT_ADVICE

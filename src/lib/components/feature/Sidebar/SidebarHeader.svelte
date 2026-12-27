@@ -4,12 +4,12 @@
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { closeSidebarOnPhone, toggleSidebar } from '$lib/state/sidebar.svelte';
-	import { startNewChat } from '$lib/state/chatStore.svelte';
+	import { requestNewChat } from '$lib/state/chatStore.svelte';
 
 	let { showNewChat }: { showNewChat: boolean } = $props();
 
 	function handleNewChat() {
-		startNewChat();
+		requestNewChat();
 		closeSidebarOnPhone();
 	}
 </script>

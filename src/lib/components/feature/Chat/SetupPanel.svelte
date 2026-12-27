@@ -21,7 +21,11 @@
 		setTemperatureUnreadable,
 		applySavedPrompt
 	} from '$lib/state/chatSetup.svelte';
-	import { getFirstRequest, hasChatStarted, startNewChat } from '$lib/state/chatStore.svelte';
+	import {
+		getFirstRequest,
+		hasChatStarted,
+		startNewChatWithSameSetup
+	} from '$lib/state/chatStore.svelte';
 	import type { Prompt } from '$lib/types/database';
 	import { cleanText, TEMPERATURE_INVALID, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
 	import type { PromptDraft } from '$lib/utils/prompt';
@@ -79,7 +83,7 @@
 	}
 
 	function unlock() {
-		startNewChat();
+		startNewChatWithSameSetup();
 		systemPromptField?.focus();
 	}
 </script>

@@ -8,6 +8,7 @@ import {
 	describeSetup,
 	findInvalidField,
 	forgetPrompt,
+	isDefaultSetup,
 	isEdited,
 	losesSystemPrompt,
 	NEW_SETUP,
@@ -73,10 +74,16 @@ it.each([
 	expect(findInvalidField(setup(changes))).toBe(expected);
 });
 
-it('keeps the temperature when picking and clearing', () => {
+it('keeps the temperature when picking, and resets it when clearing', () => {
 	const picked = pickPrompt(setup({ temperature: 0.3 }), BOTH);
 	expect(picked.temperature).toBe(0.3);
-	expect(clearSetup(picked).temperature).toBe(0.3);
+	expect(clearSetup(picked).temperature).toBeNull();
+});
+
+it('can be cleared when only the temperature is set', () => {
+	expect(isDefaultSetup(NEW_SETUP)).toBe(true);
+	expect(isDefaultSetup(setup({ temperature: 0 }))).toBe(false);
+	expect(isDefaultSetup(setup({ isTemperatureUnreadable: true }))).toBe(false);
 });
 
 it('finds a system prompt that is too long', () => {

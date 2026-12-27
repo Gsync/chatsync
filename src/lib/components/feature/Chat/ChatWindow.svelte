@@ -10,7 +10,7 @@
 		getSavedChatTexts,
 		isThirdPaneActive,
 		setThirdPaneActive,
-		startNewChat,
+		requestNewChat,
 		canToggleThirdPane
 	} from '$lib/state/chatStore.svelte';
 	import {
@@ -101,7 +101,7 @@
 			<p>{availability.warning}</p>
 			<button
 				type="button"
-				onclick={startNewChat}
+				onclick={requestNewChat}
 				class="cursor-pointer font-semibold underline underline-offset-3"
 			>
 				New chat

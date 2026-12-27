@@ -14,6 +14,7 @@ import {
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	startSetup,
 	takeSavedPrompt,
 	takeSentMessage,
 	type ChatSetup,
@@ -116,6 +117,10 @@ export function applySavedPrompt(
 
 export function forgetSelectedPrompt(id: string): void {
 	setup = forgetPrompt(setup, id);
+}
+
+export function startNewSetup(): void {
+	fill(startSetup(setup));
 }
 
 export function continueInNewChat(): void {

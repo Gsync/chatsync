@@ -16,7 +16,7 @@
 		getCurrentConversationId,
 		getIsTurnInProgress,
 		getTurnMessageIds,
-		startNewChat
+		requestNewChat
 	} from '$lib/state/chatStore.svelte';
 	import {
 		getJudgePickerNotes,
@@ -93,7 +93,7 @@
 <div class="flex flex-wrap items-center justify-end gap-2">
 	{#if availability.blockedReason && !evaluating}
 		<p class="max-w-80 text-xs text-fg-muted">{availability.blockedReason}</p>
-		<Button variant="ghost" onclick={startNewChat} class="h-10 shrink-0">New chat</Button>
+		<Button variant="ghost" onclick={requestNewChat} class="h-10 shrink-0">New chat</Button>
 	{:else if note}
 		<p class="max-w-80 text-xs text-fg-muted">{note}</p>
 	{/if}

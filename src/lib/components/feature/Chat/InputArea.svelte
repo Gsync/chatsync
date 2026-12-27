@@ -24,7 +24,7 @@
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 
-	const CLEAR_LABEL = 'Clear prompt and message';
+	const CLEAR_LABEL = 'Clear prompt, temperature and message';
 
 	let inputValue = $derived(getInputValue());
 	let isLoading = $derived(getIsAnyLoading());

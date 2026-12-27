@@ -35,7 +35,9 @@ import {
 	sendMessage as sendTurn,
 	setAvailableModels,
 	setThirdPaneActive,
+	requestNewChat,
 	startNewChat,
+	startNewChatWithSameSetup,
 	stopAllStreaming,
 	type PaneId
 } from './chatStore.svelte';
@@ -614,14 +616,14 @@ describe('system prompt', () => {
 		await vi.waitFor(() => expect(getConversations()).toHaveLength(1));
 	});
 
-	it('locks on the first send, even when it fails, and a new chat keeps the text', async () => {
+	it('locks on the first send, even when it fails, and the panel starts a new chat with the same text', async () => {
 		setSystemPrompt('Be brief.');
 		expect(hasChatStarted()).toBe(false);
 		send.mockImplementation(fail);
 		await sendText('one');
 		expect(hasChatStarted()).toBe(true);
 
-		startNewChat();
+		startNewChatWithSameSetup();
 		expect(hasChatStarted()).toBe(false);
 		expect(getSystemPrompt()).toBe('Be brief.');
 	});
@@ -633,13 +635,37 @@ describe('system prompt', () => {
 		expect((await sentBody(2)).temperature).toBe(0.3);
 		expect(createdWith()).toMatchObject({ temperature: 0.3 });
 
-		startNewChat();
+		startNewChatWithSameSetup();
 		expect(getTemperature()).toBe(0.3);
+		startNewChat();
+		expect(getTemperature()).toBeNull();
 		request.mockResolvedValue({ ok: true, data: savedChat({ temperature: 1.5 }) });
 		await loadConversation('other');
 		expect(getTemperature()).toBe(1.5);
 		openProject('p2', []);
 		expect(getTemperature()).toBeNull();
+	});
+
+	it('goes back to the default in a new chat, without asking when it was saved', async () => {
+		setSystemPrompt('Be brief.');
+		await sendText('one');
+		requestNewChat();
+		expect(getQuestion()).toBeNull();
+		expect(hasChatStarted()).toBe(false);
+		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
+	});
+
+	it('asks before a new chat would lose text, and Cancel keeps everything', () => {
+		setSystemPrompt('My draft');
+		setInputValue('my message');
+		requestNewChat();
+		answerQuestion(false);
+		expect(getSystemPrompt()).toBe('My draft');
+
+		requestNewChat();
+		answerQuestion(true);
+		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
+		expect(getInputValue()).toBe('my message');
 	});
 
 	it('locks a saved chat that has no saved turns', async () => {

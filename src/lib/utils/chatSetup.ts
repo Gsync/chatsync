@@ -78,7 +78,7 @@ export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 }
 
 export function clearSetup(setup: ChatSetup): ChatSetup {
-	return { ...pickPrompt(setup, null), message: '' };
+	return { ...startSetup(setup), message: '' };
 }
 
 export function clearingLosesText(setup: ChatSetup): boolean {
@@ -86,7 +86,7 @@ export function clearingLosesText(setup: ChatSetup): boolean {
 }
 
 export function isDefaultSetup(setup: ChatSetup): boolean {
-	return !setup.selected && cleanText(setup.systemPrompt) === DEFAULT_SYSTEM_PROMPT;
+	return describeSetup(setup) === '' && !setup.isTemperatureUnreadable;
 }
 
 export function isEdited(setup: ChatSetup): boolean {
@@ -102,12 +102,18 @@ export function describeSetup(setup: ChatSetup): string {
 
 function describePrompt(setup: ChatSetup): string {
 	if (setup.selected) return setup.selected.name;
-	if (isDefaultSetup(setup)) return '';
-	return cleanText(setup.systemPrompt) ? 'Custom' : 'No system prompt';
+	const systemPrompt = cleanText(setup.systemPrompt);
+	if (systemPrompt === DEFAULT_SYSTEM_PROMPT) return '';
+	return systemPrompt ? 'Custom' : 'No system prompt';
 }
 
 export function takeSentMessage(setup: ChatSetup): ChatSetup {
 	return { ...setup, message: '', filled: { ...setup.filled, userMessage: '' } };
+}
+
+// Back to the defaults, except a message the user typed.
+export function startSetup(setup: ChatSetup): ChatSetup {
+	return { ...pickPrompt(setup, null), temperature: null, isTemperatureUnreadable: false };
 }
 
 // Takes the latest saved system prompt, unless the user has changed theirs.

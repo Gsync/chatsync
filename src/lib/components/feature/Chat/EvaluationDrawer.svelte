@@ -18,7 +18,7 @@
 		getAvailableModels,
 		getIsTurnInProgress,
 		getTurnMessageIds,
-		startNewChat
+		requestNewChat
 	} from '$lib/state/chatStore.svelte';
 	import {
 		getJudgePickerNotes,
@@ -235,7 +235,7 @@
 				<p class="py-2">{availability.blockedReason}</p>
 				<button
 					type="button"
-					onclick={startNewChat}
+					onclick={requestNewChat}
 					class="min-h-11 cursor-pointer font-semibold underline underline-offset-3"
 				>
 					New chat

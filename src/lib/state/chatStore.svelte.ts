@@ -21,6 +21,7 @@ import {
 	markSystemPromptSaved,
 	resetSetup,
 	showChatSetup,
+	startNewSetup,
 	wouldLoseSystemPrompt
 } from '$lib/state/chatSetup.svelte';
 import {
@@ -29,7 +30,7 @@ import {
 	setLatestRun
 } from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
-import type { ChatSettings } from '$lib/utils/chatSettings';
+import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSettings';
 import type { ChatTexts } from '$lib/utils/evaluationLimit';
 import {
 	generateLocalId,
@@ -509,6 +510,20 @@ export function clearMessages(): void {
 export function startNewChat(): void {
 	currentView = Symbol();
 	clearChat();
+	startNewSetup();
+}
+
+export function requestNewChat(): void {
+	currentView = Symbol();
+	if (!wouldLoseSystemPrompt(DEFAULT_SYSTEM_PROMPT)) return startNewChat();
+	ask({ title: 'Clear your system prompt?', confirmLabel: 'Clear', onConfirm: startNewChat });
+}
+
+// For the settings panel, where the user can see the setup and wants to change it.
+export function startNewChatWithSameSetup(): void {
+	currentView = Symbol();
+	clearChat();
+	continueInNewChat();
 }
 
 function clearChat(): void {
@@ -525,7 +540,6 @@ function clearChat(): void {
 	replaceUnlistedModels();
 	thirdPaneActive = false;
 	clearEvaluations();
-	continueInNewChat();
 }
 
 // Conversation state
@@ -720,5 +734,7 @@ export async function deleteConversation(id: string): Promise<void> {
 	// The waiting answer may still list the deleted chat, so ask again.
 	else if (listRequest) fetchConversations();
 	// Not startNewChat(), which would also cancel a chat the user has since asked to open.
-	if (currentConversationId === id) clearChat();
+	if (currentConversationId !== id) return;
+	clearChat();
+	startNewSetup();
 }
