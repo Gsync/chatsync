@@ -1,5 +1,6 @@
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { generateTitle, getConversation, saveTurn } from '$lib/server/services/conversation';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import type { ReplyPayload } from '$lib/types/database';
 import type { RequestHandler } from './$types';
 
@@ -59,7 +60,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			try {
 				await generateTitle(params.id, userId);
 			} catch (e) {
-				console.error(`[${requestId}] Failed to generate title:`, e);
+				console.error(`[${requestId}] Failed to generate title: ${summarizeError(e)}`);
 			}
 		}
 
@@ -69,7 +70,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			requestId
 		});
 	} catch (e) {
-		console.error(`[${requestId}] Failed to add message:`, e);
+		console.error(`[${requestId}] Failed to add message: ${summarizeError(e)}`);
 		return apiFail('INTERNAL', 'Failed to add message', {
 			status: 500,
 			headers: { 'x-request-id': requestId },

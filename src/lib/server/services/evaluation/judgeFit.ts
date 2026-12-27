@@ -1,5 +1,7 @@
 import { getLmStudioContext, getOllamaMaxContext } from '$lib/server/services/models/contextSize';
 import {
+	CLOUD_JUDGE_ADVICE,
+	SYSTEM_PROMPT_ADVICE,
 	checkLimit,
 	estimateTokens,
 	formatLimit,
@@ -23,8 +25,15 @@ const OVER_LIMIT_ADVICE: Record<JudgeKind, string> = {
 	cloud: 'Start a new chat.'
 };
 
+// Used when the system prompt alone is too long, because a new chat keeps it.
+const LONG_SYSTEM_PROMPT_ADVICE: Record<JudgeKind, string> = {
+	local: `${SYSTEM_PROMPT_ADVICE} ${CLOUD_JUDGE_ADVICE}`,
+	cloud: SYSTEM_PROMPT_ADVICE
+};
+
 export async function fitJudge(input: {
 	prompt: string;
+	promptWithoutTurns: string;
 	judgeModelId: string;
 	limits: EvalLimits;
 	signal: AbortSignal;
@@ -33,11 +42,16 @@ export async function fitJudge(input: {
 	const limit = input.limits[kind];
 	const inputTokens = estimateTokens(input.prompt);
 
+	const fixedTokens = estimateTokens(input.promptWithoutTurns);
+	const isOverWithoutTurns = (size: number): boolean =>
+		checkLimit({ inputTokens: fixedTokens, kind, limit: size }).status === 'over';
+
 	const { needed, status } = checkLimit({ inputTokens, kind, limit });
 	if (status === 'over') {
+		const advice = isOverWithoutTurns(limit) ? LONG_SYSTEM_PROMPT_ADVICE : OVER_LIMIT_ADVICE;
 		return {
 			ok: false,
-			message: `${overLimitMessage({ needed, limit, kind })} ${OVER_LIMIT_ADVICE[kind]}`
+			message: `${overLimitMessage({ needed, limit, kind })} ${advice[kind]}`
 		};
 	}
 
@@ -45,9 +59,12 @@ export async function fitJudge(input: {
 	const contextSize = Math.min(maximum ?? limit, limit);
 	const modelCheck = checkLimit({ inputTokens, kind, limit: contextSize });
 	if (modelCheck.status === 'over') {
+		const alternative = isOverWithoutTurns(contextSize)
+			? 'shorten the system prompt in a new chat'
+			: 'start a new chat';
 		const message = input.judgeModelId.startsWith(LMSTUDIO_PREFIX)
 			? `This model is loaded with ${formatLimit(contextSize)} tokens, but this chat needs about ${formatNeeded(needed)}. Reload it in LM Studio with a larger context.`
-			: `${input.judgeModelId.slice(OLLAMA_PREFIX.length)} can hold ${formatLimit(contextSize)} tokens, but this chat needs about ${formatNeeded(modelCheck.needed)}. Choose another judge or start a new chat.`;
+			: `${input.judgeModelId.slice(OLLAMA_PREFIX.length)} can hold ${formatLimit(contextSize)} tokens, but this chat needs about ${formatNeeded(modelCheck.needed)}. Choose another judge or ${alternative}.`;
 		return { ok: false, message };
 	}
 

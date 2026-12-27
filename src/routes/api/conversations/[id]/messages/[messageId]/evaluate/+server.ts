@@ -1,7 +1,6 @@
 import { generateObject, generateText, type LanguageModel } from 'ai';
 import type { ZodType } from 'zod';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
-import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
 import { getConversation } from '$lib/server/services/conversation';
 import { getEvalLimits, getUserRubric, addEvaluation } from '$lib/server/services/evaluation';
 import {
@@ -162,7 +161,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			new Map(panes.map(({ ref, response }) => [response.modelId, ref]))
 		);
 
-		const prompt = buildJudgePrompt({ systemInstructions: CHAT_SYSTEM_PROMPT, turns, rubric });
+		const systemInstructions = conversation.systemPrompt;
+		const prompt = buildJudgePrompt({ systemInstructions, turns, rubric });
+		const promptWithoutTurns = buildJudgePrompt({ systemInstructions, turns: [], rubric });
 
 		const schema = buildJudgeResultSchema(
 			panes.map(({ ref }) => ref),
@@ -176,7 +177,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			generation.signal,
 			AbortSignal.timeout(JUDGE_TIMEOUT_MS)
 		]);
-		const fit = await fitJudge({ prompt, judgeModelId, limits, signal });
+		const fit = await fitJudge({ prompt, promptWithoutTurns, judgeModelId, limits, signal });
 		if (!fit.ok) {
 			return apiFail('BAD_REQUEST', fit.message, {
 				status: 400,

@@ -1,5 +1,7 @@
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { createConversation, listConversations } from '$lib/server/services/conversation';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
+import { parseChatSettings } from '$lib/utils/chatSettings';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ request, url, locals }) => {
@@ -33,17 +35,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		if (!body?.projectId || typeof body.projectId !== 'string') {
 			return apiFail('BAD_REQUEST', 'Missing projectId', { status: 400, headers, requestId });
 		}
+		const parsed = parseChatSettings(body);
+		if (!parsed.ok) {
+			return apiFail('BAD_REQUEST', parsed.message, { status: 400, headers, requestId });
+		}
 		const conversation = await createConversation({
 			projectId: body.projectId,
 			userId: locals.user!.id,
-			title: body.title
+			title: body.title,
+			settings: parsed.settings
 		});
 		if (!conversation) {
 			return apiFail('NOT_FOUND', 'Project not found', { status: 404, headers, requestId });
 		}
 		return apiOk(conversation, { status: 201, headers, requestId });
 	} catch (error) {
-		console.error(`[${requestId}] Failed to create conversation:`, error);
+		console.error(`[${requestId}] Failed to create conversation: ${summarizeError(error)}`);
 		return apiFail('INTERNAL', 'Failed to create conversation', {
 			status: 500,
 			headers,

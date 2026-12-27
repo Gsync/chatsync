@@ -65,7 +65,9 @@
 {#if isUser}
 	<div class="flex justify-end">
 		<div class="max-w-[85%]">
-			<div class="inline-block rounded-2xl bg-accent px-4 py-2 text-white">
+			<div
+				class="inline-block rounded-2xl bg-accent px-4 py-2 wrap-anywhere whitespace-pre-wrap text-white"
+			>
 				{content}
 			</div>
 			{#if isUnsaved}
@@ -86,6 +88,12 @@
 		<div class="prose prose-base max-w-none text-fg-muted prose-invert">
 			<Markdown md={content} {plugins} />
 		</div>
+
+		{#if message.metadata?.isTemperatureDropped}
+			<p class="mt-2 text-sm text-fg-muted">
+				This model doesn't support temperature, so its default was used.
+			</p>
+		{/if}
 
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-accent-fg">

@@ -10,9 +10,10 @@ vi.mock('$lib/server/services/models/contextSize', () => ({
 	getOllamaMaxContext
 }));
 
-function fit(judgeModelId: string, promptTokens: number): Promise<JudgeFit> {
+function fit(judgeModelId: string, promptTokens: number, fixedTokens = 0): Promise<JudgeFit> {
 	return fitJudge({
 		prompt: 'x'.repeat(promptTokens * 3.5),
+		promptWithoutTurns: 'x'.repeat(fixedTokens * 3.5),
 		judgeModelId,
 		limits: { local: 32_000, cloud: 100_000 },
 		signal: new AbortController().signal
@@ -47,6 +48,20 @@ it('refuses a chat that an Ollama model cannot hold', async () => {
 		ok: false,
 		message:
 			'gemma3 can hold 8k tokens, but this chat needs about 12k. Choose another judge or start a new chat.'
+	});
+});
+
+it('advises a shorter system prompt when that alone is over the limit', async () => {
+	expect(await fit('ollama:gemma3', 31_000, 30_000)).toMatchObject({
+		message: expect.stringMatching(
+			/judges\. Shorten the system prompt in a new chat, or raise the limit in Settings\. You can also choose a cloud judge\.$/
+		)
+	});
+	getOllamaMaxContext.mockResolvedValue(8_192);
+	expect(await fit('ollama:gemma3', 8_000, 7_000)).toMatchObject({
+		message: expect.stringMatching(
+			/Choose another judge or shorten the system prompt in a new chat\.$/
+		)
 	});
 });
 

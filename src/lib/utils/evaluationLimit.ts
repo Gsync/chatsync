@@ -1,9 +1,10 @@
 export type JudgeKind = 'local' | 'cloud';
 export type EvalLimits = Record<JudgeKind, number>;
 export type SavedEvalLimits = Record<JudgeKind, number | null>;
+export type ChatTexts = { systemPrompt: string; requests: string[]; replies: string[] };
 export type LimitCheck = { needed: number; status: 'ok' | 'warning' | 'over' };
 
-export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 8_000, cloud: 100_000 };
+export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 16_000, cloud: 100_000 };
 export const MIN_EVAL_LIMIT = 8_000;
 
 const MAX_EVAL_LIMITS: EvalLimits = {
@@ -17,6 +18,10 @@ const INSTRUCTION_TOKENS = 1_000;
 const WARNING_PERCENT = 80;
 // Cloud reasoning models spend the same budget on thinking.
 const MAX_REPLY_TOKENS: Record<JudgeKind, number> = { local: 4_000, cloud: 16_000 };
+
+export const SYSTEM_PROMPT_ADVICE =
+	'Shorten the system prompt in a new chat, or raise the limit in Settings.';
+export const CLOUD_JUDGE_ADVICE = 'You can also choose a cloud judge.';
 
 export function resolveEvalLimits(saved: SavedEvalLimits | null): EvalLimits {
 	return {
@@ -50,8 +55,8 @@ export function estimateTokens(text: string): number {
 	return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-export function estimateChatTokens(chat: { requests: string[]; replies: string[] }): number {
-	return estimateTokens([...chat.requests, ...chat.replies].join('')) + INSTRUCTION_TOKENS;
+export function estimateChatTokens({ systemPrompt, requests, replies }: ChatTexts): number {
+	return estimateTokens([systemPrompt, ...requests, ...replies].join('')) + INSTRUCTION_TOKENS;
 }
 
 export function replyTokens(kind: JudgeKind, limit: number): number {

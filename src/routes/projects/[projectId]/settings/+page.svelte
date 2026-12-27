@@ -7,14 +7,14 @@
 
 	let { data }: { data: PageData } = $props();
 
-	let openedFromChat = false;
+	let openedFromProject = false;
 
 	afterNavigate(({ from }) => {
-		openedFromChat = from?.route.id === '/projects/[projectId]';
+		openedFromProject = from?.route.id?.startsWith('/projects/[projectId]') ?? false;
 	});
 
 	function close() {
-		if (openedFromChat) {
+		if (openedFromProject) {
 			history.back();
 			return;
 		}

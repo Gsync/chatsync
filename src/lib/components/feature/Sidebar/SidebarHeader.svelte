@@ -6,6 +6,8 @@
 	import { closeSidebarOnPhone, toggleSidebar } from '$lib/state/sidebar.svelte';
 	import { startNewChat } from '$lib/state/chatStore.svelte';
 
+	let { showNewChat }: { showNewChat: boolean } = $props();
+
 	function handleNewChat() {
 		startNewChat();
 		closeSidebarOnPhone();
@@ -18,7 +20,9 @@
 	</IconButton>
 	<Globe class="h-4 w-4 shrink-0 text-accent-fg" />
 	<span class="flex-1 text-sm font-semibold text-fg">ChatSync</span>
-	<IconButton onclick={handleNewChat} aria-label="New chat" title="New chat">
-		<SquarePen class="h-5 w-5" />
-	</IconButton>
+	{#if showNewChat}
+		<IconButton onclick={handleNewChat} aria-label="New chat" title="New chat">
+			<SquarePen class="h-5 w-5" />
+		</IconButton>
+	{/if}
 </div>

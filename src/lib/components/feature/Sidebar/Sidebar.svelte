@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getSidebarOpen, setSidebarOpen } from '$lib/state/sidebar.svelte';
 	import type { Project } from '$lib/types/database';
+	import type { ProjectSection } from '$lib/utils/project';
 	import SidebarHeader from './SidebarHeader.svelte';
 	import ProjectSwitcher from './ProjectSwitcher.svelte';
 	import NavLinks from './NavLinks.svelte';
@@ -11,10 +12,12 @@
 		user: { id: string; name: string; email: string };
 		project: Project;
 		projects: Project[];
+		section: ProjectSection;
 	}
 
-	let { user, project, projects }: Props = $props();
+	let { user, project, projects, section }: Props = $props();
 
+	let isPlayground = $derived(section === 'playground');
 	let sidebarOpen = $derived(getSidebarOpen());
 </script>
 
@@ -34,11 +37,15 @@
 		? 'w-[280px] md:w-64'
 		: 'w-0 overflow-hidden'}"
 >
-	<SidebarHeader />
+	<SidebarHeader showNewChat={isPlayground} />
 	<div class="space-y-3.5">
 		<ProjectSwitcher {project} {projects} />
-		<NavLinks projectId={project.id} />
+		<NavLinks projectId={project.id} {section} />
 	</div>
-	<ChatList />
+	{#if isPlayground}
+		<ChatList />
+	{:else}
+		<div class="flex-1"></div>
+	{/if}
 	<UserMenu {user} />
 </aside>

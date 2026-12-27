@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { db } from '$lib/server/db';
 import { conversations, projects } from '$lib/server/db/schema';
 import type { Project } from '$lib/types/database';
 
 const DEFAULT_PROJECT_NAME = 'Default project';
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const UNIQUE_VIOLATION = '23505';
 
 export type RenameResult =
@@ -16,10 +17,10 @@ export type DeleteResult =
 	| { status: 'not_found' }
 	| { status: 'only_project' };
 
-// A chat has no user of its own: its owner is its project's owner.
-export function isInProjectOf(userId: string): SQL {
+// Chats and prompts have no user of their own: their owner is their project's owner.
+export function isInProjectOf(userId: string, projectId: PgColumn = conversations.projectId): SQL {
 	return inArray(
-		conversations.projectId,
+		projectId,
 		db.select({ id: projects.id }).from(projects).where(eq(projects.userId, userId))
 	);
 }
@@ -67,7 +68,7 @@ export async function createProject(userId: string, name: string): Promise<Proje
 	return project ?? null;
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
 	const cause = error instanceof Error ? error.cause : null;
 	return (cause as { code?: unknown } | null)?.code === UNIQUE_VIOLATION;
 }

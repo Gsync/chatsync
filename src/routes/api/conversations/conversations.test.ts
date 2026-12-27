@@ -99,6 +99,23 @@ describe('POST /api/conversations', () => {
 		expect(body.data).toEqual(conv);
 	});
 
+	it('saves the system prompt and temperature with the chat', async () => {
+		vi.mocked(createConversation).mockResolvedValue({ id: 'c2' } as never);
+		const body = { projectId: 'p1', systemPrompt: 'Be brief.', temperature: 0.3 };
+		await listPOST(makeEvent({ request: makeJsonRequest(LIST_URL.href, body) }));
+		expect(createConversation).toHaveBeenCalledWith(
+			expect.objectContaining({ settings: { systemPrompt: 'Be brief.', temperature: 0.3 } })
+		);
+	});
+
+	it('refuses a system prompt that is too long', async () => {
+		vi.mocked(createConversation).mockReset();
+		const body = { projectId: 'p1', systemPrompt: 'a'.repeat(20_001) };
+		const response = await listPOST(makeEvent({ request: makeJsonRequest(LIST_URL.href, body) }));
+		expect(response.status).toBe(400);
+		expect(createConversation).not.toHaveBeenCalled();
+	});
+
 	it('returns 500 when creation fails', async () => {
 		vi.mocked(createConversation).mockRejectedValue(new Error('insert error'));
 
@@ -263,6 +280,20 @@ describe('POST /api/conversations/:id/messages', () => {
 
 		expect(response.status).toBe(500);
 		expect(generateTitle).not.toHaveBeenCalled();
+	});
+
+	it('keeps message text out of the log when saving or the title fails', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failure = Object.assign(new Error('params: SECRET'), { params: ['SECRET'] });
+		vi.mocked(getConversation).mockResolvedValue({ id: 'c1', messages: [] } as never);
+		vi.mocked(saveTurn).mockRejectedValueOnce(failure);
+		await postTurn({ content: 'SECRET', responses: replies });
+		vi.mocked(generateTitle).mockRejectedValueOnce(failure);
+		await postTurn({ content: 'SECRET', responses: replies });
+
+		expect(log).toHaveBeenCalledTimes(2);
+		expect(log.mock.calls.flat().every((part) => typeof part === 'string')).toBe(true);
+		expect(log.mock.calls.join()).not.toContain('SECRET');
 	});
 
 	it('generates the title for the first turn only', async () => {

@@ -1,0 +1,33 @@
+<script lang="ts">
+	import Menu from '@lucide/svelte/icons/menu';
+	import type { Snippet } from 'svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
+	import { getSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
+
+	let { projectName, title, children }: { projectName: string; title: string; children: Snippet } =
+		$props();
+
+	let sidebarOpen = $derived(getSidebarOpen());
+</script>
+
+<header class="flex flex-wrap items-center gap-3 border-b border-line-subtle px-4 py-3">
+	<div
+		class="overflow-hidden transition-all duration-300 {sidebarOpen
+			? '-ml-3 w-0 opacity-0'
+			: 'ml-0 w-8 opacity-100'}"
+	>
+		<IconButton onclick={toggleSidebar} aria-label="Open sidebar">
+			<Menu class="h-5 w-5" />
+		</IconButton>
+	</div>
+	<h1 class="flex min-w-40 flex-1 gap-2 text-base font-semibold text-fg">
+		{#if !sidebarOpen}
+			<span class="truncate font-normal text-fg-muted" title={projectName}>{projectName}</span>
+			<span class="font-normal text-fg-muted">/</span>
+		{/if}
+		<span>{title}</span>
+	</h1>
+	<div class="ml-auto flex items-center gap-2">
+		{@render children()}
+	</div>
+</header>

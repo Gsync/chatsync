@@ -10,6 +10,7 @@ import {
 const LOCAL: ModelOption = { id: 'ollama:gemma3', name: 'gemma3', provider: 'ollama' };
 const CLOUD: ModelOption = { id: 'google:gemini', name: 'Gemini', provider: 'google' };
 
+const INSTRUCTIONS = 1_000;
 const LOCAL_REPLY = 4_000;
 const CLOUD_REPLY = 16_000;
 
@@ -20,13 +21,21 @@ const NOTHING: JudgeAvailability = {
 	blockedReason: null
 };
 
+const textOf = (tokens: number): string => 'x'.repeat(tokens * 3.5);
+
 function availability(
 	inputTokens: number,
 	models: ModelOption[],
-	judgeModelId: string | null = null
+	judgeModelId: string | null = null,
+	systemPromptTokens = 0
 ): JudgeAvailability {
+	const messageTokens = inputTokens - INSTRUCTIONS - systemPromptTokens;
 	return getJudgeAvailability({
-		inputTokens,
+		chat: {
+			systemPrompt: textOf(systemPromptTokens),
+			requests: [textOf(messageTokens)],
+			replies: []
+		},
 		limits: { local: 32_000, cloud: 100_000 },
 		models,
 		judgeModelId
@@ -94,6 +103,30 @@ describe('over the limit', () => {
 	it('gives the cloud numbers when both kinds are over', () => {
 		expect(availability(90_000, [LOCAL, CLOUD]).blockedReason).toBe(
 			'This chat needs about 106k tokens, over the 100k limit for cloud judges. Start a new chat to evaluate again.'
+		);
+	});
+});
+
+describe('when the system prompt alone is too long', () => {
+	const ADVICE = 'Shorten the system prompt in a new chat, or raise the limit in Settings.';
+
+	it('warns with advice that a new chat would not give', () => {
+		const inputTokens = 26_000 - LOCAL_REPLY;
+		expect(availability(inputTokens, [LOCAL], LOCAL.id, 20_800).warning).toBe(
+			`This chat is using about 26k of the 32k tokens available for evaluation. ${ADVICE}`
+		);
+		expect(availability(inputTokens, [LOCAL, CLOUD], LOCAL.id, 20_800).warning).toContain(
+			`${ADVICE} You can also choose a cloud judge.`
+		);
+	});
+
+	it('blocks with the same advice, and still suggests a judge that fits', () => {
+		const inputTokens = 35_000 - LOCAL_REPLY;
+		expect(availability(inputTokens, [LOCAL], null, 29_000).blockedReason).toBe(
+			`This chat needs about 35k tokens, over the 32k limit for local judges. ${ADVICE}`
+		);
+		expect(availability(inputTokens, [LOCAL, CLOUD], null, 29_000).disabledReasons.local).toContain(
+			`${ADVICE} You can also choose a cloud judge.`
 		);
 	});
 });

@@ -1,0 +1,206 @@
+import type { Prompt } from '$lib/types/database';
+import { cleanText, type ChatSettings } from '$lib/utils/chatSettings';
+import {
+	clearingLosesText,
+	clearSetup,
+	continueSetup,
+	describeSetup,
+	findInvalidField,
+	forgetPrompt,
+	isDefaultSetup,
+	isEdited,
+	losesSystemPrompt,
+	NEW_SETUP,
+	openChatSetup,
+	pickingLosesText,
+	pickPrompt,
+	takeSavedPrompt,
+	takeSentMessage,
+	type ChatSetup,
+	type SetupField
+} from '$lib/utils/chatSetup';
+
+export type Question = {
+	title: string;
+	confirmLabel: string;
+	onConfirm: () => void;
+	focusOnConfirm?: HTMLElement;
+	focusOnCancel?: HTMLElement;
+};
+
+let setup = $state.raw<ChatSetup>(NEW_SETUP);
+// Goes up when text is filled in for the user, so the fields can scroll back to the first line.
+let fillCount = $state(0);
+let panelOpen = $state(false);
+let question = $state.raw<Question | null>(null);
+
+function fill(next: ChatSetup): void {
+	setup = next;
+	fillCount += 1;
+}
+
+export function getFillCount(): number {
+	return fillCount;
+}
+
+export function getSystemPrompt(): string {
+	return setup.systemPrompt;
+}
+
+export function setSystemPrompt(systemPrompt: string): void {
+	setup = { ...setup, systemPrompt };
+}
+
+export function getTemperature(): number | null {
+	return setup.temperature;
+}
+
+export function setTemperature(temperature: number | null): void {
+	setup = { ...setup, temperature };
+}
+
+export function isTemperatureUnreadable(): boolean {
+	return setup.isTemperatureUnreadable;
+}
+
+export function setTemperatureUnreadable(isTemperatureUnreadable: boolean): void {
+	setup = { ...setup, isTemperatureUnreadable };
+}
+
+export function getInputValue(): string {
+	return setup.message;
+}
+
+export function setInputValue(message: string): void {
+	setup = { ...setup, message };
+}
+
+export function clearSentMessage(): void {
+	setup = takeSentMessage(setup);
+}
+
+export function getSelectedPrompt(): Prompt | null {
+	return setup.selected;
+}
+
+export function isPromptEdited(): boolean {
+	return isEdited(setup);
+}
+
+// beforePick runs only once the user has agreed to lose any text.
+export function choosePrompt(
+	prompt: Prompt | null,
+	{ focusAfter, beforePick }: { focusAfter?: HTMLElement; beforePick?: () => void } = {}
+): void {
+	const pick = () => {
+		beforePick?.();
+		fill(pickPrompt(setup, prompt));
+		openPanel();
+	};
+	if (!pickingLosesText(setup, prompt)) return pick();
+	ask({
+		title: 'Replace your current text?',
+		confirmLabel: 'Replace',
+		onConfirm: pick,
+		focusOnConfirm: focusAfter,
+		focusOnCancel: focusAfter
+	});
+}
+
+export function applySavedPrompt(
+	prompt: Prompt,
+	options: { hasStarted: boolean; keepsEdits: boolean }
+): void {
+	fill(takeSavedPrompt(setup, prompt, options));
+}
+
+export function forgetSelectedPrompt(id: string): void {
+	setup = forgetPrompt(setup, id);
+}
+
+export function continueInNewChat(): void {
+	const next = continueSetup(setup);
+	if (next !== setup) fill(next);
+}
+
+export function getChatSettings(): ChatSettings {
+	return { systemPrompt: cleanText(setup.systemPrompt), temperature: setup.temperature };
+}
+
+export function getInvalidField(): SetupField | null {
+	return findInvalidField(setup);
+}
+
+export function getSetupLabel(): string {
+	return describeSetup(setup);
+}
+
+export function canClearSetup(): boolean {
+	return !isDefaultSetup(setup);
+}
+
+export function clearSetupTexts(messageBox: HTMLElement | undefined): void {
+	const clear = () => fill(clearSetup(setup));
+	if (clearingLosesText(setup)) {
+		ask({
+			title: 'Clear your current text?',
+			confirmLabel: 'Clear',
+			onConfirm: clear,
+			focusOnConfirm: messageBox
+		});
+		return;
+	}
+	clear();
+	messageBox?.focus();
+}
+
+export function isPanelOpen(): boolean {
+	return panelOpen;
+}
+
+export function openPanel(): void {
+	panelOpen = true;
+}
+
+export function closePanel(): void {
+	panelOpen = false;
+}
+
+export function togglePanel(): void {
+	panelOpen = !panelOpen;
+}
+
+export function resetSetup(): void {
+	question = null;
+	panelOpen = false;
+	fill(NEW_SETUP);
+}
+
+export function markSystemPromptSaved(savedSystemPrompt: string): void {
+	// A chat can finish saving after another one was opened, whose text is then the saved one.
+	if (cleanText(setup.systemPrompt) !== savedSystemPrompt) return;
+	setup = { ...setup, savedSystemPrompt };
+}
+
+export function showChatSetup(settings: ChatSettings): void {
+	panelOpen = false;
+	fill(openChatSetup(setup, settings));
+}
+
+export function wouldLoseSystemPrompt(next: string): boolean {
+	return losesSystemPrompt(setup, next);
+}
+
+export function getQuestion(): Question | null {
+	return question;
+}
+
+export function ask(next: Question): void {
+	question = next;
+}
+
+export function answerQuestion(isConfirmed: boolean): void {
+	const answered = question;
+	question = null;
+	if (isConfirmed) answered?.onConfirm();
+}

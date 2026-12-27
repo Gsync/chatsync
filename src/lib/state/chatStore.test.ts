@@ -2,6 +2,17 @@ import type { DefaultChatTransport, UIMessage } from 'ai';
 import type { Conversation } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+import {
+	answerQuestion,
+	getInputValue,
+	getQuestion,
+	getSystemPrompt,
+	setInputValue,
+	getTemperature,
+	setSystemPrompt,
+	setTemperature
+} from './chatSetup.svelte';
 import { getLatestRun } from './evaluation.svelte';
 import {
 	deleteConversation,
@@ -9,20 +20,20 @@ import {
 	getConversations,
 	getCurrentConversationId,
 	getGlobalError,
-	getInputValue,
 	getModelError,
 	getPaneModelId,
 	getSavedChatTexts,
 	getSelectedModel,
 	getIsTurnInProgress,
 	getTurnMessageIds,
+	hasChatStarted,
 	isPaneLocked,
 	isTurnUnsaved,
+	leavePlayground,
 	loadConversation,
 	openProject,
 	sendMessage as sendTurn,
 	setAvailableModels,
-	setInputValue,
 	setThirdPaneActive,
 	startNewChat,
 	stopAllStreaming,
@@ -107,7 +118,12 @@ function lastUserMessageId(paneId: PaneId): string {
 	return getChatInstance(paneId)!.messages.findLast((m) => m.role === 'user')!.id;
 }
 
-async function sentBody(paneId: PaneId): Promise<{ modelId: string; messages: UIMessage[] }> {
+async function sentBody(paneId: PaneId): Promise<{
+	modelId: string;
+	systemPrompt: string;
+	temperature: number | null;
+	messages: UIMessage[];
+}> {
 	const fetchSpy = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
 	vi.stubGlobal('fetch', fetchSpy);
 	const { messages, transport } = getChatInstance(paneId) as unknown as FakeChat;
@@ -146,8 +162,22 @@ function savedTurn(id: string, ...modelIds: string[]) {
 }
 
 async function loadTurns(...messages: ReturnType<typeof savedTurn>[]): Promise<void> {
-	request.mockResolvedValueOnce({ ok: true, data: { id: 'other', messages } });
+	request.mockResolvedValueOnce({ ok: true, data: savedChat({ messages }) });
 	await loadConversation('other');
+}
+
+function savedChat(chat: {
+	systemPrompt?: string;
+	temperature?: number;
+	messages?: ReturnType<typeof savedTurn>[];
+}) {
+	return {
+		id: 'other',
+		systemPrompt: DEFAULT_SYSTEM_PROMPT,
+		temperature: null,
+		messages: [],
+		...chat
+	};
 }
 
 function shownTexts(paneId: PaneId): string[] {
@@ -165,7 +195,7 @@ beforeEach(() => {
 	request.mockImplementation(async (url: string, init?: RequestInit) => {
 		if (url.endsWith('/messages')) return { ok: true, data: { id: `saved-${++saveCount}` } };
 		if (!/^\/api\/conversations(\?projectId=\w+)?$/.test(url))
-			return { ok: true, data: { id: 'other', messages: [] } };
+			return { ok: true, data: savedChat({}) };
 		return { ok: true, data: init?.method === 'POST' ? { id: 'c1' } : [{ id: 'c1' }] };
 	});
 });
@@ -304,6 +334,7 @@ describe('texts of the saved turns', () => {
 		await sendText('two');
 
 		expect(getSavedChatTexts()).toEqual({
+			systemPrompt: DEFAULT_SYSTEM_PROMPT,
 			requests: ['m1', 'two'],
 			replies: [
 				'm1 from ollama:first',
@@ -322,6 +353,7 @@ describe('texts of the saved turns', () => {
 		await sendText('two');
 
 		expect(getSavedChatTexts()).toEqual({
+			systemPrompt: DEFAULT_SYSTEM_PROMPT,
 			requests: ['one'],
 			replies: ['reply to one', 'reply to one']
 		});
@@ -448,13 +480,16 @@ describe('evaluation of a loaded chat', () => {
 	it('sets the latest run, and clears it for a chat without one', async () => {
 		const messages = [savedTurn('m1', FIRST.id, SECOND.id)];
 		const latestEvaluation = { id: 'e1', messageId: 'm1', scores: [] };
-		request.mockResolvedValueOnce({ ok: true, data: { id: 'other', messages, latestEvaluation } });
+		request.mockResolvedValueOnce({
+			ok: true,
+			data: { ...savedChat({ messages }), latestEvaluation }
+		});
 		await loadConversation('other');
 		expect(getLatestRun()).toEqual(latestEvaluation);
 
 		request.mockResolvedValueOnce({
 			ok: true,
-			data: { id: 'other', messages, latestEvaluation: null }
+			data: { ...savedChat({ messages }), latestEvaluation: null }
 		});
 		await loadConversation('other');
 		expect(getLatestRun()).toBeNull();
@@ -537,6 +572,152 @@ describe('replies stay under the right model', () => {
 	});
 });
 
+describe('system prompt', () => {
+	const createdWith = (): unknown =>
+		JSON.parse(request.mock.calls.find(([url]) => url === '/api/conversations')![1].body);
+
+	it('is the same for every pane and turn, and is saved with the chat', async () => {
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		setThirdPaneActive(true);
+		setSystemPrompt('Reply only in French');
+		await sendText('one');
+		await sendText('two');
+
+		for (const paneId of [1, 2, 3] as PaneId[]) {
+			expect((await sentBody(paneId)).systemPrompt).toBe('Reply only in French');
+		}
+		expect(createdWith()).toMatchObject({ projectId: 'p1', systemPrompt: 'Reply only in French' });
+	});
+
+	it('is sent as none when it only has blank lines', async () => {
+		setSystemPrompt(' \n ');
+		await sendText('one');
+		expect((await sentBody(1)).systemPrompt).toBe('');
+	});
+
+	it('is saved as it was sent when the user leaves during the reply', async () => {
+		const pending = Promise.withResolvers<void>();
+		setSystemPrompt('Be brief.');
+		request.mockReturnValueOnce(
+			pending.promise.then(() => ({ ok: true, data: { id: 'c1' } })) as never
+		);
+		const earlier = sendText('one');
+		await vi.waitFor(() => expect(request).toHaveBeenCalled());
+		openProject('p2', []);
+		pending.resolve();
+		await earlier;
+		expect(createdWith()).toMatchObject({ projectId: 'p1', systemPrompt: 'Be brief.' });
+		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
+
+		// The late save marked p1 as out of date, so let its list reload before the next test.
+		openProject('p1', []);
+		await vi.waitFor(() => expect(getConversations()).toHaveLength(1));
+	});
+
+	it('locks on the first send, even when it fails, and a new chat keeps the text', async () => {
+		setSystemPrompt('Be brief.');
+		expect(hasChatStarted()).toBe(false);
+		send.mockImplementation(fail);
+		await sendText('one');
+		expect(hasChatStarted()).toBe(true);
+
+		startNewChat();
+		expect(hasChatStarted()).toBe(false);
+		expect(getSystemPrompt()).toBe('Be brief.');
+	});
+
+	it('is joined by the temperature, which follows the same rules', async () => {
+		setTemperature(0.3);
+		await sendText('one');
+		await sendText('two');
+		expect((await sentBody(2)).temperature).toBe(0.3);
+		expect(createdWith()).toMatchObject({ temperature: 0.3 });
+
+		startNewChat();
+		expect(getTemperature()).toBe(0.3);
+		request.mockResolvedValue({ ok: true, data: savedChat({ temperature: 1.5 }) });
+		await loadConversation('other');
+		expect(getTemperature()).toBe(1.5);
+		openProject('p2', []);
+		expect(getTemperature()).toBeNull();
+	});
+
+	it('locks a saved chat that has no saved turns', async () => {
+		await loadConversation('other');
+		expect(hasChatStarted()).toBe(true);
+	});
+
+	it('asks before opening a chat would lose text, and Cancel keeps everything', async () => {
+		setSystemPrompt('My draft');
+		setInputValue('my message');
+		request.mockResolvedValue({ ok: true, data: savedChat({ systemPrompt: 'Saved' }) });
+
+		await loadConversation('other');
+		expect(getQuestion()?.title).toBe('Replace your current text?');
+		answerQuestion(false);
+		expect(getCurrentConversationId()).toBeNull();
+		expect(getSystemPrompt()).toBe('My draft');
+
+		await loadConversation('other');
+		answerQuestion(true);
+		expect(getCurrentConversationId()).toBe('other');
+		expect(getSystemPrompt()).toBe('Saved');
+		expect(getInputValue()).toBe('my message');
+	});
+
+	it('never asks when moving between saved chats', async () => {
+		setSystemPrompt('Be brief.');
+		await sendText('one');
+		request.mockResolvedValue({ ok: true, data: savedChat({ systemPrompt: 'Saved' }) });
+		await loadConversation('other');
+		expect(getQuestion()).toBeNull();
+		expect(getSystemPrompt()).toBe('Saved');
+		await loadConversation('other');
+		expect(getQuestion()).toBeNull();
+	});
+
+	it('drops the question when another project opens', async () => {
+		setSystemPrompt('My draft');
+		await loadConversation('other');
+		expect(getQuestion()).not.toBeNull();
+		openProject('p2', []);
+		expect(getQuestion()).toBeNull();
+		expect(getSystemPrompt()).toBe(DEFAULT_SYSTEM_PROMPT);
+	});
+});
+
+describe('opening the Prompts page', () => {
+	it('lets a finished turn save, and does not mark it unsaved', async () => {
+		const save = Promise.withResolvers<unknown>();
+		respondToSave(() => save.promise);
+		const turn = sendText('one');
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+		leavePlayground();
+		save.resolve({ ok: true, data: { id: 'saved-1' } });
+		await turn;
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(false);
+	});
+
+	it('stops replies, and leaves the turn unsaved', async () => {
+		const reply = Promise.withResolvers<void>();
+		send.mockImplementation(async (chat, message) => {
+			chat.status = 'streaming';
+			await answer(chat, message);
+			await reply.promise;
+			chat.status = 'ready';
+		});
+		const turn = sendText('one');
+		await vi.waitFor(() => expect(shownTexts(2)).toHaveLength(2));
+		const chat = getChatInstance(1)!;
+		leavePlayground();
+		expect(chat.stop).toHaveBeenCalledOnce();
+		reply.resolve();
+		await turn;
+		expect(savedTurns()).toEqual([]);
+		expect(isTurnUnsaved(1, lastUserMessageId(1))).toBe(true);
+	});
+});
+
 describe('leaving before a request finishes', () => {
 	const inOtherProject = { id: 'b1' } as Conversation;
 
@@ -546,7 +727,11 @@ describe('leaving before a request finishes', () => {
 		setInputValue('one');
 		const earlier = sendTurn();
 		await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
-		expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ projectId: 'p1' });
+		expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
+			projectId: 'p1',
+			systemPrompt: DEFAULT_SYSTEM_PROMPT,
+			temperature: null
+		});
 
 		openProject('p2', [inOtherProject]);
 		pendingCreate.resolve({ ok: true, data: { id: 'c1' } });
@@ -575,7 +760,7 @@ describe('leaving before a request finishes', () => {
 
 			pendingLoad.resolve({
 				ok: true,
-				data: { id: 'other', messages: [savedTurn('m1', FIRST.id, SECOND.id)] }
+				data: savedChat({ messages: [savedTurn('m1', FIRST.id, SECOND.id)] })
 			});
 			await late;
 
@@ -599,7 +784,7 @@ describe('leaving before a request finishes', () => {
 			};
 
 			if (opened === 'after') await finishDelete();
-			pendingLoad.resolve({ ok: true, data: { id: 'other', messages: [] } });
+			pendingLoad.resolve({ ok: true, data: savedChat({}) });
 			await load;
 			if (opened === 'before') await finishDelete();
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import type { Conversation } from '$lib/types/database';
+	import type { ConversationSummary } from '$lib/types/database';
 	import {
 		loadConversation,
 		deleteConversation,
@@ -8,9 +8,10 @@
 	} from '$lib/state/chatStore.svelte';
 	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import { formatDay } from '$lib/utils/formatDay';
 
 	interface Props {
-		conversation: Conversation;
+		conversation: ConversationSummary;
 	}
 
 	let { conversation }: Props = $props();
@@ -37,17 +38,6 @@
 	function cancelDelete() {
 		showDeleteConfirm = false;
 	}
-
-	function formatDate(date: Date | string): string {
-		const d = new Date(date);
-		const now = new Date();
-		const diff = now.getTime() - d.getTime();
-		const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-		if (days === 0) return 'Today';
-		if (days === 1) return 'Yesterday';
-		if (days < 7) return `${days} days ago`;
-		return d.toLocaleDateString();
-	}
 </script>
 
 <div
@@ -57,7 +47,7 @@
 >
 	<button onclick={handleClick} class="min-w-0 flex-1 cursor-pointer text-left">
 		<span class="block truncate text-sm text-fg">{conversation.title || 'New chat'}</span>
-		<span class="block truncate text-xs text-fg-subtle">{formatDate(conversation.updatedAt)}</span>
+		<span class="block truncate text-xs text-fg-subtle">{formatDay(conversation.updatedAt)}</span>
 	</button>
 	<button
 		onclick={handleDelete}

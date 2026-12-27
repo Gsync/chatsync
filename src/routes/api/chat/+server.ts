@@ -1,7 +1,9 @@
-import { streamText, convertToModelMessages, type UIMessage } from 'ai';
-import { CHAT_SYSTEM_PROMPT } from '$lib/server/chatInstructions';
+import { streamText, convertToModelMessages, type CallWarning, type UIMessage } from 'ai';
 import { apiFail, getRequestId } from '$lib/server/utils/api';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
+import { describeReplyError } from '$lib/server/services/models/replyError';
 import { resolveModel } from '$lib/server/services/models/resolveModel';
+import { DEFAULT_SYSTEM_PROMPT, parseChatSettings } from '$lib/utils/chatSettings';
 import type { RequestHandler } from './$types';
 
 function cancelOnDisconnect(response: Response, generation: AbortController): Response {
@@ -19,6 +21,10 @@ function cancelOnDisconnect(response: Response, generation: AbortController): Re
 		}
 	});
 	return new Response(body, response);
+}
+
+function isTemperatureDropped(warnings: CallWarning[]): boolean {
+	return warnings.some((w) => w.type === 'unsupported' && w.feature === 'temperature');
 }
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -45,9 +51,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 	}
 
+	const parsed = parseChatSettings(body);
+	if (!parsed.ok) {
+		return apiFail('BAD_REQUEST', parsed.message, {
+			status: 400,
+			headers: { 'x-request-id': requestId },
+			requestId
+		});
+	}
+	const { systemPrompt, temperature } = parsed.settings;
+
 	const generation = new AbortController();
 	const signal = AbortSignal.any([request.signal, generation.signal]);
-	const resolved = await resolveModel(modelId, locals.user!.id, { requestId, signal });
+	const resolved = await resolveModel(modelId, locals.user!.id, {
+		requestId,
+		signal,
+		mustFit: systemPrompt !== DEFAULT_SYSTEM_PROMPT
+	});
 	if (!resolved.ok) return resolved.response;
 
 	const { model, provider } = resolved;
@@ -58,19 +78,28 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const result = streamText({
 			model,
 			abortSignal: signal,
-			system: CHAT_SYSTEM_PROMPT,
+			system: systemPrompt || undefined,
+			temperature: temperature ?? undefined,
 			messages: await convertToModelMessages(messages),
 			onChunk: () => {
 				if (ttftMs === null) {
 					ttftMs = Date.now() - startTime;
 				}
+			},
+			// The default handler logs the whole request, including the prompt and messages.
+			onError: ({ error }) => {
+				console.error(`[${requestId}] Reply failed: ${summarizeError(error)}`);
 			}
 		});
 
 		const response = result.toUIMessageStreamResponse({
+			onError: (error) => describeReplyError(error, temperature),
 			messageMetadata: ({ part }) => {
 				if (part.type === 'start') {
 					return { startTime };
+				}
+				if (part.type === 'start-step' && isTemperatureDropped(part.warnings)) {
+					return { isTemperatureDropped: true };
 				}
 				if (part.type === 'finish') {
 					return {
