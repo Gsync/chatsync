@@ -1,9 +1,8 @@
 <script lang="ts">
 	import SendHorizontal from '@lucide/svelte/icons/send-horizontal';
 	import Square from '@lucide/svelte/icons/square';
+	import { getInputValue, setInputValue } from '$lib/state/chatSetup.svelte';
 	import {
-		getInputValue,
-		setInputValue,
 		sendMessage,
 		getIsAnyLoading,
 		getIsTurnInProgress,

@@ -22,7 +22,6 @@
 		getLatestRun,
 		isDrawerOpen
 	} from '$lib/state/evaluation.svelte';
-	import { estimateChatTokens } from '$lib/utils/evaluationLimit';
 	import { getJudgeAvailability } from '$lib/utils/judgeAvailability';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -45,7 +44,7 @@
 	let canToggle = $derived(canToggleThirdPane());
 	let availability = $derived(
 		getJudgeAvailability({
-			inputTokens: estimateChatTokens(getSavedChatTexts()),
+			chat: getSavedChatTexts(),
 			limits: getEvalLimits(),
 			models: getAvailableModels(),
 			judgeModelId: getConversationJudgeModelId()

@@ -11,11 +11,24 @@ import type {
 } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import {
+	ask,
+	getChatSettings,
+	getInputValue,
+	getSystemPrompt,
+	markSystemPromptSaved,
+	resetSetup,
+	setInputValue,
+	showChatSetup,
+	wouldLoseSystemPrompt
+} from '$lib/state/chatSetup.svelte';
+import {
 	clearEvaluations,
 	setConversationJudgeModelId,
 	setLatestRun
 } from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
+import type { ChatSettings } from '$lib/utils/chatSettings';
+import type { ChatTexts } from '$lib/utils/evaluationLimit';
 import {
 	generateLocalId,
 	extractTextFromMessage,
@@ -40,7 +53,6 @@ let availableModels = $state<ModelOption[]>([]);
 let modelsLoaded = $state(false);
 let modelsFailed = $state(false);
 const selectedModels = $state<Record<PaneId, string>>({ 1: '', 2: '', 3: '' });
-let inputValue = $state('');
 const lockedPanes = $state<Record<PaneId, boolean>>({ 1: false, 2: false, 3: false });
 const lockedModelNames = $state<Record<PaneId, string>>({ 1: '', 2: '', 3: '' });
 
@@ -89,6 +101,11 @@ export function setThirdPaneActive(active: boolean): void {
 		lockedPanes[3] = false;
 		lockedModelNames[3] = '';
 	}
+}
+
+// A chat opened without saved turns has no locked panes, but its system prompt is already saved.
+export function hasChatStarted(): boolean {
+	return currentConversationId !== null || Object.values(lockedPanes).some(Boolean);
 }
 
 export function canToggleThirdPane(): boolean {
@@ -225,14 +242,6 @@ export function hasAnyModelError(): boolean {
 	return false;
 }
 
-export function getInputValue(): string {
-	return inputValue;
-}
-
-export function setInputValue(value: string): void {
-	inputValue = value;
-}
-
 export function initializePane(paneId: PaneId, models: ModelOption[] = availableModels): void {
 	if (!selectedModels[paneId] || selectedModels[paneId] === '') {
 		// For pane 3, pick a model not already selected in panes 1 and 2
@@ -269,7 +278,7 @@ function createChat(options: {
 	return new Chat<ChatMessage>({
 		transport: new DefaultChatTransport({
 			api: '/api/chat',
-			body: { modelId },
+			body: { modelId, ...getChatSettings() },
 			prepareSendMessagesRequest: ({ body, messages }) => ({
 				body: { ...body, messages: selectMessagesToSend(messages, savedMessageIds) }
 			})
@@ -312,16 +321,24 @@ export function isTurnUnsaved(paneId: PaneId, messageId: string): boolean {
 }
 
 type PaneTurn = { modelId: string; chat: Chat<ChatMessage>; startIndex: number };
-type TurnToSave = { turn: symbol; text: string; replies: ReplyPayload[]; messageIds: string[] };
+type TurnToSave = {
+	turn: symbol;
+	text: string;
+	settings: ChatSettings;
+	replies: ReplyPayload[];
+	messageIds: string[];
+};
 
 export async function sendMessage(): Promise<void> {
-	const text = inputValue.trim();
+	const text = getInputValue().trim();
 	if (!text || getIsTurnInProgress() || getIsAnyLoading()) return;
 	if (!getActivePaneIds().some((paneId) => selectedModels[paneId])) return;
 	clearErrors();
 
-	inputValue = '';
+	setInputValue('');
 	lockActivePanes();
+	// Kept for the save, which can finish after the user has moved to another chat.
+	const settings = getChatSettings();
 
 	const turn = Symbol();
 	activeTurn = turn;
@@ -334,7 +351,7 @@ export async function sendMessage(): Promise<void> {
 		if (!replies) return;
 
 		const messageIds = panes.flatMap((pane) => getTurnMessages(pane).map((m) => m.id));
-		await saveTurn({ turn, text, replies, messageIds });
+		await saveTurn({ turn, text, settings, replies, messageIds });
 	} finally {
 		if (activeTurn === turn) activeTurn = null;
 	}
@@ -412,7 +429,7 @@ async function saveTurn(turnToSave: TurnToSave): Promise<void> {
 
 async function saveTurnTo(projectId: string, turnToSave: TurnToSave): Promise<void> {
 	const { turn, text, replies, messageIds } = turnToSave;
-	const conversationId = currentConversationId ?? (await createConversation(turn, projectId));
+	const conversationId = currentConversationId ?? (await createConversation(projectId, turnToSave));
 	if (!conversationId) return;
 
 	const saved = await safeRequestJson<SavedTurn>(`/api/conversations/${conversationId}/messages`, {
@@ -431,16 +448,20 @@ async function saveTurnTo(projectId: string, turnToSave: TurnToSave): Promise<vo
 	turnMessageIds = [...turnMessageIds, saved.data.id];
 }
 
-async function createConversation(turn: symbol, projectId: string): Promise<string | null> {
+async function createConversation(
+	projectId: string,
+	{ turn, settings }: TurnToSave
+): Promise<string | null> {
 	const created = await safeRequestJson<Conversation>('/api/conversations', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ projectId })
+		body: JSON.stringify({ projectId, ...settings })
 	});
 	if (created.ok) {
 		if (projectId === openProjectId) {
 			const others = conversations.filter((c) => c.id !== created.data.id);
 			conversations = [created.data, ...others];
+			markSystemPromptSaved(settings.systemPrompt);
 		}
 		if (activeTurn === turn) currentConversationId = created.data.id;
 		return created.data.id;
@@ -508,13 +529,14 @@ export function getTurnMessageIds(): string[] {
 	return turnMessageIds;
 }
 
-export function getSavedChatTexts(): { requests: string[]; replies: string[] } {
+export function getSavedChatTexts(): ChatTexts {
 	const savedTexts = (paneId: PaneId, role: ChatMessage['role']): string[] =>
 		getMessages(paneId)
 			.filter((m) => m.role === role && savedMessageIds.has(m.id))
 			.map(extractTextFromMessage);
 
 	return {
+		systemPrompt: currentConversationId === null ? '' : getSystemPrompt(),
 		requests: savedTexts(1, 'user'),
 		replies: getActivePaneIds().flatMap((paneId) => savedTexts(paneId, 'assistant'))
 	};
@@ -528,7 +550,7 @@ export function openProject(projectId: string, projectConversations: Conversatio
 	openProjectId = projectId;
 	conversations = projectConversations;
 	listRequest = null;
-	inputValue = '';
+	resetSetup();
 	startNewChat();
 	clearErrors();
 	if (staleProjectIds.delete(projectId)) fetchConversations();
@@ -571,10 +593,19 @@ export async function loadConversation(id: string): Promise<void> {
 		return;
 	}
 
+	const conversation = result.data;
+	const show = () => {
+		if (currentView === view) showConversation(conversation);
+	};
+	if (!wouldLoseSystemPrompt(conversation.systemPrompt)) return show();
+	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: show });
+}
+
+function showConversation(conversation: ConversationWithMessages): void {
 	try {
-		const conversation = result.data;
 		stopAllStreaming();
-		currentConversationId = id;
+		currentConversationId = conversation.id;
+		showChatSetup(conversation.systemPrompt);
 		turnMessageIds = conversation.messages.map((m) => m.id);
 
 		// Hydrate the latest evaluation

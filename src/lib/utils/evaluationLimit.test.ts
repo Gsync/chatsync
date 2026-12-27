@@ -33,12 +33,13 @@ it('estimates one token per 3.5 characters, rounded up', () => {
 	expect(estimateTokens('a'.repeat(36))).toBe(11);
 });
 
-it('counts a request with three replies once, plus the fixed allowance', () => {
+it('counts the system prompt and each request once, plus the fixed allowance', () => {
 	const chat = {
+		systemPrompt: 's'.repeat(175),
 		requests: ['q'.repeat(350)],
 		replies: ['a'.repeat(700), 'b'.repeat(700), 'c'.repeat(700)]
 	};
-	expect(estimateChatTokens(chat)).toBe(100 + 600 + 1_000);
+	expect(estimateChatTokens(chat)).toBe(50 + 100 + 600 + 1_000);
 });
 
 it.each([

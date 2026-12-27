@@ -1,6 +1,7 @@
 export type JudgeKind = 'local' | 'cloud';
 export type EvalLimits = Record<JudgeKind, number>;
 export type SavedEvalLimits = Record<JudgeKind, number | null>;
+export type ChatTexts = { systemPrompt: string; requests: string[]; replies: string[] };
 export type LimitCheck = { needed: number; status: 'ok' | 'warning' | 'over' };
 
 export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 8_000, cloud: 100_000 };
@@ -54,8 +55,8 @@ export function estimateTokens(text: string): number {
 	return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-export function estimateChatTokens(chat: { requests: string[]; replies: string[] }): number {
-	return estimateTokens([...chat.requests, ...chat.replies].join('')) + INSTRUCTION_TOKENS;
+export function estimateChatTokens({ systemPrompt, requests, replies }: ChatTexts): number {
+	return estimateTokens([systemPrompt, ...requests, ...replies].join('')) + INSTRUCTION_TOKENS;
 }
 
 export function replyTokens(kind: JudgeKind, limit: number): number {
