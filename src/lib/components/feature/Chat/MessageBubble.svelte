@@ -65,7 +65,9 @@
 {#if isUser}
 	<div class="flex justify-end">
 		<div class="max-w-[85%]">
-			<div class="inline-block rounded-2xl bg-accent px-4 py-2 text-white">
+			<div
+				class="inline-block rounded-2xl bg-accent px-4 py-2 wrap-anywhere whitespace-pre-wrap text-white"
+			>
 				{content}
 			</div>
 			{#if isUnsaved}

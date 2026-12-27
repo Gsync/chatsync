@@ -8,6 +8,7 @@
 		message?: string;
 		confirmLabel?: string;
 		cancelLabel?: string;
+		confirmVariant?: 'danger' | 'primary';
 		error?: string | null;
 		busy?: boolean;
 		returnFocusTo?: HTMLElement;
@@ -21,6 +22,7 @@
 		message = '',
 		confirmLabel = 'Delete',
 		cancelLabel = 'Cancel',
+		confirmVariant = 'danger',
 		error = null,
 		busy = false,
 		returnFocusTo,
@@ -66,7 +68,7 @@
 						>
 					{/snippet}
 				</AlertDialog.Cancel>
-				<Button variant="danger" onclick={onconfirm} disabled={busy} class="h-11 md:h-9"
+				<Button variant={confirmVariant} onclick={onconfirm} disabled={busy} class="h-11 md:h-9"
 					>{confirmLabel}</Button
 				>
 			</div>

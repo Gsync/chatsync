@@ -32,9 +32,15 @@
 	import InputArea from './InputArea.svelte';
 	import EvaluateButton from './EvaluateButton.svelte';
 	import EvaluationDrawer from './EvaluationDrawer.svelte';
+	import ReplaceTextDialog from './ReplaceTextDialog.svelte';
+	import SetupButton from './SetupButton.svelte';
+	import SetupPanel from './SetupPanel.svelte';
+
+	const PANEL_ID = 'setup-panel';
 
 	let { projectName }: { projectName: string } = $props();
 
+	let setupButton = $state<HTMLElement>();
 	let sidebarOpen = $derived(getSidebarOpen());
 	let globalError = $derived(getGlobalError());
 	let modelsFailed = $derived(getModelsFailed());
@@ -89,6 +95,12 @@
 				{/if}
 				<span>{thirdPane ? 'Remove model' : 'Add model'}</span>
 			</Button>
+			<SetupButton
+				panelId={PANEL_ID}
+				attach={(node) => {
+					setupButton = node;
+				}}
+			/>
 		</div>
 	</header>
 
@@ -117,7 +129,9 @@
 		</Banner>
 	{/if}
 
-	<div class="flex-1 overflow-hidden">
+	<!-- The panel covers the panes only, so the message box stays in reach. -->
+	<div class="relative flex-1 overflow-hidden">
+		<SetupPanel id={PANEL_ID} trigger={setupButton} />
 		<SplitView paneCount={thirdPane ? 3 : 2}>
 			{#snippet left()}
 				<ChatPane paneId={1} />
@@ -137,6 +151,8 @@
 
 	<InputArea />
 </div>
+
+<ReplaceTextDialog />
 
 <Drawer
 	open={isDrawerOpen() && conversationId !== null}

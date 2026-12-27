@@ -1,6 +1,10 @@
 import { cleanText, type ChatSettings } from '$lib/utils/chatSettings';
 import {
+	clearingLosesText,
+	clearSetup,
+	describeSetup,
 	findInvalidField,
+	isDefaultSetup,
 	losesSystemPrompt,
 	NEW_SETUP,
 	openChatSetup,
@@ -12,11 +16,14 @@ export type Question = {
 	title: string;
 	confirmLabel: string;
 	onConfirm: () => void;
+	focusOnConfirm?: HTMLElement;
+	focusOnCancel?: HTMLElement;
 };
 
 let setup = $state.raw<ChatSetup>(NEW_SETUP);
 // Goes up when text is filled in for the user, so the fields can scroll back to the first line.
 let fillCount = $state(0);
+let panelOpen = $state(false);
 let question = $state.raw<Question | null>(null);
 
 function fill(next: ChatSetup): void {
@@ -52,8 +59,48 @@ export function getInvalidField(): SetupField | null {
 	return findInvalidField(setup);
 }
 
+export function getSetupLabel(): string {
+	return describeSetup(setup);
+}
+
+export function canClearSetup(): boolean {
+	return !isDefaultSetup(setup);
+}
+
+export function clearSetupTexts(messageBox: HTMLElement | undefined): void {
+	const clear = () => fill(clearSetup(setup));
+	if (clearingLosesText(setup)) {
+		ask({
+			title: 'Clear your current text?',
+			confirmLabel: 'Clear',
+			onConfirm: clear,
+			focusOnConfirm: messageBox
+		});
+		return;
+	}
+	clear();
+	messageBox?.focus();
+}
+
+export function isPanelOpen(): boolean {
+	return panelOpen;
+}
+
+export function openPanel(): void {
+	panelOpen = true;
+}
+
+export function closePanel(): void {
+	panelOpen = false;
+}
+
+export function togglePanel(): void {
+	panelOpen = !panelOpen;
+}
+
 export function resetSetup(): void {
 	question = null;
+	panelOpen = false;
 	fill(NEW_SETUP);
 }
 
@@ -64,6 +111,7 @@ export function markSystemPromptSaved(savedSystemPrompt: string): void {
 }
 
 export function showChatSetup(systemPrompt: string): void {
+	panelOpen = false;
 	fill(openChatSetup(setup, systemPrompt));
 }
 
