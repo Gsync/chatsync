@@ -14,7 +14,7 @@ import {
 } from './evaluationLimit';
 
 it('has a lower default for local judges', () => {
-	expect(DEFAULT_EVAL_LIMITS).toEqual({ local: 8_000, cloud: 100_000 });
+	expect(DEFAULT_EVAL_LIMITS).toEqual({ local: 16_000, cloud: 100_000 });
 	expect(MIN_EVAL_LIMIT).toBe(8_000);
 });
 
@@ -70,8 +70,8 @@ it('rounds needed tokens up and limits to the nearest thousand', () => {
 
 it('uses the default for every limit that is not saved', () => {
 	expect(resolveEvalLimits(null)).toEqual(DEFAULT_EVAL_LIMITS);
-	expect(resolveEvalLimits({ local: 16_000, cloud: null })).toEqual({
-		local: 16_000,
+	expect(resolveEvalLimits({ local: 24_000, cloud: null })).toEqual({
+		local: 24_000,
 		cloud: 100_000
 	});
 });
@@ -84,7 +84,7 @@ it('lowers a saved local limit that is over the maximum', () => {
 });
 
 it('parses limits, treating a value equal to the default as not set', () => {
-	expect(parseEvalLimits({ local: 8_000, cloud: 100_000 })).toEqual({ local: null, cloud: null });
+	expect(parseEvalLimits({ local: 16_000, cloud: 100_000 })).toEqual({ local: null, cloud: null });
 	expect(parseEvalLimits({ local: 32_000, cloud: 8_000 })).toEqual({
 		local: 32_000,
 		cloud: 8_000

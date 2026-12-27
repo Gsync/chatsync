@@ -4,7 +4,7 @@ export type SavedEvalLimits = Record<JudgeKind, number | null>;
 export type ChatTexts = { systemPrompt: string; requests: string[]; replies: string[] };
 export type LimitCheck = { needed: number; status: 'ok' | 'warning' | 'over' };
 
-export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 8_000, cloud: 100_000 };
+export const DEFAULT_EVAL_LIMITS: EvalLimits = { local: 16_000, cloud: 100_000 };
 export const MIN_EVAL_LIMIT = 8_000;
 
 const MAX_EVAL_LIMITS: EvalLimits = {

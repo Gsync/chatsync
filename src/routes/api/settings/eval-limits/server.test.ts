@@ -14,7 +14,7 @@ vi.mock('$lib/server/db', () => ({
 	}
 }));
 
-const defaults = { local: 8_000, cloud: 100_000 };
+const defaults = { local: 16_000, cloud: 100_000 };
 
 function event(body?: unknown) {
 	const request = new Request('http://localhost/api/settings/eval-limits', {
@@ -47,10 +47,10 @@ describe('GET', () => {
 	});
 
 	it('returns a saved limit next to a default one', async () => {
-		mocks.findFirst.mockResolvedValue({ evalLimitLocal: 16_000, evalLimitCloud: null });
+		mocks.findFirst.mockResolvedValue({ evalLimitLocal: 24_000, evalLimitCloud: null });
 		const response = await GET(event());
 		expect((await response.json()).data).toEqual({
-			limits: { local: 16_000, cloud: 100_000 },
+			limits: { local: 24_000, cloud: 100_000 },
 			defaults
 		});
 	});
@@ -58,17 +58,17 @@ describe('GET', () => {
 
 describe('PUT', () => {
 	it('saves a custom limit and leaves the other on its default', async () => {
-		const response = await PUT(event({ local: 16_000, cloud: null }));
+		const response = await PUT(event({ local: 24_000, cloud: null }));
 		expect(response.status).toBe(200);
 		expect((await response.json()).data).toEqual({
-			limits: { local: 16_000, cloud: 100_000 },
+			limits: { local: 24_000, cloud: 100_000 },
 			defaults
 		});
-		expectSaved(16_000, null);
+		expectSaved(24_000, null);
 	});
 
 	it('accepts the minimum, and stores a limit equal to its default as not set', async () => {
-		const response = await PUT(event({ local: 8_000, cloud: 8_000 }));
+		const response = await PUT(event({ local: 16_000, cloud: 8_000 }));
 		expect(response.status).toBe(200);
 		expectSaved(null, 8_000);
 	});
