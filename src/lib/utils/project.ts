@@ -8,11 +8,15 @@ export function lastProjectCookie(projectId: string): string {
 
 const MAX_NAME_LENGTH = 60;
 
-export type ProjectNameResult = { ok: true; name: string } | { ok: false; message: string };
+export type NameResult = { ok: true; name: string } | { ok: false; message: string };
 
-export function parseProjectName(value: unknown): ProjectNameResult {
+export function parseProjectName(value: unknown): NameResult {
+	return parseName(value, 'Enter a project name.');
+}
+
+export function parseName(value: unknown, blankMessage: string): NameResult {
 	const name = typeof value === 'string' ? value.trim() : '';
-	if (!name) return { ok: false, message: 'Enter a project name.' };
+	if (!name) return { ok: false, message: blankMessage };
 	if (name.length > MAX_NAME_LENGTH) return { ok: false, message: 'Use 60 characters or fewer.' };
 	return { ok: true, name };
 }

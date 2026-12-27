@@ -50,6 +50,13 @@
       "when": 1798395356667,
       "tag": "0006_conversation_system_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798397572277,
+      "tag": "0007_prompts",
+      "breakpoints": true
     }
   ]
 }
