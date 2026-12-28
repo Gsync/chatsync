@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { FilledTemplate } from './variables';
 import {
 	generateLocalId,
 	extractTextFromMessage,
 	extractApiErrorMessage,
 	formatModelErrorForUi,
-	selectMessagesToSend
+	selectMessagesToSend,
+	toChatRequest
 } from './chatUtils';
 
 beforeEach(() => {
@@ -169,5 +171,25 @@ describe('selectMessagesToSend', () => {
 
 	it('sends a first message when nothing is saved', () => {
 		expect(selectMessagesToSend([{ id: 'u1' }], new Set())).toEqual([{ id: 'u1' }]);
+	});
+});
+
+describe('toChatRequest', () => {
+	type Sent = { id: string; metadata?: { inputTokens?: number; filled?: FilledTemplate } };
+	const reply: Sent = { id: 'a1', metadata: { inputTokens: 5 } };
+
+	it('leaves messages without variables exactly as they were', () => {
+		const messages: Sent[] = [{ id: 'u1' }, reply];
+		expect(toChatRequest(messages)).toStrictEqual({ messages });
+	});
+
+	it('removes the template and values, and says that variables were used', () => {
+		const filled = { template: 'Hi {{a}}', values: { a: 'Ana' } };
+		const messages: Sent[] = [{ id: 'u1', metadata: { filled } }, reply];
+		expect(toChatRequest(messages)).toEqual({
+			messages: [{ id: 'u1' }, reply],
+			usesVariables: true
+		});
+		expect(messages[0].metadata).toEqual({ filled });
 	});
 });

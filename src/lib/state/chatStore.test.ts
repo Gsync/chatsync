@@ -3,6 +3,7 @@ import type { Conversation } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	answerQuestion,
 	getInputValue,
@@ -11,7 +12,8 @@ import {
 	setInputValue,
 	getTemperature,
 	setSystemPrompt,
-	setTemperature
+	setTemperature,
+	setVariableValue
 } from './chatSetup.svelte';
 import { getLatestRun } from './evaluation.svelte';
 import {
@@ -20,6 +22,7 @@ import {
 	getConversations,
 	getCurrentConversationId,
 	getGlobalError,
+	getMessages,
 	getModelError,
 	getPaneModelId,
 	getSavedChatTexts,
@@ -42,6 +45,7 @@ import {
 	type PaneId
 } from './chatStore.svelte';
 
+type Outgoing = { text: string; metadata?: { filled?: FilledTemplate } };
 type FakeChat = {
 	messages: UIMessage[];
 	transport: DefaultChatTransport<UIMessage>;
@@ -63,7 +67,7 @@ vi.mock('@ai-sdk/svelte', () => ({
 			this.transport = init.transport!;
 			this.onError = init.onError!;
 		}
-		sendMessage = (message: { text: string }) => send(this, message);
+		sendMessage = (message: Outgoing) => send(this, message);
 		stop = vi.fn();
 	}
 }));
@@ -73,33 +77,48 @@ vi.mock('$lib/utils/apiClient', async (importOriginal) => ({
 	safeRequestJson: request
 }));
 
-function addMessage(chat: FakeChat, role: 'user' | 'assistant', text: string): void {
+function addMessage(
+	chat: FakeChat,
+	role: 'user' | 'assistant',
+	{ text, metadata }: Outgoing
+): void {
 	const message: UIMessage = {
 		id: crypto.randomUUID(),
 		role,
-		parts: [{ type: 'text', text }]
+		parts: [{ type: 'text', text }],
+		metadata
 	};
 	chat.messages = [...chat.messages, message];
 }
 
 function answerWith(reply: string) {
-	return async (chat: FakeChat, { text }: { text: string }) => {
-		addMessage(chat, 'user', text);
-		addMessage(chat, 'assistant', reply);
+	return async (chat: FakeChat, message: Outgoing) => {
+		addMessage(chat, 'user', message);
+		addMessage(chat, 'assistant', { text: reply });
 	};
 }
 
-async function answer(chat: FakeChat, message: { text: string }): Promise<void> {
+async function answer(chat: FakeChat, message: Outgoing): Promise<void> {
 	await answerWith(`reply to ${message.text}`)(chat, message);
 }
 
-async function fail(chat: FakeChat, { text }: { text: string }): Promise<void> {
-	addMessage(chat, 'user', text);
+async function fail(chat: FakeChat, message: Outgoing): Promise<void> {
+	addMessage(chat, 'user', message);
 	chat.onError(new Error('model failed'));
 }
 
 async function sendText(text: string): Promise<void> {
 	setInputValue(text);
+	await sendTurn();
+}
+
+const TEMPLATE = 'Reply to this {{productName}} ticket: {{ticket}}';
+const FINAL_TEXT = 'Reply to this {{ticket}} $&\n ticket: Help';
+const VALUES = { productName: '{{ticket}} $&\n', ticket: 'Help' };
+
+async function sendTemplate(): Promise<void> {
+	setInputValue(TEMPLATE);
+	for (const [name, value] of Object.entries(VALUES)) setVariableValue(name, value);
 	await sendTurn();
 }
 
@@ -124,6 +143,7 @@ async function sentBody(paneId: PaneId): Promise<{
 	modelId: string;
 	systemPrompt: string;
 	temperature: number | null;
+	usesVariables?: boolean;
 	messages: UIMessage[];
 }> {
 	const fetchSpy = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
@@ -153,6 +173,8 @@ const THIRD: ModelOption = { id: 'ollama:third', name: 'Third', provider: 'ollam
 function savedTurn(id: string, ...modelIds: string[]) {
 	return {
 		id,
+		template: null as string | null,
+		variableValues: null as Record<string, string> | null,
 		content: [{ type: 'text', text: id }],
 		assistantResponses: modelIds.map((modelId) => ({
 			id: `${id}-${modelId}`,
@@ -270,8 +292,8 @@ describe('unsaved turns', () => {
 	it('leaves a stopped turn out of the next request', async () => {
 		const pending = Promise.withResolvers<void>();
 		send.mockImplementation(async (chat: FakeChat, { text }: { text: string }) => {
-			addMessage(chat, 'user', text);
-			addMessage(chat, 'assistant', 'partial');
+			addMessage(chat, 'user', { text });
+			addMessage(chat, 'assistant', { text: 'partial' });
 			await pending.promise;
 		});
 		setInputValue('one');
@@ -292,7 +314,7 @@ describe('unsaved turns', () => {
 		send
 			.mockImplementationOnce(answer)
 			.mockImplementationOnce(async (chat: FakeChat, { text }: { text: string }) =>
-				addMessage(chat, 'user', text)
+				addMessage(chat, 'user', { text })
 			);
 		await sendText('one');
 
@@ -817,4 +839,44 @@ describe('leaving before a request finishes', () => {
 			expect(getCurrentConversationId()).toBe('other');
 		}
 	);
+});
+
+describe('variables', () => {
+	it('sends the models only the final text, and saves the template with its values', async () => {
+		await sendTemplate();
+
+		const body = await sentBody(1);
+		expect(body.usesVariables).toBe(true);
+		expect(await sentTexts(1)).toEqual([FINAL_TEXT]);
+		expect(JSON.stringify(body)).not.toContain('productName');
+		expect(savedTurns()[0].body).toEqual({
+			template: TEMPLATE,
+			values: VALUES,
+			responses: expect.any(Array)
+		});
+		expect(getSavedChatTexts().requests).toEqual([FINAL_TEXT]);
+	});
+
+	it('counts a saved earlier turn, but not an unsaved one', async () => {
+		send.mockImplementation(fail);
+		await sendTemplate();
+		send.mockImplementation(answer);
+		await sendText('two');
+		expect(await sentBody(1)).not.toHaveProperty('usesVariables');
+
+		await sendTemplate();
+		await sendText('four');
+		expect((await sentBody(1)).usesVariables).toBe(true);
+	});
+
+	it('are read back when a chat is opened', async () => {
+		const turn = savedTurn('m1', FIRST.id, SECOND.id);
+		await loadTurns({ ...turn, template: TEMPLATE, variableValues: VALUES });
+
+		expect(getMessages(1)[0].metadata).toEqual({
+			filled: { template: TEMPLATE, values: VALUES }
+		});
+		await sendText('two');
+		expect((await sentBody(1)).usesVariables).toBe(true);
+	});
 });

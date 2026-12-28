@@ -5,6 +5,10 @@ export type TemplatePart = { text: string; isVariable: boolean };
 // \p{M} covers accents stored as separate characters, as in text copied from some PDFs.
 const VARIABLE = /\{\{[ \t]*(\p{L}[\p{L}\p{M}\p{Nd}_]*)[ \t]*\}\}/gu;
 
+export function variableFieldId(name: string): string {
+	return `variable-${name}`;
+}
+
 export function findVariables(template: string): string[] {
 	return [...new Set([...template.matchAll(VARIABLE)].map(([, name]) => name))];
 }

@@ -6,6 +6,15 @@ import {
 	isTextTooLong,
 	type ChatSettings
 } from './chatSettings';
+import {
+	fillVariables,
+	findMissingValues,
+	findVariables,
+	getValue,
+	keepUsedValues,
+	type FilledTemplate,
+	type VariableValues
+} from './variables';
 
 type Texts = Pick<Prompt, 'systemPrompt' | 'userMessage'>;
 
@@ -21,7 +30,15 @@ export type ChatSetup = {
 	// The texts last filled in from a saved prompt, or saved to one. Text that still matches is
 	// untouched.
 	filled: Texts;
+	// By name. A value stays when its variable leaves the message, so it is there if it comes back.
+	values: VariableValues;
+	// "Send as plain text" is on for this message.
+	isPlainText: boolean;
+	// The variables that had no value when the user last tried to send.
+	missing: string[];
 };
+
+export type OutgoingMessage = { text: string; filled?: FilledTemplate };
 
 const NOTHING_FILLED: Texts = { systemPrompt: DEFAULT_SYSTEM_PROMPT, userMessage: '' };
 
@@ -32,7 +49,10 @@ export const NEW_SETUP: ChatSetup = {
 	isTemperatureUnreadable: false,
 	savedSystemPrompt: null,
 	selected: null,
-	filled: NOTHING_FILLED
+	filled: NOTHING_FILLED,
+	values: {},
+	isPlainText: false,
+	missing: []
 };
 
 export type SetupField = 'system-prompt' | 'temperature';
@@ -56,6 +76,38 @@ function losesMessage(setup: ChatSetup, next: string): boolean {
 	return current !== '' && current !== next && !isMessageUntouched(setup);
 }
 
+// Variables turn back on once the message has none.
+export function withMessage(setup: ChatSetup, message: string): ChatSetup {
+	const isPlainText = setup.isPlainText && findVariables(message).length > 0;
+	return { ...setup, message, isPlainText };
+}
+
+export function getFieldNames({ message, isPlainText }: ChatSetup): string[] {
+	return isPlainText ? [] : findVariables(message);
+}
+
+export function setValue(setup: ChatSetup, name: string, value: string): ChatSetup {
+	return { ...setup, values: { ...setup.values, [name]: value } };
+}
+
+export function isMarkedMissing({ missing, values }: ChatSetup, name: string): boolean {
+	return missing.includes(name) && !getValue(values, name).trim();
+}
+
+export function markMissing(setup: ChatSetup): ChatSetup {
+	if (setup.isPlainText) return { ...setup, missing: [] };
+	const { message: template, values } = setup;
+	return { ...setup, missing: findMissingValues({ template, values }) };
+}
+
+// The template is trimmed, not the final text, so a value at the end keeps its spacing.
+export function composeMessage(setup: ChatSetup): OutgoingMessage {
+	const template = setup.message.trim();
+	if (getFieldNames(setup).length === 0) return { text: template };
+	const filled = keepUsedValues({ template, values: setup.values });
+	return { text: fillVariables(filled), filled };
+}
+
 // A prompt without a user message leaves the user's own message alone.
 export function pickingLosesText(setup: ChatSetup, prompt: Prompt | null): boolean {
 	const { systemPrompt, userMessage } = prompt ?? NOTHING_FILLED;
@@ -73,16 +125,26 @@ export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 		systemPrompt,
 		message: replacesMessage ? userMessage : setup.message,
 		selected: prompt,
-		filled: { systemPrompt, userMessage }
+		filled: { systemPrompt, userMessage },
+		isPlainText: false,
+		missing: []
 	};
 }
 
 export function clearSetup(setup: ChatSetup): ChatSetup {
-	return { ...startSetup(setup), message: '' };
+	return { ...startSetup(setup), message: '', values: {}, isPlainText: false };
 }
 
 export function clearingLosesText(setup: ChatSetup): boolean {
-	return losesMessage(setup, '') || losesSystemPrompt(setup, DEFAULT_SYSTEM_PROMPT);
+	return (
+		losesMessage(setup, '') ||
+		losesSystemPrompt(setup, DEFAULT_SYSTEM_PROMPT) ||
+		Object.values(setup.values).some((value) => value.trim() !== '')
+	);
+}
+
+export function canClear(setup: ChatSetup): boolean {
+	return !isDefaultSetup(setup) || findVariables(setup.message).length > 0;
 }
 
 export function isDefaultSetup(setup: ChatSetup): boolean {
@@ -108,12 +170,24 @@ function describePrompt(setup: ChatSetup): string {
 }
 
 export function takeSentMessage(setup: ChatSetup): ChatSetup {
-	return { ...setup, message: '', filled: { ...setup.filled, userMessage: '' } };
+	return {
+		...setup,
+		message: '',
+		filled: { ...setup.filled, userMessage: '' },
+		values: {},
+		isPlainText: false,
+		missing: []
+	};
 }
 
-// Back to the defaults, except a message the user typed.
+// Back to the defaults, except a message the user typed and any values.
 export function startSetup(setup: ChatSetup): ChatSetup {
-	return { ...pickPrompt(setup, null), temperature: null, isTemperatureUnreadable: false };
+	const next = pickPrompt(setup, null);
+	return {
+		...withMessage({ ...next, isPlainText: setup.isPlainText }, next.message),
+		temperature: null,
+		isTemperatureUnreadable: false
+	};
 }
 
 // Takes the latest saved system prompt, unless the user has changed theirs.
@@ -127,14 +201,16 @@ export function openChatSetup(
 	setup: ChatSetup,
 	{ systemPrompt, temperature }: ChatSettings
 ): ChatSetup {
-	return {
+	const next: ChatSetup = {
 		...NEW_SETUP,
 		systemPrompt,
 		temperature,
-		message: isMessageUntouched(setup) ? '' : setup.message,
 		savedSystemPrompt: systemPrompt,
-		filled: { systemPrompt, userMessage: '' }
+		filled: { systemPrompt, userMessage: '' },
+		values: setup.values,
+		isPlainText: setup.isPlainText
 	};
+	return withMessage(next, isMessageUntouched(setup) ? '' : setup.message);
 }
 
 // For the selected prompt after a save. On the Prompts page the user didn't see the Playground's
@@ -156,8 +232,7 @@ export function takeSavedPrompt(
 	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
 	if (!takesMessage && !isMessageSaved) return next;
 	return {
-		...next,
-		message: prompt.userMessage,
+		...withMessage(next, prompt.userMessage),
 		filled: { ...next.filled, userMessage: prompt.userMessage }
 	};
 }
