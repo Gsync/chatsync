@@ -10,10 +10,12 @@
 		title: string;
 		onClose: () => void;
 		trigger?: HTMLElement;
+		/** Used together with the panel, so clicking it doesn't close the panel. */
+		beside?: HTMLElement;
 		children: Snippet;
 	}
 
-	let { id, open, title, onClose, trigger, children }: Props = $props();
+	let { id, open, title, onClose, trigger, beside, children }: Props = $props();
 
 	function setOpen(next: boolean) {
 		if (!next) onClose();
@@ -25,8 +27,10 @@
 	}
 
 	// The trigger's own click closes the panel. Closing it here as well would open it again.
-	function keepOpenForTrigger(event: PointerEvent) {
-		if (event.target instanceof Node && trigger?.contains(event.target)) event.preventDefault();
+	function keepOpen(event: PointerEvent) {
+		const { target } = event;
+		if (!(target instanceof Node)) return;
+		if (trigger?.contains(target) || beside?.contains(target)) event.preventDefault();
 	}
 </script>
 
@@ -39,9 +43,9 @@
 		onOpenAutoFocus={(event) => event.preventDefault()}
 		onCloseAutoFocus={(event) => event.preventDefault()}
 		onEscapeKeydown={() => trigger?.focus()}
-		onInteractOutside={keepOpenForTrigger}
+		onInteractOutside={keepOpen}
 		aria-label={title}
-		class="absolute inset-y-0 right-0 z-20 flex w-105 max-w-full flex-col border-l border-line bg-surface shadow-[-12px_0_32px_rgb(0_0_0/0.5)] focus:outline-none"
+		class="absolute inset-y-0 right-0 z-20 flex w-full flex-col border-line bg-surface shadow-[-12px_0_32px_rgb(0_0_0/0.5)] focus:outline-none min-[68.75rem]:w-105 min-[68.75rem]:border-l"
 	>
 		{#snippet child({ props })}
 			<div {...props} hidden={!open}>

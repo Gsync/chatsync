@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
+	import { closePanel, isPanelCovering, isPanelOpen } from '$lib/state/chatSetup.svelte';
 	import { setSidebarOpen } from '$lib/state/sidebar.svelte';
 	import {
 		getAvailableModels,
 		getCurrentConversationId,
 		getGlobalError,
 		getModelsFailed,
+		getNotes,
 		getSavedChatTexts,
 		isThirdPaneActive,
 		setThirdPaneActive,
@@ -42,6 +44,8 @@
 	let { project, isVisible }: { project: Project; isVisible: boolean } = $props();
 
 	let setupButton = $state<HTMLElement>();
+	let messageArea = $state<HTMLElement>();
+	let isCovered = $derived(isPanelCovering());
 	let source = $state.raw<TestCaseSource | null>(null);
 	let globalError = $derived(getGlobalError());
 	let modelsFailed = $derived(getModelsFailed());
@@ -116,28 +120,44 @@
 		</Banner>
 	{/if}
 
-	<!-- The panel covers the panes only, so the message box stays in reach. -->
-	<div class="relative flex-1 overflow-hidden">
-		<SetupPanel id={PANEL_ID} projectId={project.id} trigger={setupButton} />
-		<SplitView paneCount={thirdPane ? 3 : 2}>
-			{#snippet left()}
-				<ChatPane paneId={1} {onSaveTestCase} />
-			{/snippet}
-			{#snippet middle()}
-				<ChatPane paneId={2} {onSaveTestCase} />
-			{/snippet}
-			{#snippet right()}
-				{#if thirdPane}
-					<ChatPane paneId={3} {onSaveTestCase} />
-				{:else}
+	<!-- The panel is as tall as this. The message box sits beside it, or behind it in a narrow window. -->
+	<div class="relative flex min-h-0 flex-1 flex-col">
+		<SetupPanel id={PANEL_ID} projectId={project.id} trigger={setupButton} beside={messageArea} />
+		<!-- The panel can hide a control in the panes, so the keyboard focus must not enter them behind it. -->
+		<div class="min-h-0 flex-1 overflow-hidden" inert={isCovered} onfocusin={closePanel}>
+			<SplitView paneCount={thirdPane ? 3 : 2}>
+				{#snippet left()}
+					<ChatPane paneId={1} {onSaveTestCase} />
+				{/snippet}
+				{#snippet middle()}
 					<ChatPane paneId={2} {onSaveTestCase} />
-				{/if}
-			{/snippet}
-		</SplitView>
+				{/snippet}
+				{#snippet right()}
+					{#if thirdPane}
+						<ChatPane paneId={3} {onSaveTestCase} />
+					{:else}
+						<ChatPane paneId={2} {onSaveTestCase} />
+					{/if}
+				{/snippet}
+			</SplitView>
+		</div>
+		<div
+			bind:this={messageArea}
+			inert={isCovered}
+			class={isPanelOpen() ? 'min-[68.75rem]:mr-105' : ''}
+		>
+			<InputArea />
+		</div>
 	</div>
-
-	<InputArea />
 </main>
+
+<!-- Outside main, which is hidden on other pages. Text that appears together with its container often
+     isn't announced. -->
+<div class="sr-only" role="status">
+	{#if isVisible}
+		{#each getNotes() as { text } (text)}<p>{text}</p>{/each}
+	{/if}
+</div>
 
 <!-- An evaluation can finish while another page is open. -->
 <Drawer
