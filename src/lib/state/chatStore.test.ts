@@ -937,6 +937,37 @@ describe('trying other values', () => {
 		expect(getInputValue()).toBe(TEMPLATE);
 	});
 
+	it('keeps its own setup when another chat finishes loading behind the question', async () => {
+		await sendTemplate();
+		setInputValue('Unsent');
+		const load = Promise.withResolvers<unknown>();
+		request.mockImplementation(() => load.promise);
+		const loading = loadConversation('other');
+
+		requestOtherValues(onStart);
+		load.resolve({ ok: true, data: savedChat({ temperature: 1.5 }) });
+		await loading;
+		expect(getCurrentConversationId()).toBe('c1');
+
+		answerQuestion(true);
+		expect(getTemperature()).toBeNull();
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('asks before replacing a hidden value, but only with a different one', async () => {
+		await sendTemplate();
+		setVariableValue('ticket', 'Pasted');
+		requestOtherValues(onStart);
+		expect(getQuestion()).not.toBeNull();
+		answerQuestion(false);
+		expect(getVariableValue('ticket')).toBe('Pasted');
+
+		setVariableValue('ticket', VALUES.ticket);
+		requestOtherValues(onStart);
+		expect(getQuestion()).toBeNull();
+		expect(onStart).toHaveBeenCalledOnce();
+	});
+
 	it('works after a failed first turn', async () => {
 		send.mockImplementation(fail);
 		await sendTemplate();

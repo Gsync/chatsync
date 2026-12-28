@@ -18,6 +18,7 @@ import {
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	repeatingLosesText,
 	repeatSetup,
 	setValue,
 	startSetup,
@@ -242,6 +243,10 @@ export function showChatSetup(settings: ChatSettings): void {
 
 export function wouldLoseSystemPrompt(next: string): boolean {
 	return losesSystemPrompt(setup, next);
+}
+
+export function wouldRepeatingLoseText(filled: FilledTemplate): boolean {
+	return repeatingLosesText(setup, filled);
 }
 
 export function getQuestion(): Question | null {

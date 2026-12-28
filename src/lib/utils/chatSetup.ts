@@ -197,6 +197,15 @@ export function continueSetup(setup: ChatSetup): ChatSetup {
 	return { ...setup, systemPrompt, filled: { ...setup.filled, systemPrompt } };
 }
 
+// A hidden value counts too, if the repeated message has a different one under the same name.
+export function repeatingLosesText(setup: ChatSetup, { values }: FilledTemplate): boolean {
+	if (setup.message.trim()) return true;
+	return Object.entries(values).some(([name, value]) => {
+		const current = getValue(setup.values, name);
+		return current.trim() !== '' && current !== value;
+	});
+}
+
 // For "Try other values". Keeps the chat's own system prompt, which is marked as edited if the
 // selected prompt has changed since.
 export function repeatSetup(setup: ChatSetup, { template, values }: FilledTemplate): ChatSetup {

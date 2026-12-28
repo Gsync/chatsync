@@ -16,7 +16,6 @@ import {
 	closePanel,
 	continueInNewChat,
 	getChatSettings,
-	getInputValue,
 	getOutgoingMessage,
 	getSystemPrompt,
 	markSystemPromptSaved,
@@ -24,7 +23,8 @@ import {
 	resetSetup,
 	showChatSetup,
 	startNewSetup,
-	wouldLoseSystemPrompt
+	wouldLoseSystemPrompt,
+	wouldRepeatingLoseText
 } from '$lib/state/chatSetup.svelte';
 import {
 	clearEvaluations,
@@ -575,7 +575,9 @@ export function requestOtherValues(onStart: () => void): void {
 		startChatWith(filled);
 		onStart();
 	};
-	if (!getInputValue().trim()) return start();
+	if (!wouldRepeatingLoseText(filled)) return start();
+	// A chat that is still loading must not open behind the question.
+	currentView = Symbol();
 	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: start });
 }
 
