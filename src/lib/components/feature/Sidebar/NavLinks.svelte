@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Database from '@lucide/svelte/icons/database';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import { resolve } from '$app/paths';
@@ -14,7 +15,8 @@
 			icon: MessageSquare,
 			route: '/projects/[projectId]'
 		},
-		{ id: 'prompts', label: 'Prompts', icon: FileText, route: '/projects/[projectId]/prompts' }
+		{ id: 'prompts', label: 'Prompts', icon: FileText, route: '/projects/[projectId]/prompts' },
+		{ id: 'datasets', label: 'Datasets', icon: Database, route: '/projects/[projectId]/datasets' }
 	] as const;
 </script>
 

@@ -6,7 +6,7 @@ export function lastProjectCookie(projectId: string): string {
 	return `${LAST_PROJECT_COOKIE}=${projectId}; path=/; max-age=${ONE_YEAR_IN_SECONDS}; samesite=lax`;
 }
 
-export type ProjectSection = 'playground' | 'prompts';
+export type ProjectSection = 'playground' | 'prompts' | 'datasets';
 
 const MAX_NAME_LENGTH = 60;
 
@@ -35,17 +35,20 @@ function countLabel(count: number, noun: string): string {
 	return `its ${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-// A prompt count of null means the prompts couldn't be loaded.
+// A prompt or dataset count of null means that list couldn't be loaded.
 export function getDeleteMessage(input: {
 	name: string;
 	chatCount: number;
 	promptCount: number | null;
+	datasetCount: number | null;
 }): string {
-	const { name, chatCount, promptCount } = input;
+	const { name, chatCount, promptCount, datasetCount } = input;
 	const parts = [`"${name}"`];
 	if (chatCount > 0) parts.push(countLabel(chatCount, 'chat'));
 	if (promptCount === null) parts.push('any saved prompts');
 	else if (promptCount > 0) parts.push(countLabel(promptCount, 'prompt'));
+	if (datasetCount === null) parts.push('any datasets');
+	else if (datasetCount > 0) parts.push(countLabel(datasetCount, 'dataset'));
 
 	const last = parts.pop()!;
 	const subject = parts.length > 0 ? `${parts.join(', ')} and ${last}` : last;

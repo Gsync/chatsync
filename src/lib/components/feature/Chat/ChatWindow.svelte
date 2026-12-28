@@ -22,7 +22,9 @@
 		isDrawerOpen
 	} from '$lib/state/evaluation.svelte';
 	import type { Project } from '$lib/types/database';
+	import type { TestCaseSource } from '$lib/utils/dataset';
 	import { getJudgeAvailability } from '$lib/utils/judgeAvailability';
+	import SaveTestCaseDialog from '$lib/components/feature/Datasets/SaveTestCaseDialog.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -40,6 +42,7 @@
 	let { project, isVisible }: { project: Project; isVisible: boolean } = $props();
 
 	let setupButton = $state<HTMLElement>();
+	let source = $state.raw<TestCaseSource | null>(null);
 	let globalError = $derived(getGlobalError());
 	let modelsFailed = $derived(getModelsFailed());
 	let evaluationError = $derived(getEvaluationError());
@@ -54,6 +57,10 @@
 			judgeModelId: getConversationJudgeModelId()
 		})
 	);
+
+	function onSaveTestCase(next: TestCaseSource) {
+		source = next;
+	}
 </script>
 
 <main class="h-full min-w-0 flex-1 flex-col bg-canvas {isVisible ? 'flex' : 'hidden'}">
@@ -114,16 +121,16 @@
 		<SetupPanel id={PANEL_ID} projectId={project.id} trigger={setupButton} />
 		<SplitView paneCount={thirdPane ? 3 : 2}>
 			{#snippet left()}
-				<ChatPane paneId={1} />
+				<ChatPane paneId={1} {onSaveTestCase} />
 			{/snippet}
 			{#snippet middle()}
-				<ChatPane paneId={2} />
+				<ChatPane paneId={2} {onSaveTestCase} />
 			{/snippet}
 			{#snippet right()}
 				{#if thirdPane}
-					<ChatPane paneId={3} />
+					<ChatPane paneId={3} {onSaveTestCase} />
 				{:else}
-					<ChatPane paneId={2} />
+					<ChatPane paneId={2} {onSaveTestCase} />
 				{/if}
 			{/snippet}
 		</SplitView>
@@ -132,7 +139,7 @@
 	<InputArea />
 </main>
 
-<!-- An evaluation can finish while the Prompts page is open. -->
+<!-- An evaluation can finish while another page is open. -->
 <Drawer
 	open={isVisible && isDrawerOpen() && conversationId !== null}
 	title="Evaluation comparison"
@@ -145,3 +152,5 @@
 		{/key}
 	{/if}
 </Drawer>
+
+<SaveTestCaseDialog projectId={project.id} {source} onClose={() => (source = null)} />

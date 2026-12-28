@@ -13,8 +13,9 @@
 	import { showToast } from '$lib/components/ui/toast';
 	import { createProject, deleteProject, renameProject } from '$lib/services/projects';
 	import { getConversations, isProjectBusy } from '$lib/state/chatStore.svelte';
+	import { getDatasets, getDatasetsStatus } from '$lib/state/datasets.svelte';
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
-	import ProjectNameForm from './ProjectNameForm.svelte';
+	import NameForm from './NameForm.svelte';
 	import type { Project } from '$lib/types/database';
 	import { formatErrorForUi, type ApiClientError } from '$lib/utils/apiClient';
 	import { getDeleteBlockedReason, getDeleteMessage, parseProjectName } from '$lib/utils/project';
@@ -40,7 +41,8 @@
 			deleteMessage = getDeleteMessage({
 				name: project.name,
 				chatCount: getConversations().length,
-				promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null
+				promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null,
+				datasetCount: getDatasetsStatus() === 'ready' ? getDatasets().length : null
 			});
 		}
 		dialog = next;
@@ -159,7 +161,7 @@
 	onClose={close}
 	returnFocusTo={triggerElement}
 >
-	<ProjectNameForm
+	<NameForm
 		initialName={dialog === 'rename' ? project.name : ''}
 		submitLabel={dialog === 'rename' ? 'Rename' : 'Create'}
 		{error}

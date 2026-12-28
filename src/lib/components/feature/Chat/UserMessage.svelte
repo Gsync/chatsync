@@ -14,10 +14,12 @@
 		message: UIMessage<MessageMetadata>;
 		turnIndex: number;
 		isUnsaved: boolean;
+		canSave: boolean;
 		onTryOther: () => void;
+		onSave: () => void;
 	}
 
-	let { message, turnIndex, isUnsaved, onTryOther }: Props = $props();
+	let { message, turnIndex, isUnsaved, canSave, onTryOther, onSave }: Props = $props();
 
 	let filled = $derived(message.metadata?.filled);
 	let isOpen = $derived(isShowingValues(turnIndex));
@@ -60,6 +62,18 @@
 						>
 							Try other values
 						</Button>
+						{#if !isUnsaved}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={onSave}
+								disabled={!canSave}
+								title={canSave ? undefined : 'Available when the message is saved'}
+								class="h-8 md:h-6"
+							>
+								Save as Test Case
+							</Button>
+						{/if}
 					{/if}
 				{/if}
 			</div>

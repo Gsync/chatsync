@@ -1,11 +1,19 @@
 <script lang="ts">
 	import Menu from '@lucide/svelte/icons/menu';
 	import type { Snippet } from 'svelte';
+	import type { ResolvedPathname } from '$app/types';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { getSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
 
-	let { projectName, title, children }: { projectName: string; title: string; children: Snippet } =
-		$props();
+	interface Props {
+		projectName: string;
+		title: string;
+		// The page this one was opened from. It is shown instead of the project's name.
+		parent?: { label: string; href: ResolvedPathname };
+		children?: Snippet;
+	}
+
+	let { projectName, title, parent, children }: Props = $props();
 
 	let sidebarOpen = $derived(getSidebarOpen());
 </script>
@@ -21,13 +29,29 @@
 		</IconButton>
 	</div>
 	<h1 class="flex min-w-40 flex-1 gap-2 text-base font-semibold text-fg">
-		{#if !sidebarOpen}
-			<span class="truncate font-normal text-fg-muted" title={projectName}>{projectName}</span>
+		{#if parent}
+			<!-- The type makes the caller resolve() it. The rule can't see that through a prop. -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<a
+				href={parent.href}
+				class="shrink-0 font-normal text-fg-muted hover:text-fg hover:underline"
+			>
+				{parent.label}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<span class="font-normal text-fg-muted">/</span>
+			<span class="min-w-0 truncate" {title}>{title}</span>
+		{:else}
+			{#if !sidebarOpen}
+				<span class="truncate font-normal text-fg-muted" title={projectName}>{projectName}</span>
+				<span class="font-normal text-fg-muted">/</span>
+			{/if}
+			<span>{title}</span>
 		{/if}
-		<span>{title}</span>
 	</h1>
-	<div class="ml-auto flex items-center gap-2">
-		{@render children()}
-	</div>
+	{#if children}
+		<div class="ml-auto flex items-center gap-2">
+			{@render children()}
+		</div>
+	{/if}
 </header>
