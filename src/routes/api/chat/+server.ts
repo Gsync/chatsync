@@ -106,7 +106,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 						inputTokens: part.totalUsage.inputTokens,
 						outputTokens: part.totalUsage.outputTokens,
 						ttftMs,
-						totalLatencyMs: Date.now() - startTime
+						totalLatencyMs: Date.now() - startTime,
+						finishReason: part.finishReason
 					};
 				}
 			}

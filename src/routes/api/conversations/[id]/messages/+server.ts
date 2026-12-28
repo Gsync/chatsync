@@ -9,6 +9,10 @@ function isReply(value: unknown): value is ReplyPayload {
 	return !!reply?.modelId && typeof reply.modelId === 'string' && typeof reply.content === 'string';
 }
 
+function hasValidFinishReason({ finishReason }: { finishReason?: unknown }): boolean {
+	return finishReason == null || typeof finishReason === 'string';
+}
+
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
 	const userId = locals.user!.id;
@@ -44,6 +48,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		if (!body.responses.every(isReply)) {
 			return apiFail('BAD_REQUEST', 'Each response must have modelId and content', {
+				status: 400,
+				headers: { 'x-request-id': requestId },
+				requestId
+			});
+		}
+
+		if (!body.responses.every(hasValidFinishReason)) {
+			return apiFail('BAD_REQUEST', 'finishReason must be text', {
 				status: 400,
 				headers: { 'x-request-id': requestId },
 				requestId

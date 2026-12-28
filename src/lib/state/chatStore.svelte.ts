@@ -46,6 +46,7 @@ export interface MessageMetadata {
 	outputTokens?: number;
 	ttftMs?: number;
 	totalLatencyMs?: number;
+	finishReason?: string;
 	startTime?: number;
 	isError?: boolean;
 	isTemperatureDropped?: boolean;
@@ -417,7 +418,8 @@ function collectReplies(panes: PaneTurn[]): ReplyPayload[] | null {
 			inputTokens: reply.metadata?.inputTokens ?? null,
 			outputTokens: reply.metadata?.outputTokens ?? null,
 			ttftMs: reply.metadata?.ttftMs ?? null,
-			totalLatencyMs: reply.metadata?.totalLatencyMs ?? null
+			totalLatencyMs: reply.metadata?.totalLatencyMs ?? null,
+			finishReason: reply.metadata?.finishReason ?? null
 		});
 	}
 
@@ -707,7 +709,8 @@ function showConversation(conversation: ConversationWithMessages): void {
 							inputTokens: assistantResponse.inputTokens ?? undefined,
 							outputTokens: assistantResponse.outputTokens ?? undefined,
 							ttftMs: assistantResponse.ttftMs ?? undefined,
-							totalLatencyMs: assistantResponse.totalLatencyMs ?? undefined
+							totalLatencyMs: assistantResponse.totalLatencyMs ?? undefined,
+							finishReason: assistantResponse.finishReason ?? undefined
 						}
 					});
 				}

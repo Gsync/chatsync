@@ -95,6 +95,10 @@
 			</p>
 		{/if}
 
+		{#if message.metadata?.finishReason === 'length'}
+			<p class="mt-2 text-sm text-fg-muted">Reply was cut off</p>
+		{/if}
+
 		{#if !isStreaming && message.metadata && !message.metadata.isError}
 			<div class="mt-2 flex flex-wrap gap-3 text-sm text-accent-fg">
 				{#if message.metadata.ttftMs !== undefined}
