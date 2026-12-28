@@ -16,6 +16,8 @@ import {
 	markMissing,
 	NEW_SETUP,
 	openChatSetup,
+	openingLosesText,
+	openScenarioSetup,
 	pickingLosesText,
 	pickPrompt,
 	repeatingLosesText,
@@ -27,9 +29,12 @@ import {
 	withMessage,
 	type ChatSetup,
 	type OutgoingMessage,
+	type RepeatedMessage,
 	type SetupField
 } from '$lib/utils/chatSetup';
-import { getValue, type FilledTemplate } from '$lib/utils/variables';
+import type { OpenedScenario, Scenario, ScenarioSource } from '$lib/utils/scenario';
+import { getValue } from '$lib/utils/variables';
+import { MediaQuery } from 'svelte/reactivity';
 
 export type Question = {
 	title: string;
@@ -44,6 +49,9 @@ let setup = $state.raw<ChatSetup>(NEW_SETUP);
 let fillCount = $state(0);
 let panelOpen = $state(false);
 let question = $state.raw<Question | null>(null);
+// The settings panel sits beside the message box from this width, and covers it below. In rem, to
+// match the classes in SidePanel.svelte.
+const isWide = new MediaQuery('min-width: 68.75rem');
 
 function fill(next: ChatSetup): void {
 	setup = next;
@@ -140,7 +148,8 @@ export function choosePrompt(
 	const pick = () => {
 		beforePick?.();
 		fill(pickPrompt(setup, prompt));
-		openPanel();
+		// Below this width it would cover the message box. A panel that is already open stays open.
+		if (isWide.current) openPanel();
 	};
 	if (!pickingLosesText(setup, prompt)) return pick();
 	ask({
@@ -172,9 +181,31 @@ export function continueInNewChat(): void {
 	if (next !== setup) fill(next);
 }
 
-export function repeatMessage(filled: FilledTemplate): void {
-	panelOpen = false;
-	fill(repeatSetup(setup, filled));
+export function repeatMessage(
+	repeated: RepeatedMessage,
+	{ keepsPanel }: { keepsPanel: boolean }
+): void {
+	if (!keepsPanel) panelOpen = false;
+	// The panel's "New chat" takes the latest saved system prompt. "Try other values" keeps the chat's own.
+	fill(repeatSetup(keepsPanel ? continueSetup(setup) : setup, repeated));
+}
+
+export function getSource(): ScenarioSource | null {
+	return setup.source;
+}
+
+export function wouldOpeningLoseText(scenario: Scenario): boolean {
+	return openingLosesText(setup, scenario);
+}
+
+export function fillScenario(opened: OpenedScenario): void {
+	fill(openScenarioSetup(opened));
+	panelOpen = isWide.current;
+}
+
+export function markModelChosen(): void {
+	if (!setup.source) return;
+	setup = { ...setup, source: { ...setup.source, hasChosenModel: true } };
 }
 
 export function getChatSettings(): ChatSettings {
@@ -212,6 +243,10 @@ export function isPanelOpen(): boolean {
 	return panelOpen;
 }
 
+export function isPanelCovering(): boolean {
+	return panelOpen && !isWide.current;
+}
+
 export function openPanel(): void {
 	panelOpen = true;
 }
@@ -245,8 +280,8 @@ export function wouldLoseSystemPrompt(next: string): boolean {
 	return losesSystemPrompt(setup, next);
 }
 
-export function wouldRepeatingLoseText(filled: FilledTemplate): boolean {
-	return repeatingLosesText(setup, filled);
+export function wouldRepeatingLoseText(repeated: RepeatedMessage): boolean {
+	return repeatingLosesText(setup, repeated);
 }
 
 export function getQuestion(): Question | null {

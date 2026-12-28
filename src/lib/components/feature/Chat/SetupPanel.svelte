@@ -25,7 +25,7 @@
 	import {
 		getFirstRequest,
 		hasChatStarted,
-		startNewChatWithSameSetup
+		requestNewChatWithSameSetup
 	} from '$lib/state/chatStore.svelte';
 	import type { Prompt } from '$lib/types/database';
 	import { cleanText, TEMPERATURE_INVALID, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
@@ -38,9 +38,10 @@
 		id: string;
 		projectId: string;
 		trigger?: HTMLElement;
+		beside?: HTMLElement;
 	}
 
-	let { id, projectId, trigger }: Props = $props();
+	let { id, projectId, trigger, beside }: Props = $props();
 
 	let draft = $state.raw<PromptDraft | null>(null);
 	let selected = $derived(getSelectedPrompt());
@@ -92,12 +93,18 @@
 	}
 
 	function unlock() {
-		startNewChatWithSameSetup();
-		systemPromptField?.focus();
+		requestNewChatWithSameSetup(systemPromptField);
 	}
 </script>
 
-<SidePanel {id} {trigger} open={isPanelOpen()} title="Prompt & settings" onClose={closePanel}>
+<SidePanel
+	{id}
+	{trigger}
+	{beside}
+	open={isPanelOpen()}
+	title="Prompt & settings"
+	onClose={closePanel}
+>
 	{#if isLocked}
 		<div class="flex items-center gap-2 rounded-lg bg-raised px-3 py-2.5 text-[13px] text-fg">
 			<Lock class="h-4 w-4 shrink-0" />

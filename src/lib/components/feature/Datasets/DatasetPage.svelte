@@ -3,12 +3,15 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { focusPlayground } from '$lib/components/feature/Chat/focusPlayground';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { showToast } from '$lib/components/ui/toast';
+	import { requestScenario } from '$lib/state/chatStore.svelte';
 	import {
 		getDatasets,
 		getDatasetsStatus,
@@ -18,7 +21,8 @@
 		loadTestCases,
 		removeTestCase
 	} from '$lib/state/datasets.svelte';
-	import type { Project, TestCaseSummary } from '$lib/types/database';
+	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
+	import type { Project, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import EditTestCaseDialog from './EditTestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
@@ -72,6 +76,32 @@
 
 	function closeOnEscape(event: KeyboardEvent) {
 		if (event.key === 'Escape' && openTestCase) closePanel();
+	}
+
+	async function showPlayground() {
+		await goto(resolve('/projects/[projectId]', { projectId: project.id }));
+		focusPlayground();
+	}
+
+	// The names come from the lists, so an edit made here shows in the Playground.
+	function openInPlayground(testCase: TestCase, button: HTMLElement) {
+		if (!dataset || !openTestCase) return;
+		const { systemPrompt, template, variableValues, temperature, modelId, modelName } = testCase;
+		requestScenario(
+			{
+				scenario: {
+					systemPrompt,
+					template,
+					values: variableValues,
+					temperature,
+					modelId,
+					modelName
+				},
+				label: { name: openTestCase.name, datasetName: dataset.name },
+				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null
+			},
+			{ onStart: showPlayground, focusOnCancel: button }
+		);
 	}
 
 	function askToEdit(testCase: TestCaseSummary) {
@@ -233,7 +263,12 @@
 		</div>
 		{#if dataset && openTestCase}
 			{#key openTestCase.id}
-				<TestCasePanel testCase={openTestCase} {isCovering} onClose={closePanel} />
+				<TestCasePanel
+					testCase={openTestCase}
+					{isCovering}
+					onClose={closePanel}
+					onOpenInPlayground={openInPlayground}
+				/>
 			{/key}
 		{/if}
 	</div>

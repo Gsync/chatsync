@@ -15,15 +15,19 @@ import {
 	clearSentMessage,
 	closePanel,
 	continueInNewChat,
+	fillScenario,
 	getChatSettings,
 	getOutgoingMessage,
+	getSource,
 	getSystemPrompt,
+	markModelChosen,
 	markSystemPromptSaved,
 	repeatMessage,
 	resetSetup,
 	showChatSetup,
 	startNewSetup,
 	wouldLoseSystemPrompt,
+	wouldOpeningLoseText,
 	wouldRepeatingLoseText
 } from '$lib/state/chatSetup.svelte';
 import {
@@ -33,8 +37,14 @@ import {
 } from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSettings';
-import type { OutgoingMessage } from '$lib/utils/chatSetup';
+import type { OutgoingMessage, RepeatedMessage } from '$lib/utils/chatSetup';
 import type { ChatTexts } from '$lib/utils/evaluationLimit';
+import {
+	getSourceNotes,
+	placeOriginalModel,
+	type OpenedScenario,
+	type SourceNote
+} from '$lib/utils/scenario';
 import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	generateLocalId,
@@ -106,6 +116,8 @@ export function isThirdPaneActive(): boolean {
 export function setThirdPaneActive(active: boolean): void {
 	thirdPaneActive = active;
 	if (active) {
+		// clearChat() leaves pane 3 its model, which another pane can have taken since.
+		if ([selectedModels[1], selectedModels[2]].includes(selectedModels[3])) selectedModels[3] = '';
 		initializePane(3, availableModels);
 	} else {
 		chatInstances[3]?.stop();
@@ -190,6 +202,7 @@ export function setAvailableModels(models: ModelOption[]): void {
 	modelsLoaded = true;
 	modelsFailed = false;
 	replaceUnlistedModels();
+	placeScenarioModels();
 }
 
 function replaceUnlistedModels(): void {
@@ -216,10 +229,46 @@ export function getSelectedModel(paneId: PaneId): ModelOption | null {
 }
 
 export function setSelectedModel(paneId: PaneId, modelId: string): void {
+	markModelChosen();
+	assignModel(paneId, modelId);
+}
+
+function assignModel(paneId: PaneId, modelId: string): void {
 	selectedModels[paneId] = modelId;
 
 	// Recreate chat instance with new model
 	createChatInstance(paneId);
+}
+
+// Runs again whenever the list changes, until the user chooses a model or sends.
+function placeScenarioModels(): void {
+	const source = getSource();
+	if (!modelsLoaded || !source || source.hasChosenModel || source.hasSent) return;
+	const paneIds = getActivePaneIds();
+	const placed = placeOriginalModel({
+		panes: paneIds.map((paneId) => selectedModels[paneId]),
+		originalId: source.scenario.modelId,
+		availableIds: availableModels.map(({ id }) => id)
+	});
+	paneIds.forEach((paneId, index) => {
+		if (selectedModels[paneId] !== placed[index]) assignModel(paneId, placed[index]);
+	});
+}
+
+// Empty once the chat has started, and until a model is available.
+export function getRecipients(): ModelOption[] {
+	if (hasChatStarted()) return [];
+	const models = getActivePaneIds()
+		.map(getSelectedModel)
+		.filter((model) => model !== null);
+	return models.filter((model, index) => models.indexOf(model) === index);
+}
+
+// For the line above the message box.
+export function getNotes(): SourceNote[] {
+	const source = getSource();
+	if (!source) return [];
+	return getSourceNotes(source, modelsLoaded ? availableModels.map(({ id }) => id) : null);
 }
 
 export function isPaneLocked(paneId: PaneId): boolean {
@@ -575,27 +624,82 @@ export function startNewChatWithSameSetup(): void {
 	continueInNewChat();
 }
 
-// onStart runs once the new chat is ready, after the user has agreed to lose any text.
-export function requestOtherValues(onStart: () => void): void {
-	const filled = getFirstFilled();
-	if (!filled || !canTryOtherValues()) return;
-	const start = () => {
-		startChatWith(filled);
-		onStart();
-	};
-	if (!wouldRepeatingLoseText(filled)) return start();
-	// A chat that is still loading must not open behind the question.
-	currentView = Symbol();
-	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: start });
-}
-
-function startChatWith(filled: FilledTemplate): void {
+function clearChatKeepingPanes(): void {
 	const hadThirdPane = thirdPaneActive;
 	currentView = Symbol();
 	clearChat();
 	// clearChat() goes back to two panes, but pane 3 still has its model.
 	thirdPaneActive = hadThirdPane;
-	repeatMessage(filled);
+}
+
+// onStart runs once the test case is filled in, after the user has agreed to lose any text.
+export function requestScenario(
+	opened: OpenedScenario,
+	{ onStart, focusOnCancel }: { onStart: () => void; focusOnCancel?: HTMLElement }
+): void {
+	const start = () => {
+		clearChatKeepingPanes();
+		fillScenario(opened);
+		placeScenarioModels();
+		onStart();
+	};
+	if (!wouldOpeningLoseText(opened.scenario)) return start();
+	// A chat that is still loading must not open behind the question.
+	currentView = Symbol();
+	ask({
+		title: 'Replace your current text?',
+		confirmLabel: 'Replace',
+		onConfirm: start,
+		focusOnCancel
+	});
+}
+
+function getFirstToRepeat(): RepeatedMessage | null {
+	const first = getFirstRequest();
+	if (!first) return null;
+	return {
+		template: first.text,
+		values: getFirstFilled()?.values ?? {},
+		isPlainText: !first.isTemplate,
+		isSaved: getFirstSavedMessageId() !== null
+	};
+}
+
+type RepeatOptions = { onStart: () => void; keepsPanel: boolean; focusOnConfirm?: HTMLElement };
+
+function requestRepeat(repeated: RepeatedMessage, options: RepeatOptions): void {
+	const { onStart, keepsPanel, focusOnConfirm } = options;
+	const start = () => {
+		clearChatKeepingPanes();
+		repeatMessage(repeated, { keepsPanel });
+		onStart();
+	};
+	if (!wouldRepeatingLoseText(repeated)) return start();
+	// A chat that is still loading must not open behind the question.
+	currentView = Symbol();
+	ask({
+		title: 'Replace your current text?',
+		confirmLabel: 'Replace',
+		onConfirm: start,
+		focusOnConfirm
+	});
+}
+
+// onStart runs once the new chat is ready, after the user has agreed to lose any text.
+export function requestOtherValues(onStart: () => void): void {
+	const first = getFirstToRepeat();
+	if (!first || !getFirstFilled() || !canTryOtherValues()) return;
+	requestRepeat(first, { onStart, keepsPanel: false });
+}
+
+// For the settings panel. After a test case, the first message and its values come back too, so the
+// user can try another fix.
+export function requestNewChatWithSameSetup(focusAfter?: HTMLElement): void {
+	const first = getSource() && getFirstToRepeat();
+	const onStart = () => focusAfter?.focus();
+	if (first) return requestRepeat(first, { onStart, keepsPanel: true, focusOnConfirm: focusAfter });
+	startNewChatWithSameSetup();
+	onStart();
 }
 
 function clearChat(): void {

@@ -26,6 +26,7 @@
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import { variableFieldId } from '$lib/utils/variables';
+	import SourceLine from './SourceLine.svelte';
 	import VariableFields from './VariableFields.svelte';
 
 	const CLEAR_LABEL = 'Clear prompt, temperature, message and values';
@@ -75,6 +76,7 @@
 
 <div class="border-t border-line-subtle p-4">
 	<div class="mx-auto max-w-3xl">
+		<SourceLine />
 		<div class="rounded-xl border border-line bg-raised">
 			<VariableFields />
 			<div class="flex items-start gap-3 px-4 py-3">

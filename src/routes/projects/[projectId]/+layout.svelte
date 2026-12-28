@@ -95,6 +95,6 @@
 		<DatasetsPage project={data.project} />
 	{/if}
 </div>
-<!-- The Playground and the Prompts page can ask before replacing the Playground's text. -->
+<!-- The Playground, the Prompts page and a dataset page can ask before replacing the Playground's text. -->
 <ReplaceTextDialog />
 {@render children()}

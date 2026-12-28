@@ -18,6 +18,8 @@ import {
 	markMissing,
 	NEW_SETUP,
 	openChatSetup,
+	openingLosesText,
+	openScenarioSetup,
 	pickingLosesText,
 	pickPrompt,
 	repeatSetup,
@@ -28,6 +30,7 @@ import {
 	withMessage,
 	type ChatSetup
 } from './chatSetup';
+import type { Scenario } from './scenario';
 
 const date = new Date(0);
 const BOTH: Prompt = {
@@ -333,5 +336,127 @@ describe('repeating a message', () => {
 		const next = repeatSetup(saved, filled);
 		expect(next.systemPrompt).toBe('Support agent');
 		expect(isEdited(next)).toBe(true);
+	});
+});
+
+describe('opening a test case', () => {
+	const scenario: Scenario = {
+		systemPrompt: 'Old text',
+		template: 'Hi {{a}}',
+		values: { a: 'Ana' },
+		temperature: 0.2,
+		modelId: 'm',
+		modelName: 'M'
+	};
+	const next: Scenario = {
+		...scenario,
+		systemPrompt: 'Next',
+		template: 'Bye {{b}}',
+		values: { b: 'Ben' }
+	};
+	const label = { name: 'Career gap', datasetName: 'Resumes' };
+	const opened = openScenarioSetup({ scenario, label, prompts: [] });
+	const edited = withMessage(opened, 'Hey {{a}}');
+	const settings = { systemPrompt: 'Saved', temperature: null };
+
+	it('fills in only what the test case has', () => {
+		expect(opened).toMatchObject({
+			systemPrompt: 'Old text',
+			message: 'Hi {{a}}',
+			temperature: 0.2,
+			isPlainText: false,
+			selected: null
+		});
+		expect(opened.values).toEqual({ a: 'Ana' });
+		expect(opened.source?.promptNote).toBe('none');
+	});
+
+	it('selects the prompt it was saved from', () => {
+		const prompt = { ...BOTH, systemPrompt: 'Old text', userMessage: 'Hi {{a}}\n' };
+		const matched = openScenarioSetup({ scenario, label, prompts: [prompt] });
+		expect(matched.selected).toBe(prompt);
+		expect(isEdited(matched)).toBe(false);
+	});
+
+	it.each([
+		['nothing was changed', opened, false],
+		['the Playground is new', NEW_SETUP, false],
+		['the system prompt was edited', { ...opened, systemPrompt: 'Mine' }, true],
+		[
+			'the edited system prompt is saved',
+			{ ...opened, systemPrompt: 'Mine', savedSystemPrompt: 'Mine' },
+			false
+		],
+		['the message was edited', edited, true],
+		['a value was changed', setValue(opened, 'a', 'Eve'), true],
+		['a hidden value was typed', setValue(opened, 'old', 'x'), true],
+		['a value is the same in the next one', setValue(opened, 'b', 'Ben'), false],
+		['its prompt was deleted', forgetPrompt({ ...opened, selected: BOTH }, BOTH.id), false]
+	])('knows whether the next one would replace text when %s', (_, current, expected) => {
+		expect(openingLosesText(current, next)).toBe(expected);
+	});
+
+	it.each([
+		['unchanged and not saved', opened, false, false],
+		['edited and not saved', edited, false, true],
+		['edited and saved', edited, true, false]
+	])(
+		'knows it after a first message that was %s is filled in again',
+		(_, before, isSaved, expected) => {
+			const repeated = { template: before.message, values: before.values, isSaved };
+			const refilled = repeatSetup(takeSentMessage(before), repeated);
+			expect(refilled).toMatchObject({ message: before.message, systemPrompt: 'Old text' });
+			expect(openingLosesText(refilled, next)).toBe(expected);
+		}
+	);
+
+	it('keeps a value typed after sending, even if it equals the original', () => {
+		const followUp = setValue(withMessage(takeSentMessage(opened), 'Again {{a}}'), 'a', 'Ana');
+		const { message, values } = startSetup(followUp);
+		expect(message).toBe('Again {{a}}');
+		expect(values).toEqual({ a: 'Ana' });
+	});
+
+	it('keeps plain text on when the message is filled in again', () => {
+		const repeated = { template: 'Hi {{a}}', values: {}, isPlainText: true };
+		expect(repeatSetup(takeSentMessage(opened), repeated).isPlainText).toBe(true);
+	});
+
+	it.each([
+		['a new chat', startSetup],
+		['opening a chat', (current: ChatSetup) => openChatSetup(current, settings)]
+	])('%s removes its untouched text and keeps the rest', (_, leave) => {
+		expect(leave(opened)).toMatchObject({ message: '', source: null });
+		expect(leave(opened).values).toEqual({});
+		const changed = setValue(setValue(edited, 'a', 'Eve'), 'old', 'x');
+		expect(leave(changed).message).toBe('Hey {{a}}');
+		expect(leave(changed).values).toEqual({ a: 'Eve', old: 'x' });
+	});
+
+	it('keeps its message when the picked prompt has none', () => {
+		for (const prompt of [SYSTEM_ONLY, null]) {
+			expect(pickingLosesText(opened, prompt)).toBe(false);
+			const picked = pickPrompt(opened, prompt);
+			expect(picked).toMatchObject({ message: 'Hi {{a}}', values: { a: 'Ana' }, temperature: 0.2 });
+			expect(picked.source?.promptNote).toBeNull();
+			expect(openingLosesText(picked, next)).toBe(false);
+		}
+	});
+
+	it('asks before a prompt replaces its message with a different one', () => {
+		expect(pickingLosesText(opened, BOTH)).toBe(true);
+		expect(pickingLosesText(opened, { ...BOTH, userMessage: 'Hi {{a}}\n' })).toBe(false);
+	});
+
+	it('keeps its message when its prompt is saved without one', () => {
+		const options = { hasStarted: false, keepsEdits: true };
+		const saved = takeSavedPrompt({ ...opened, selected: SYSTEM_ONLY }, SYSTEM_ONLY, options);
+		expect(saved.message).toBe('Hi {{a}}');
+	});
+
+	it('is forgotten when the setup is cleared, without asking about its own text', () => {
+		expect(canClear(opened)).toBe(true);
+		expect(clearingLosesText(opened)).toBe(false);
+		expect(clearSetup(opened)).toEqual(NEW_SETUP);
 	});
 });
