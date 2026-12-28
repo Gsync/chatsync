@@ -113,6 +113,8 @@
 		const field = getErrorField(error.details);
 		if (field) {
 			if (field === 'dataset' && error.status === 404) choice = null;
+			// The list reloads, and must not preselect a dataset the user didn't choose.
+			if (field === 'dataset' && error.status === 409) choice = NEW;
 			showErrors({ [field]: error.message });
 			return;
 		}

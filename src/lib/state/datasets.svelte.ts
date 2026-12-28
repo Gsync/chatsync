@@ -103,11 +103,13 @@ export async function saveTestCase(input: {
 		moveToFront(result.data.dataset, 1);
 		return result;
 	}
-	const isDatasetMissing =
-		result.error.status === 404 && getErrorField(result.error.details) === 'dataset';
-	if (isDatasetMissing && 'id' in request.dataset) {
+	const { error } = result;
+	if (getErrorField(error.details) !== 'dataset') return result;
+	if (error.status === 404 && 'id' in request.dataset) {
 		dropMissingDataset(projectId, request.dataset.id);
 	}
+	// Another tab created a dataset with this name, so the user must be able to choose it.
+	if (error.status === 409 && projectId === openProjectId) loadDatasets(projectId);
 	return result;
 }
 
@@ -179,6 +181,14 @@ function dropTestCase(target: TestCaseSummary): void {
 	touchDataset(target.datasetId, new Date(), -1);
 }
 
+// Nothing changed in this tab, so the dataset keeps its date and place. The edit dialog stays open,
+// so the user can try again after the test case has left the list.
+function dropMissingTestCase({ id, datasetId }: TestCaseSummary): void {
+	if (!testCases.some((testCase) => testCase.id === id)) return;
+	changeTestCases(datasetId, (list) => list.filter((testCase) => testCase.id !== id));
+	setTestCaseCount(datasetId, testCases.length);
+}
+
 export async function editTestCase(
 	target: TestCaseSummary,
 	values: TestCaseDetails
@@ -191,7 +201,7 @@ export async function editTestCase(
 		);
 		touchDataset(target.datasetId, saved.updatedAt, 0);
 	} else if (result.error.status === 404) {
-		dropTestCase(target);
+		dropMissingTestCase(target);
 	}
 	return result;
 }

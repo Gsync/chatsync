@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import NameForm from '$lib/components/feature/Sidebar/NameForm.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
@@ -39,6 +40,12 @@
 	let mainElement = $state<HTMLElement>();
 	// Set when the button that opened a dialog is gone, because its dataset is.
 	let returnFocusTo = $state<HTMLElement>();
+
+	// Another tab may have added test cases, and the delete question counts them. A list that is still
+	// loading is new enough.
+	onMount(() => {
+		if (status !== 'loading') loadDatasets(project.id);
+	});
 
 	function askToRename(dataset: DatasetSummary) {
 		renameError = null;
