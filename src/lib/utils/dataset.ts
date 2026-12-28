@@ -16,6 +16,14 @@ export type TestCaseRequest = TestCaseDetails & {
 	dataset: DatasetChoice;
 };
 
+// Fixed when the dialog opens, because the chat can change behind it.
+export type TestCaseSource = {
+	messageId: string;
+	modelId: string;
+	modelName: string;
+	variableNames: string[];
+};
+
 type Input<T> = Partial<Record<keyof T, unknown>>;
 export type TestCaseDetailsResult =
 	| { ok: true; values: TestCaseDetails }
@@ -70,6 +78,13 @@ export function parseTestCaseRequest(input: Input<TestCaseRequest>): TestCaseReq
 	const errors: TestCaseErrors = details.ok ? {} : { ...details.errors };
 	if (!dataset.ok) errors.dataset = dataset.message;
 	return { ok: false, errors };
+}
+
+const FIELDS: TestCaseField[] = ['name', 'note', 'dataset'];
+
+export function getErrorField(details: unknown): TestCaseField | null {
+	const { field } = (details ?? {}) as { field?: unknown };
+	return FIELDS.find((known) => known === field) ?? null;
 }
 
 export function sortNames(names: string[]): string[] {

@@ -330,6 +330,14 @@ export function getFirstRequest(): { text: string; isTemplate: boolean } | null 
 	return { text: template ?? extractTextFromMessage(first), isTemplate: template !== undefined };
 }
 
+// Null until the first message on screen is saved. If the first turn failed, turnMessageIds starts
+// with a later message.
+export function getFirstSavedMessageId(): string | null {
+	const first = getFirstMessage();
+	if (!first || !savedMessageIds.has(first.id)) return null;
+	return turnMessageIds[0] ?? null;
+}
+
 export function getIsLoading(paneId: PaneId): boolean {
 	return (
 		chatInstances[paneId]?.status === 'streaming' || chatInstances[paneId]?.status === 'submitted'

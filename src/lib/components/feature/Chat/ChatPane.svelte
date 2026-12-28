@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { UIMessage } from 'ai';
 	import Globe from '@lucide/svelte/icons/globe';
 	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -12,17 +13,20 @@
 		getModelsFailed,
 		getModelError,
 		getPaneError,
+		getFirstSavedMessageId,
 		isPaneLocked,
 		getLockedModelName,
 		getPaneModelId,
 		isTurnUnsaved,
 		requestOtherValues,
+		type MessageMetadata,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getVariableNames } from '$lib/state/chatSetup.svelte';
-	import { variableFieldId } from '$lib/utils/variables';
+	import { sortNames, type TestCaseSource } from '$lib/utils/dataset';
+	import { findVariables, variableFieldId } from '$lib/utils/variables';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import ScoreBadge from './ScoreBadge.svelte';
@@ -30,9 +34,10 @@
 
 	interface Props {
 		paneId: PaneId;
+		onSaveTestCase: (source: TestCaseSource) => void;
 	}
 
-	let { paneId }: Props = $props();
+	let { paneId, onSaveTestCase }: Props = $props();
 
 	let messages = $derived.by(() => getMessages(paneId));
 	let userMessageIds = $derived(messages.filter((m) => m.role === 'user').map((m) => m.id));
@@ -80,6 +85,18 @@
 			if (!(field instanceof HTMLTextAreaElement)) return;
 			field.focus();
 			field.select();
+		});
+	}
+
+	function startTestCase(message: UIMessage<MessageMetadata>) {
+		const messageId = getFirstSavedMessageId();
+		const template = message.metadata?.filled?.template;
+		if (!messageId || !paneModelId || !lockedModelName || !template) return;
+		onSaveTestCase({
+			messageId,
+			modelId: paneModelId,
+			modelName: lockedModelName,
+			variableNames: sortNames(findVariables(template))
 		});
 	}
 
@@ -171,7 +188,9 @@
 							{message}
 							turnIndex={userMessageIds.indexOf(message.id)}
 							isUnsaved={isTurnUnsaved(paneId, message.id)}
+							canSave={getFirstSavedMessageId() !== null}
 							onTryOther={() => requestOtherValues(focusFirstValue)}
+							onSave={() => startTestCase(message)}
 						/>
 					{:else}
 						<MessageBubble {message} />

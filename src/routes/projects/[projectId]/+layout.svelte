@@ -12,6 +12,7 @@
 		setAvailableModels,
 		setModelsFailed
 	} from '$lib/state/chatStore.svelte';
+	import { loadDatasets } from '$lib/state/datasets.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
 	import { loadPrompts } from '$lib/state/prompts.svelte';
 	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
@@ -44,6 +45,7 @@
 		untrack(() => {
 			openProject(id, data.conversations);
 			loadPrompts(id);
+			loadDatasets(id);
 		});
 		document.cookie = lastProjectCookie(id);
 		closeSidebarOnPhone();
