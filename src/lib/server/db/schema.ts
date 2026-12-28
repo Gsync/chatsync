@@ -8,10 +8,12 @@ import {
 	boolean,
 	check,
 	doublePrecision,
+	index,
 	unique,
 	uniqueIndex
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
+import type { ResultStatus, RunErrorCause, RunStatus } from '$lib/utils/run';
 
 export type RubricCriterion = {
 	name: string;
@@ -248,6 +250,87 @@ export const testCases = pgTable(
 		uniqueIndex('test_cases_dataset_id_lower_name_unique').on(t.datasetId, sql`lower(${t.name})`),
 		check('test_cases_has_values', sql`${t.variableValues} <> '{}'::jsonb`)
 	]
+);
+
+// Copies everything it uses, so later edits and deletes never change it.
+export const runs = pgTable(
+	'runs',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		projectId: uuid('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		// Only for the index below. Access is checked through the project.
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		// No foreign keys: these stay when the prompt or dataset is deleted.
+		promptId: uuid('prompt_id').notNull(),
+		datasetId: uuid('dataset_id').notNull(),
+		promptName: text('prompt_name').notNull(),
+		// Empty means none is sent.
+		systemPrompt: text('system_prompt').notNull(),
+		// Empty means that each test case's own message is used.
+		userMessage: text('user_message').notNull(),
+		datasetName: text('dataset_name').notNull(),
+		provider: text('provider').notNull(),
+		modelId: text('model_id').notNull(),
+		modelName: text('model_name').notNull(),
+		// Null means the model's own default.
+		temperature: doublePrecision('temperature'),
+		status: text('status').notNull().$type<RunStatus>(),
+		errorCause: text('error_cause').$type<RunErrorCause>(),
+		errorMessage: text('error_message'),
+		startedAt: timestamp('started_at').notNull(),
+		endedAt: timestamp('ended_at')
+	},
+	(t) => [
+		uniqueIndex('runs_one_active_per_user')
+			.on(t.userId)
+			.where(sql`${t.status} = 'running'`),
+		index('runs_project_id_started_at').on(t.projectId, t.startedAt)
+	]
+);
+
+export const runResults = pgTable(
+	'run_results',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		runId: uuid('run_id')
+			.notNull()
+			.references(() => runs.id, { onDelete: 'cascade' }),
+		// No foreign key: comparing two runs needs the ID after the test case is deleted.
+		testCaseId: uuid('test_case_id').notNull(),
+		position: integer('position').notNull(),
+		name: text('name').notNull(),
+		note: text('note').notNull(),
+		template: text('template').notNull(),
+		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
+		// Exactly what is sent.
+		systemPrompt: text('system_prompt').notNull(),
+		userMessage: text('user_message').notNull(),
+		originalSystemPrompt: text('original_system_prompt').notNull(),
+		originalTemplate: text('original_template').notNull(),
+		originalTemperature: doublePrecision('original_temperature'),
+		originalReply: jsonb('original_reply').notNull().$type<ContentBlock[]>(),
+		originalModelId: text('original_model_id').notNull(),
+		originalModelName: text('original_model_name').notNull(),
+		originalFinishReason: text('original_finish_reason'),
+		status: text('status').notNull().$type<ResultStatus>(),
+		errorCause: text('error_cause').$type<RunErrorCause>(),
+		errorMessage: text('error_message'),
+		reply: text('reply'),
+		finishReason: text('finish_reason'),
+		reportedModelId: text('reported_model_id'),
+		isTemperatureIgnored: boolean('is_temperature_ignored').notNull().default(false),
+		// Set when the request is sent. A result that was not run but has one was cut short.
+		startedAt: timestamp('started_at'),
+		ttftMs: integer('ttft_ms'),
+		totalLatencyMs: integer('total_latency_ms'),
+		inputTokens: integer('input_tokens'),
+		outputTokens: integer('output_tokens')
+	},
+	(t) => [uniqueIndex('run_results_run_id_position_unique').on(t.runId, t.position)]
 );
 
 export const userPreferences = pgTable('user_preferences', {

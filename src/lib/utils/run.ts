@@ -16,6 +16,7 @@ export type RunErrorCause =
 	| 'other';
 export type ReplyMark = 'cut' | 'blocked' | 'empty';
 
+export const RUN_MISSING = "This run doesn't exist.";
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
 	running: 'Running',
 	completed: 'Completed',

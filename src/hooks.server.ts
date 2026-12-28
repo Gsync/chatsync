@@ -1,8 +1,14 @@
-import { redirect, type Handle } from '@sveltejs/kit';
+import { redirect, type Handle, type ServerInit } from '@sveltejs/kit';
 import { auth } from '$lib/server/auth';
 import { db } from '$lib/server/db';
 import { user as userTable } from '$lib/server/db/schema';
+import { interruptActiveRuns } from '$lib/server/services/run/store';
 import { sql } from 'drizzle-orm';
+
+// Runs once, before the first request. Nothing can still be working on these runs.
+export const init: ServerInit = async () => {
+	await interruptActiveRuns();
+};
 
 let hasUsers = false;
 

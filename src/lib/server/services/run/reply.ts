@@ -1,6 +1,6 @@
 import { streamText, type TextStreamPart, type ToolSet } from 'ai';
 import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
-import { createModel } from '$lib/server/services/models/resolveModel';
+import { createModel, type CreateModelResult } from '$lib/server/services/models/resolveModel';
 import { PROVIDER_DISPLAY_NAMES, type ProviderType } from '$lib/types/models';
 import type { RunErrorCause } from '$lib/utils/run';
 import { describeModelFailure, describeRunError } from './errors';
@@ -119,13 +119,30 @@ async function readReply(
 	};
 }
 
+// Null means that the saved API key can't be read or decrypted.
+async function setUpModel(
+	{ modelId, userId }: ReplyRequest,
+	signal: AbortSignal
+): Promise<CreateModelResult | null> {
+	try {
+		return await createModel(modelId, userId, { signal, mustFit: true });
+	} catch (error) {
+		console.error(`Model setup failed: ${summarizeError(error)}`);
+		return null;
+	}
+}
+
 async function requestReply(request: ReplyRequest, timeLimit: AbortSignal): Promise<ReplyOutcome> {
-	const { userId, modelId, modelName, systemPrompt, userMessage, temperature } = request;
+	const { modelId, modelName, systemPrompt, userMessage, temperature } = request;
 	const [provider] = modelId.split(':');
 	const providerName = PROVIDER_DISPLAY_NAMES[provider as ProviderType] ?? provider;
 	const signal = AbortSignal.any([request.signal, timeLimit]);
 
-	const created = await createModel(modelId, userId, { signal, mustFit: true });
+	const created = await setUpModel(request, signal);
+	if (!created) {
+		const message = `The API key for ${providerName} couldn't be read. Save it again in Settings, then start a new run.`;
+		return { status: 'error', cause: 'key', message, totalLatencyMs: 0 };
+	}
 	if (!created.ok) {
 		const description = describeModelFailure(created.failure, { providerName, modelName });
 		return { status: 'error', ...description, totalLatencyMs: 0 };

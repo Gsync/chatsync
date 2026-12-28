@@ -4,6 +4,8 @@ import type {
 	prompts,
 	datasets,
 	testCases,
+	runs,
+	runResults,
 	messages,
 	assistantResponses,
 	evaluations,
@@ -30,6 +32,37 @@ export type TestCaseSummary = Pick<
 	'id' | 'datasetId' | 'name' | 'note' | 'createdAt' | 'updatedAt'
 > & { variableNames: string[] };
 export type SavedTestCase = { testCase: TestCaseSummary; dataset: Dataset };
+export type Run = typeof runs.$inferSelect;
+export type RunResult = typeof runResults.$inferSelect;
+export type RunSummary = Pick<
+	Run,
+	| 'id'
+	| 'projectId'
+	| 'promptName'
+	| 'datasetName'
+	| 'provider'
+	| 'modelId'
+	| 'modelName'
+	| 'temperature'
+	| 'status'
+	| 'errorCause'
+	| 'startedAt'
+	| 'endedAt'
+> & { total: number; finished: number; errors: number };
+// Like the test case list, without texts.
+export type ResultSummary = Pick<
+	RunResult,
+	| 'id'
+	| 'name'
+	| 'status'
+	| 'errorCause'
+	| 'finishReason'
+	| 'startedAt'
+	| 'totalLatencyMs'
+	| 'inputTokens'
+	| 'outputTokens'
+> & { isEmpty: boolean };
+export type RunDetails = RunSummary & Pick<Run, 'errorMessage'> & { results: ResultSummary[] };
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;
 export type Evaluation = typeof evaluations.$inferSelect;
