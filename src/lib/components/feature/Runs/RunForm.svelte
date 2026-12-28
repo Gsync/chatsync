@@ -1,0 +1,285 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import Banner from '$lib/components/ui/Banner.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import { getRun, getRunOptions, startRun } from '$lib/services/runs';
+	import { getAvailableModels, getModelsLoaded } from '$lib/state/chatStore.svelte';
+	import type { Dataset, Project } from '$lib/types/database';
+	import { PROVIDER_DISPLAY_NAMES } from '$lib/types/models';
+	import { formatErrorForUi, type ApiClientError, type ApiResult } from '$lib/utils/apiClient';
+	import { fitsPrompt, type RunChanges } from '$lib/utils/run';
+	import {
+		createRunSetup,
+		findMissingStep,
+		findPrompt,
+		refreshRunSetup,
+		selectTestCases,
+		setTicked,
+		toVersion,
+		type ActiveRun,
+		type RunOptions,
+		type RunSetup
+	} from '$lib/utils/runSetup';
+	import RequestPreview from './RequestPreview.svelte';
+	import RunSettings from './RunSettings.svelte';
+	import TestCaseChoice from './TestCaseChoice.svelte';
+
+	const ACTIVE_CHECK_MS = 3_000;
+
+	type Refusal =
+		| { reason: 'changed'; changes: RunChanges }
+		| { reason: 'active'; activeRun: ActiveRun | null };
+
+	interface Props {
+		project: Project;
+		dataset: Dataset;
+		onClose: () => void;
+	}
+
+	let { project, dataset, onClose }: Props = $props();
+
+	let options = $state.raw<RunOptions | null>(null);
+	let setup = $state.raw<RunSetup | null>(null);
+	let hasLoadFailed = $state(false);
+	let previewId = $state<string | null>(null);
+	let isStarting = $state(false);
+	let error = $state<string | null>(null);
+
+	let models = $derived(getAvailableModels());
+	let prompt = $derived(options && setup ? findPrompt(setup, options) : null);
+	let model = $derived(models.find(({ id }) => id === setup?.modelId));
+	let selection = $derived(
+		options && setup ? selectTestCases(setup, options) : { fitting: [], chosen: [] }
+	);
+	let missing = $derived(
+		options && setup
+			? findMissingStep(setup, { options, modelIds: models.map(({ id }) => id) })
+			: null
+	);
+	let previewed = $derived(options?.testCases.find(({ id }) => id === previewId));
+	// Until then, nothing asks the user to choose.
+	let canChoose = $derived(
+		getModelsLoaded() && models.length > 0 && (options?.prompts.length ?? 0) > 0
+	);
+	let activeRun = $derived(options?.activeRun);
+
+	async function loadOptions(): Promise<ApiResult<RunOptions>> {
+		const result = await getRunOptions(dataset.id);
+		if (!result.ok) return result;
+		const prompts = [...result.data.prompts].sort((a, b) => a.name.localeCompare(b.name));
+		return { ...result, data: { ...result.data, prompts } };
+	}
+
+	async function load() {
+		hasLoadFailed = false;
+		const result = await loadOptions();
+		if (!result.ok) {
+			hasLoadFailed = true;
+			return;
+		}
+		options = result.data;
+		setup = createRunSetup(result.data);
+	}
+
+	onMount(() => {
+		load();
+	});
+
+	async function checkActiveRun(id: string) {
+		const result = await getRun(id);
+		const hasEnded = result.ok ? result.data.status !== 'running' : result.error.status === 404;
+		if (hasEnded && options?.activeRun?.id === id) options = { ...options, activeRun: null };
+	}
+
+	$effect(() => {
+		const id = activeRun?.id;
+		if (!id) return;
+		const timer = setInterval(() => checkActiveRun(id), ACTIVE_CHECK_MS);
+		return () => clearInterval(timer);
+	});
+
+	function change(part: Partial<RunSetup>) {
+		if (!setup) return;
+		setup = { ...setup, ...part };
+		if (previewed && !(prompt && fitsPrompt(prompt, previewed.variableNames))) previewId = null;
+	}
+
+	function tickTestCases(ids: string[], isTicked: boolean) {
+		if (setup) setup = setTicked(setup, ids, isTicked);
+	}
+
+	async function closePreview() {
+		const id = previewId;
+		previewId = null;
+		await tick();
+		document.getElementById(`preview-${id}`)?.focus();
+	}
+
+	// Escape goes back to the list before it closes the dialog.
+	export function takeEscape(event: KeyboardEvent): void {
+		if (!previewed) return;
+		event.preventDefault();
+		closePreview();
+	}
+
+	// These messages are written for the user, so they are shown without a request ID.
+	function describe(failure: ApiClientError): string {
+		const isExpected = [400, 404, 409].some((status) => failure.status === status);
+		return isExpected ? failure.message : formatErrorForUi(failure);
+	}
+
+	async function takeChanges(changes: RunChanges) {
+		previewId = null;
+		const result = await loadOptions();
+		if (!result.ok) {
+			error = describe(result.error);
+			return;
+		}
+		if (!options || !setup) return;
+		setup = refreshRunSetup(setup, { before: options, after: result.data, changes });
+		options = result.data;
+	}
+
+	function takeActiveRun(active: ActiveRun | null) {
+		if (!active) error = 'Another run has just ended. Try again.';
+		if (options) options = { ...options, activeRun: active };
+	}
+
+	async function takeRefusal(failure: ApiClientError) {
+		const refusal = failure.status === 409 ? (failure.details as Refusal | undefined) : undefined;
+		if (refusal?.reason === 'changed') await takeChanges(refusal.changes);
+		else if (refusal?.reason === 'active') takeActiveRun(refusal.activeRun);
+		else error = describe(failure);
+	}
+
+	async function start() {
+		if (isStarting || !setup || missing || !prompt || !model || options?.activeRun) return;
+		isStarting = true;
+		error = null;
+		setup = { ...setup, notice: [] };
+		const result = await startRun({
+			datasetId: dataset.id,
+			prompt: toVersion(prompt),
+			modelId: model.id,
+			modelName: model.name,
+			temperature: setup.temperature,
+			testCases: selection.chosen.map(toVersion)
+		});
+		if (result.ok) {
+			const params = { projectId: project.id, runId: result.data.id };
+			await goto(resolve('/projects/[projectId]/runs/[runId]', params));
+			return;
+		}
+		await takeRefusal(result.error);
+		isStarting = false;
+	}
+</script>
+
+{#if activeRun}
+	<Banner tone="warning">
+		<span class="min-w-0 wrap-anywhere">
+			Another run is active: <b>{activeRun.promptName}</b> on
+			<b>{activeRun.datasetName}</b>{#if activeRun.projectId !== project.id}, in the project <b
+					>{activeRun.projectName}</b
+				>{/if}. Wait until it ends, or stop it.
+		</span>
+		<a
+			href={resolve('/projects/[projectId]/runs/[runId]', {
+				projectId: activeRun.projectId,
+				runId: activeRun.id
+			})}
+			class="font-medium underline"
+		>
+			Open run
+		</a>
+	</Banner>
+{:else if setup && setup.notice.length > 0}
+	<Banner tone="warning">
+		<div role="alert" class="min-w-0 wrap-anywhere">
+			Nothing was sent, because something changed while this dialog was open. It now uses the
+			current version.
+			<ul class="list-disc pl-5">
+				{#each setup.notice as line, index (index)}
+					<li>{line}</li>
+				{/each}
+			</ul>
+		</div>
+	</Banner>
+{/if}
+{#if error}
+	<Banner tone="danger">
+		<span class="min-w-0 wrap-anywhere">{error}</span>
+	</Banner>
+{/if}
+
+<!-- On a phone both parts scroll together. -->
+<div class="min-h-0 flex-1 overflow-y-auto text-sm md:flex md:overflow-hidden">
+	{#if options && setup}
+		<div
+			class="flex-col gap-4.5 border-b border-line-subtle p-4 md:flex md:w-85 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:px-6 md:py-5 {previewed
+				? 'hidden'
+				: 'flex'}"
+		>
+			<RunSettings
+				projectId={project.id}
+				prompts={options.prompts}
+				{prompt}
+				{setup}
+				onChange={change}
+			/>
+		</div>
+		<div class="md:flex md:min-w-0 md:flex-1 md:flex-col">
+			{#if previewed && prompt}
+				{#key previewed.id}
+					<RequestPreview
+						{prompt}
+						testCaseId={previewed.id}
+						name={previewed.name}
+						onBack={closePreview}
+					/>
+				{/key}
+			{:else}
+				<TestCaseChoice
+					testCases={options.testCases}
+					{prompt}
+					{setup}
+					{...selection}
+					onTick={tickTestCases}
+					onPreview={(id) => (previewId = id)}
+				/>
+			{/if}
+		</div>
+	{:else if hasLoadFailed}
+		<div role="alert" class="flex items-center gap-3 px-5 py-6 text-danger-fg">
+			Couldn't load test cases.
+			<Button variant="secondary" size="sm" onclick={load}>Try again</Button>
+		</div>
+	{:else}
+		<p role="status" class="px-5 py-6 text-fg-muted">Loading test cases...</p>
+	{/if}
+</div>
+
+<div
+	class="flex flex-wrap items-center gap-3 border-t border-line-subtle px-4 py-3 text-sm md:px-6 md:py-3.5"
+>
+	<p role="status" class="min-w-0 basis-full wrap-anywhere text-fg md:flex-1 md:basis-0">
+		{#if canChoose && missing}
+			<span class="text-fg-muted">{missing}</span>
+		{:else if canChoose && model}
+			<b>{selection.chosen.length} {selection.chosen.length === 1 ? 'request' : 'requests'}</b> to
+			<b>{model.name}</b> ({PROVIDER_DISPLAY_NAMES[model.provider]})
+		{/if}
+	</p>
+	<Button variant="secondary" class="h-11 flex-1 md:h-10 md:flex-none" onclick={onClose}>
+		Cancel
+	</Button>
+	<Button
+		class="h-11 flex-1 md:h-10 md:flex-none"
+		onclick={start}
+		disabled={!canChoose || missing !== null || Boolean(activeRun) || isStarting}
+	>
+		Start run
+	</Button>
+</div>

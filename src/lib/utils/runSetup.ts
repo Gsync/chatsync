@@ -1,6 +1,6 @@
 import type { Prompt, TestCaseSummary } from '$lib/types/database';
 import { isTemperatureValid } from './chatSettings';
-import { fitsPrompt, usesTestCase, type RunChanges } from './run';
+import { fitsPrompt, usesTestCase, type RunChanges, type VersionedId } from './run';
 
 export type LastRun = {
 	promptId: string;
@@ -38,6 +38,11 @@ export type RunSetup = {
 };
 
 const toIds = (list: { id: string }[]): string[] => list.map(({ id }) => id);
+
+// Dates arrive from the API as text.
+export function toVersion(item: { id: string; updatedAt: Date | string }): VersionedId {
+	return { id: item.id, updatedAt: new Date(item.updatedAt).toISOString() };
+}
 
 export function createRunSetup({ testCases, lastRun }: RunOptions): RunSetup {
 	const base = { isTemperatureUnreadable: false, changedIds: new Set<string>(), notice: [] };

@@ -1,11 +1,13 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import Play from '@lucide/svelte/icons/play';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { focusPlayground } from '$lib/components/feature/Chat/focusPlayground';
+	import RunDialog from '$lib/components/feature/Runs/RunDialog.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
@@ -49,6 +51,7 @@
 	let deleting = $state.raw<TestCaseSummary | null>(null);
 	let deleteError = $state<string | null>(null);
 	let isDeleteRunning = $state(false);
+	let isRunDialogOpen = $state(false);
 	let mainElement = $state<HTMLElement>();
 	// Set when the button that opened a dialog is gone, because its test case is.
 	let returnFocusTo = $state<HTMLElement>();
@@ -227,7 +230,17 @@
 	class="flex h-full min-w-0 flex-1 flex-col bg-canvas focus:outline-none"
 >
 	{#if dataset}
-		<PageHeader projectName={project.name} title={dataset.name} {parent} />
+		<PageHeader projectName={project.name} title={dataset.name} {parent}>
+			{#if status === 'ready' && testCases.length > 0}
+				<Button
+					class="flex h-11 items-center gap-2 md:h-10"
+					onclick={() => (isRunDialogOpen = true)}
+				>
+					<Play class="h-4 w-4" aria-hidden="true" />
+					Run
+				</Button>
+			{/if}
+		</PageHeader>
 	{:else if datasetsStatus === 'ready'}
 		<PageHeader projectName={project.name} title="Not found" {parent} />
 	{:else}
@@ -273,6 +286,10 @@
 		{/if}
 	</div>
 </main>
+
+{#if dataset}
+	<RunDialog {project} {dataset} open={isRunDialogOpen} onClose={() => (isRunDialogOpen = false)} />
+{/if}
 
 <EditTestCaseDialog
 	testCase={editing}
