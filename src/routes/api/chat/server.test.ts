@@ -298,11 +298,17 @@ describe('system prompt', () => {
 	});
 
 	it.each([
-		['refuses a chat that does not fit', 'Be brief.', { truncate: false, shift: false }],
-		['works as before with the default text', DEFAULT_SYSTEM_PROMPT, {}]
-	])('Ollama %s', async (_, systemPrompt, added) => {
+		['refuses a chat that does not fit', 'Be brief.', undefined, { truncate: false, shift: false }],
+		[
+			'refuses one with variables that does not fit',
+			DEFAULT_SYSTEM_PROMPT,
+			true,
+			{ truncate: false, shift: false }
+		],
+		['works as before with the default text', DEFAULT_SYSTEM_PROMPT, undefined, {}]
+	])('Ollama %s', async (_, systemPrompt, usesVariables, added) => {
 		const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response());
-		await POST(makeEvent({ modelId: 'ollama:local', messages, systemPrompt }));
+		await POST(makeEvent({ modelId: 'ollama:local', messages, systemPrompt, usesVariables }));
 		const ollamaFetch = vi.mocked(createOllama).mock.lastCall![0]!.fetch!;
 		await ollamaFetch('http://localhost:11434/api/chat', { body: '{"model":"local"}' });
 		const body = JSON.parse(network.mock.lastCall![1]!.body as string);

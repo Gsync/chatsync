@@ -64,6 +64,13 @@
       "when": 1798398041493,
       "tag": "0008_conversation_temperature",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798450401875,
+      "tag": "0009_message_variables",
+      "breakpoints": true
     }
   ]
 }

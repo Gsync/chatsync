@@ -38,9 +38,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 	}
 
-	const { modelId, messages } = body as {
+	const { modelId, messages, usesVariables } = body as {
 		modelId: string;
 		messages: UIMessage[];
+		usesVariables?: boolean;
 	};
 
 	if (!modelId || !messages) {
@@ -66,7 +67,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const resolved = await resolveModel(modelId, locals.user!.id, {
 		requestId,
 		signal,
-		mustFit: systemPrompt !== DEFAULT_SYSTEM_PROMPT
+		mustFit: systemPrompt !== DEFAULT_SYSTEM_PROMPT || usesVariables === true
 	});
 	if (!resolved.ok) return resolved.response;
 

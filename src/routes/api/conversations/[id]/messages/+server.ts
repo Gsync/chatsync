@@ -2,6 +2,7 @@ import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
 import { generateTitle, getConversation, saveTurn } from '$lib/server/services/conversation';
 import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import type { ReplyPayload } from '$lib/types/database';
+import { parseUserMessage } from '$lib/utils/variables';
 import type { RequestHandler } from './$types';
 
 function isReply(value: unknown): value is ReplyPayload {
@@ -28,10 +29,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const body = (await request.json().catch(() => ({}))) as {
 			content?: unknown;
+			template?: unknown;
+			values?: unknown;
 			responses?: unknown;
 		};
-		if (!body.content || typeof body.content !== 'string') {
-			return apiFail('BAD_REQUEST', 'Missing or invalid content', {
+		const parsed = parseUserMessage(body);
+		if (!parsed.ok) {
+			return apiFail('BAD_REQUEST', parsed.message, {
 				status: 400,
 				headers: { 'x-request-id': requestId },
 				requestId
@@ -64,7 +68,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 		const turn = await saveTurn({
 			conversationId: params.id,
-			content: body.content,
+			content: parsed.content,
+			filled: parsed.filled,
 			replies: body.responses
 		});
 

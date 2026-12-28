@@ -222,6 +222,19 @@ describe('POST /api/conversations/:id/messages', () => {
 		});
 	});
 
+	it('fills in a template and saves it with the values it uses', async () => {
+		const values = { a: 'Ana', extra: 'x' };
+		const response = await postTurn({ template: 'Hi {{a}}', values, responses: replies });
+
+		expect(response.status).toBe(201);
+		expect(saveTurn).toHaveBeenCalledExactlyOnceWith({
+			conversationId: 'c1',
+			content: 'Hi Ana',
+			filled: { template: 'Hi {{a}}', values: { a: 'Ana' } },
+			replies
+		});
+	});
+
 	it('saves an empty reply', async () => {
 		const response = await postTurn({
 			content: 'hello',
@@ -234,6 +247,11 @@ describe('POST /api/conversations/:id/messages', () => {
 	it.each([
 		['content is missing', { responses: replies }, 'Missing or invalid content'],
 		['content is not a string', { content: 123, responses: replies }, 'Missing or invalid content'],
+		[
+			'a value is missing',
+			{ template: 'Hi {{a}}', values: {}, responses: replies },
+			'Missing value for a'
+		],
 		['responses is missing', { content: 'hello' }, 'Missing or invalid responses array'],
 		[
 			'responses is empty',
@@ -290,8 +308,10 @@ describe('POST /api/conversations/:id/messages', () => {
 		await postTurn({ content: 'SECRET', responses: replies });
 		vi.mocked(generateTitle).mockRejectedValueOnce(failure);
 		await postTurn({ content: 'SECRET', responses: replies });
+		vi.mocked(saveTurn).mockRejectedValueOnce(failure);
+		await postTurn({ template: 'SECRET {{a}}', values: { a: 'SECRET' }, responses: replies });
 
-		expect(log).toHaveBeenCalledTimes(2);
+		expect(log).toHaveBeenCalledTimes(3);
 		expect(log.mock.calls.flat().every((part) => typeof part === 'string')).toBe(true);
 		expect(log.mock.calls.join()).not.toContain('SECRET');
 	});

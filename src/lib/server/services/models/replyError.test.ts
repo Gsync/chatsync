@@ -33,7 +33,7 @@ it('explains a chat that Ollama refuses because it is too long', async () => {
 	expect(chatBodies[0]).toMatchObject({ truncate: false, shift: false });
 	expect(chatBodies[0].options ?? {}).not.toHaveProperty('num_ctx');
 	expect(describeReplyError(errors[0], 0.3)).toBe(
-		'This chat is too long for this model. Start a new chat. If this happens again, shorten the system prompt.'
+		'This chat is too long for this model. Start a new chat. If this happens again, shorten the system prompt, the message or its values.'
 	);
 });
 
