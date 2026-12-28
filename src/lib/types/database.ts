@@ -2,6 +2,8 @@ import type {
 	projects,
 	conversations,
 	prompts,
+	datasets,
+	testCases,
 	messages,
 	assistantResponses,
 	evaluations,
@@ -19,6 +21,15 @@ export type Conversation = typeof conversations.$inferSelect;
 // The chat list leaves out system prompts, which can be long.
 export type ConversationSummary = Omit<Conversation, 'systemPrompt'>;
 export type Prompt = typeof prompts.$inferSelect;
+export type Dataset = typeof datasets.$inferSelect;
+export type DatasetSummary = Dataset & { testCaseCount: number };
+export type TestCase = typeof testCases.$inferSelect;
+// Lists leave out the values, prompt texts and reply, which are private and can be long.
+export type TestCaseSummary = Pick<
+	TestCase,
+	'id' | 'datasetId' | 'name' | 'note' | 'createdAt' | 'updatedAt'
+> & { variableNames: string[] };
+export type SavedTestCase = { testCase: TestCaseSummary; dataset: Dataset };
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;
 export type Evaluation = typeof evaluations.$inferSelect;

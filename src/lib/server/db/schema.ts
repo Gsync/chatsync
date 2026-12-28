@@ -203,6 +203,53 @@ export const assistantResponses = pgTable('assistant_responses', {
 	createdAt: timestamp('created_at').defaultNow().notNull()
 });
 
+export const datasets = pgTable(
+	'datasets',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		projectId: uuid('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		createdAt: timestamp('created_at').defaultNow().notNull(),
+		// Also changes when a test case is added, edited or deleted.
+		updatedAt: timestamp('updated_at').defaultNow().notNull()
+	},
+	(t) => [
+		uniqueIndex('datasets_project_id_lower_name_unique').on(t.projectId, sql`lower(${t.name})`)
+	]
+);
+
+// A copy of a message, its prompt and one reply. It has no link to the chat, which can be deleted.
+export const testCases = pgTable(
+	'test_cases',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		datasetId: uuid('dataset_id')
+			.notNull()
+			.references(() => datasets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		// Empty means there is none.
+		note: text('note').notNull(),
+		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
+		// Empty means none was sent.
+		systemPrompt: text('system_prompt').notNull(),
+		template: text('template').notNull(),
+		// What the chat asked for, which a model can ignore. Null means the model's own default.
+		temperature: doublePrecision('temperature'),
+		modelId: text('model_id').notNull(),
+		modelName: text('model_name').notNull(),
+		reply: jsonb('reply').notNull().$type<ContentBlock[]>(),
+		finishReason: text('finish_reason'),
+		createdAt: timestamp('created_at').defaultNow().notNull(),
+		updatedAt: timestamp('updated_at').defaultNow().notNull()
+	},
+	(t) => [
+		uniqueIndex('test_cases_dataset_id_lower_name_unique').on(t.datasetId, sql`lower(${t.name})`),
+		check('test_cases_has_values', sql`${t.variableValues} <> '{}'::jsonb`)
+	]
+);
+
 export const userPreferences = pgTable('user_preferences', {
 	userId: text('user_id')
 		.primaryKey()
@@ -291,6 +338,15 @@ export const evaluationScoresRelations = relations(evaluationScores, ({ one }) =
 		fields: [evaluationScores.assistantResponseId],
 		references: [assistantResponses.id]
 	})
+}));
+
+export const datasetsRelations = relations(datasets, ({ one, many }) => ({
+	project: one(projects, { fields: [datasets.projectId], references: [projects.id] }),
+	testCases: many(testCases)
+}));
+
+export const testCasesRelations = relations(testCases, ({ one }) => ({
+	dataset: one(datasets, { fields: [testCases.datasetId], references: [datasets.id] })
 }));
 
 export const userPreferencesRelations = relations(userPreferences, ({ one }) => ({
