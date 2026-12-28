@@ -31,6 +31,7 @@ const OPTIONS: RunOptions = {
 };
 const LAST_RUN = {
 	promptId: 'cv',
+	userMessage: '{{cv}}',
 	modelId: 'm',
 	temperature: 0.2,
 	startedAt: new Date('2026-12-28T11:00:00Z'),

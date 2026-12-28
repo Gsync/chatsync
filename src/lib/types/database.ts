@@ -62,7 +62,8 @@ export type ResultSummary = Pick<
 	| 'inputTokens'
 	| 'outputTokens'
 > & { isEmpty: boolean };
-export type RunDetails = RunSummary & Pick<Run, 'errorMessage'> & { results: ResultSummary[] };
+export type RunDetails = RunSummary &
+	Pick<Run, 'datasetId' | 'errorMessage'> & { results: ResultSummary[] };
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;
 export type Evaluation = typeof evaluations.$inferSelect;

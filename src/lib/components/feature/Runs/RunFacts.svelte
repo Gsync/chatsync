@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { getDatasets } from '$lib/state/datasets.svelte';
 	import type { RunDetails } from '$lib/types/database';
 	import { PROVIDER_DISPLAY_NAMES, type ProviderType } from '$lib/types/models';
 	import { formatStart } from '$lib/utils/run';
@@ -8,6 +10,8 @@
 
 	const LABEL = 'text-[13px] text-fg-muted';
 
+	// The dataset can be deleted, and its name in the run can be an old one.
+	let hasDataset = $derived(getDatasets().some(({ id }) => id === run.datasetId));
 	let provider = $derived(PROVIDER_DISPLAY_NAMES[run.provider as ProviderType] ?? run.provider);
 </script>
 
@@ -40,7 +44,19 @@
 	>
 		<div class="min-w-0">
 			<dt class={LABEL}>Dataset</dt>
-			<dd class="wrap-anywhere">{run.datasetName}</dd>
+			<dd class="wrap-anywhere">
+				{#if hasDataset}
+					<a
+						href={resolve('/projects/[projectId]/datasets/[datasetId]', {
+							projectId: run.projectId,
+							datasetId: run.datasetId
+						})}
+						class="text-accent-fg hover:underline">{run.datasetName}</a
+					>
+				{:else}
+					{run.datasetName}
+				{/if}
+			</dd>
 		</div>
 		<div class="min-w-0">
 			<dt class={LABEL}>Model</dt>

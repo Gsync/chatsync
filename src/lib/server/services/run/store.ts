@@ -290,7 +290,7 @@ export async function listRuns(projectId: string, userId: string): Promise<RunSu
 export async function getRun(id: string, userId: string): Promise<RunDetails | null> {
 	if (!UUID.test(id)) return null;
 	const [run] = await db
-		.select({ ...SUMMARY, errorMessage: runs.errorMessage })
+		.select({ ...SUMMARY, datasetId: runs.datasetId, errorMessage: runs.errorMessage })
 		.from(runs)
 		.innerJoin(runResults, eq(runResults.runId, runs.id))
 		.where(isOwnRun(id, userId))
@@ -366,6 +366,7 @@ async function getLastRun(datasetId: string): Promise<LastRun | null> {
 		.select({
 			id: runs.id,
 			promptId: runs.promptId,
+			userMessage: runs.userMessage,
 			modelId: runs.modelId,
 			temperature: runs.temperature,
 			startedAt: runs.startedAt

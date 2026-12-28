@@ -79,6 +79,8 @@
 						<span class="{TAG} bg-warning-surface text-warning-fg">Changed</span>
 					{:else if setup.newIds.has(id)}
 						<span class="{TAG} bg-accent-surface text-accent-fg">New</span>
+					{:else if isFit && setup.unfitBeforeIds.has(id)}
+						<span class="{TAG} bg-accent-surface text-accent-fg">Didn't fit last run</span>
 					{/if}
 				</label>
 				{#if isFit}

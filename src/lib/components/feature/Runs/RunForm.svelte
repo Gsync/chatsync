@@ -226,6 +226,8 @@
 				projectId={project.id}
 				prompts={options.prompts}
 				{prompt}
+				testCases={options.testCases}
+				chosen={selection.chosen}
 				{setup}
 				onChange={change}
 			/>

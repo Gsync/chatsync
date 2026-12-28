@@ -34,6 +34,7 @@ function run(status: RunStatus): RunDetails {
 	return {
 		id: 'r1',
 		projectId: 'p1',
+		datasetId: 'd1',
 		...names,
 		...model,
 		...counts,

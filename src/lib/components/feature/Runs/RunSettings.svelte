@@ -7,22 +7,29 @@
 		getModelsFailed,
 		getModelsLoaded
 	} from '$lib/state/chatStore.svelte';
-	import type { Prompt } from '$lib/types/database';
+	import type { Prompt, TestCaseSummary } from '$lib/types/database';
 	import { PROVIDER_DISPLAY_NAMES } from '$lib/types/models';
 	import { TEMPERATURE_INVALID } from '$lib/utils/chatSettings';
 	import { usesTestCase } from '$lib/utils/run';
-	import { isSetupTemperatureValid, type RunSetup } from '$lib/utils/runSetup';
-	import { findVariables } from '$lib/utils/variables';
+	import {
+		describeUnusedVariables,
+		explainMisfit,
+		isSetupTemperatureValid,
+		type RunSetup
+	} from '$lib/utils/runSetup';
+	import { findInvalidVariables, findVariables } from '$lib/utils/variables';
 
 	interface Props {
 		projectId: string;
 		prompts: Prompt[];
 		prompt: Prompt | null;
+		testCases: TestCaseSummary[];
+		chosen: TestCaseSummary[];
 		setup: RunSetup;
 		onChange: (part: Partial<RunSetup>) => void;
 	}
 
-	let { projectId, prompts, prompt, setup, onChange }: Props = $props();
+	let { projectId, prompts, prompt, testCases, chosen, setup, onChange }: Props = $props();
 
 	const FIELD = 'flex flex-col gap-1.5';
 	const LABEL = 'text-[13px] text-fg-muted';
@@ -32,6 +39,12 @@
 	let models = $derived(getAvailableModels());
 	let model = $derived(models.find(({ id }) => id === setup.modelId));
 	let providers = $derived([...new Set(models.map(({ provider }) => provider))]);
+	let misfit = $derived(prompt && explainMisfit(prompt, testCases));
+	let unused = $derived(prompt && describeUnusedVariables(prompt, chosen));
+	// Without any variable, the reason above names it already.
+	let invalid = $derived(
+		prompt && usesTestCase(prompt) ? findInvalidVariables(prompt.userMessage) : []
+	);
 	let isTemperatureInvalid = $derived(!isSetupTemperatureValid(setup));
 </script>
 
@@ -57,10 +70,16 @@
 			{/each}
 		</Select>
 		<div id="run-prompt-notes" role="status" class="{FIELD} text-[13px] empty:hidden">
-			{#if prompt && !usesTestCase(prompt)}
-				<p class="text-danger-fg">
-					This prompt doesn't use anything from the test cases. Add a variable to its user message.
+			{#if misfit}
+				<p class="wrap-anywhere text-danger-fg">{misfit}</p>
+			{/if}
+			{#if invalid.length > 0}
+				<p class="wrap-anywhere text-warning-fg">
+					Not a valid variable, so sent as typed: {invalid.join(', ')}.
 				</p>
+			{/if}
+			{#if unused}
+				<p class="wrap-anywhere text-warning-fg">{unused}</p>
 			{/if}
 			{#if prompt && !prompt.userMessage}
 				<p class="text-fg-muted">

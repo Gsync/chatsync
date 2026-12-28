@@ -2,11 +2,15 @@
 	import Square from '@lucide/svelte/icons/square';
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { focusPlayground } from '$lib/components/feature/Chat/focusPlayground';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { showToast } from '$lib/components/ui/toast';
+	import { requestScenario } from '$lib/state/chatStore.svelte';
+	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
 	import {
 		getOpenRun,
 		getOpenRunStatus,
@@ -15,7 +19,7 @@
 		stopOpenRun,
 		watchRun
 	} from '$lib/state/runs.svelte';
-	import type { Project } from '$lib/types/database';
+	import type { Project, RunResult } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import {
 		describeRunAnnouncement,
@@ -107,6 +111,33 @@
 		document.getElementById(`result-${id}`)?.scrollIntoView({ block: 'nearest' });
 	}
 
+	async function showPlayground() {
+		await goto(resolve('/projects/[projectId]', { projectId: project.id }));
+		focusPlayground();
+	}
+
+	// What this run sent, not the test case's original prompt and model.
+	function openInPlayground(result: RunResult, button: HTMLElement) {
+		if (!run) return;
+		const { systemPrompt, template, variableValues, name } = result;
+		const { temperature, modelId, modelName, datasetName } = run;
+		requestScenario(
+			{
+				scenario: {
+					systemPrompt,
+					template,
+					values: variableValues,
+					temperature,
+					modelId,
+					modelName
+				},
+				label: { name, datasetName },
+				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null
+			},
+			{ onStart: showPlayground, focusOnCancel: button }
+		);
+	}
+
 	function closeOnEscape(event: KeyboardEvent) {
 		if (event.key === 'Escape' && openResult) closeResult();
 	}
@@ -180,6 +211,7 @@
 						previous={run.results[openIndex - 1]}
 						next={run.results[openIndex + 1]}
 						{isCovering}
+						onOpenInPlayground={openInPlayground}
 						onStep={stepTo}
 						onClose={closeResult}
 					/>

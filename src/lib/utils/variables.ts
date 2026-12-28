@@ -16,6 +16,12 @@ export function findVariables(template: string): string[] {
 	return [...new Set([...template.matchAll(VARIABLE)].map(([, name]) => name))];
 }
 
+// Text that looks like a variable but is sent as typed, such as "{{resume text}}".
+export function findInvalidVariables(template: string): string[] {
+	const inBraces = template.match(/\{\{[^{}\n]+\}\}/g) ?? [];
+	return [...new Set(inBraces)].filter((text) => findVariables(text).length === 0);
+}
+
 // A variable can be called "constructor", which every object already has.
 export function getValue(values: VariableValues, name: string): string {
 	return Object.hasOwn(values, name) ? values[name] : '';

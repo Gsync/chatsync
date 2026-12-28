@@ -10,6 +10,7 @@
 	import type { ResultSummary, RunDetails, RunResult } from '$lib/types/database';
 	import { findVariables, getValue } from '$lib/utils/variables';
 	import NewReply from './NewReply.svelte';
+	import PromptTexts from './PromptTexts.svelte';
 
 	interface Props {
 		runId: string;
@@ -18,15 +19,27 @@
 		previous: ResultSummary | undefined;
 		next: ResultSummary | undefined;
 		isCovering: boolean;
+		onOpenInPlayground: (result: RunResult, button: HTMLElement) => void;
 		onStep: (id: string) => void;
 		onClose: () => void;
 	}
 
-	let { runId, result, run, previous, next, isCovering, onStep, onClose }: Props = $props();
+	let {
+		runId,
+		result,
+		run,
+		previous,
+		next,
+		isCovering,
+		onOpenInPlayground,
+		onStep,
+		onClose
+	}: Props = $props();
 
 	const HEADING = 'font-semibold text-fg';
 	const SECTION = 'flex flex-col gap-3 border-t border-line-subtle pt-5';
-	const LABEL = 'text-[13px] text-fg-muted';
+	const COLUMNS =
+		'grid grid-cols-1 gap-5 border-t border-line-subtle pt-5 min-[68.75rem]:grid-cols-2';
 
 	let loaded = $state.raw<RunResult | null>(null);
 	let hasFailed = $state(false);
@@ -39,6 +52,7 @@
 			.map((block) => block.text)
 			.join('\n') ?? ''
 	);
+	let sentNames = $derived(texts ? findVariables(texts.template) : []);
 	// A new status means new texts, such as the reply of a result that has finished.
 	let loadKey = $derived(`${result.id} ${result.status}`);
 	let title = $state<HTMLElement>();
@@ -131,9 +145,7 @@
 					{/if}
 				</section>
 
-				<div
-					class="grid grid-cols-1 gap-5 border-t border-line-subtle pt-5 min-[68.75rem]:grid-cols-2"
-				>
+				<div class={COLUMNS}>
 					<section class="flex min-w-0 flex-col gap-3">
 						<h3 class="flex flex-wrap items-baseline gap-x-2 {HEADING}">
 							New reply
@@ -158,38 +170,57 @@
 					{#each findVariables(texts.originalTemplate) as name (name)}
 						<div class="flex flex-col gap-1.5">
 							<span class="font-mono text-xs wrap-anywhere text-fg-muted">{name}</span>
+							{#if !sentNames.includes(name)}
+								<span class="text-[13px] text-warning-fg">Not used by this prompt, so not sent</span
+								>
+							{/if}
 							<TextBox label={name}>{getValue(texts.variableValues, name)}</TextBox>
 						</div>
 					{/each}
 				</section>
 
-				<section class={SECTION}>
-					<h3 class="flex items-baseline gap-2 {HEADING}">
-						{texts.startedAt ? 'Request sent' : 'Request'}
-						{#if !texts.startedAt}
-							<span class="font-normal text-fg-muted">Not sent</span>
-						{/if}
-					</h3>
-					<div class="flex flex-col gap-1.5">
-						<span class={LABEL}>System prompt</span>
-						{#if texts.systemPrompt}
-							<TextBox label="System prompt">{texts.systemPrompt}</TextBox>
-						{:else}
-							<p class="text-fg-muted">No system prompt is sent.</p>
-						{/if}
-					</div>
-					<div class="flex flex-col gap-1.5">
-						<span class={LABEL}>User message</span>
-						<TextBox label="User message">{texts.userMessage}</TextBox>
-					</div>
-					<p class="flex justify-between gap-4">
-						<span class={LABEL}>Requested temperature</span>
-						<span class={run.temperature === null ? 'text-fg-muted' : 'text-fg'}>
-							{run.temperature ?? 'Not set'}
-						</span>
-					</p>
-				</section>
+				<div class={COLUMNS}>
+					<section class="flex min-w-0 flex-col gap-3">
+						<h3 class="flex items-baseline gap-2 {HEADING}">
+							{texts.startedAt ? 'Request sent' : 'Request'}
+							{#if !texts.startedAt}
+								<span class="font-normal text-fg-muted">Not sent</span>
+							{/if}
+						</h3>
+						<PromptTexts
+							systemPrompt={texts.systemPrompt}
+							template={texts.template}
+							temperature={run.temperature}
+						>
+							<div class="flex flex-col gap-1.5">
+								<span class="text-[13px] text-fg-muted">User message</span>
+								<TextBox label="User message">{texts.userMessage}</TextBox>
+							</div>
+						</PromptTexts>
+					</section>
+					<section class="flex min-w-0 flex-col gap-3">
+						<h3 class={HEADING}>Original prompt</h3>
+						<PromptTexts
+							prefix="Original: "
+							systemPrompt={texts.originalSystemPrompt}
+							template={texts.originalTemplate}
+							temperature={texts.originalTemperature}
+						/>
+					</section>
+				</div>
 			{/if}
 		</div>
 	{/key}
+
+	{#if texts}
+		{@const shown = texts}
+		<footer class="flex shrink-0 justify-end border-t border-line-subtle px-4 py-3 md:px-6">
+			<Button
+				onclick={(event) => onOpenInPlayground(shown, event.currentTarget)}
+				class="h-11 w-full md:h-9 md:w-auto"
+			>
+				Open in Playground
+			</Button>
+		</footer>
+	{/if}
 </aside>

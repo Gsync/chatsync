@@ -1,9 +1,12 @@
 import type { Prompt, TestCaseSummary } from '$lib/types/database';
 import { isTemperatureValid } from './chatSettings';
 import { fitsPrompt, usesTestCase, type RunChanges, type VersionedId } from './run';
+import { findInvalidVariables, findVariables } from './variables';
 
 export type LastRun = {
 	promptId: string;
+	// As it was sent, because the prompt can change later.
+	userMessage: string;
 	modelId: string;
 	temperature: number | null;
 	startedAt: Date | string;
@@ -33,6 +36,8 @@ export type RunSetup = {
 	// What the user wants. A ticked test case that doesn't fit the prompt isn't sent.
 	ticked: ReadonlySet<string>;
 	newIds: ReadonlySet<string>;
+	// Left out of the last run because they didn't fit its prompt.
+	unfitBeforeIds: ReadonlySet<string>;
 	changedIds: ReadonlySet<string>;
 	notice: string[];
 };
@@ -45,22 +50,30 @@ export function toVersion(item: { id: string; updatedAt: Date | string }): Versi
 }
 
 export function createRunSetup({ testCases, lastRun }: RunOptions): RunSetup {
-	const base = { isTemperatureUnreadable: false, changedIds: new Set<string>(), notice: [] };
+	const none = new Set<string>();
+	const base = { isTemperatureUnreadable: false, changedIds: none, notice: [] };
 	if (!lastRun) {
 		const ticked = new Set(toIds(testCases));
-		return { ...base, promptId: '', modelId: '', temperature: null, ticked, newIds: new Set() };
+		const choices = { promptId: '', modelId: '', temperature: null };
+		return { ...base, ...choices, ticked, newIds: none, unfitBeforeIds: none };
 	}
-	const { promptId, modelId, temperature, startedAt, testCaseIds } = lastRun;
+	const { promptId, userMessage, modelId, temperature, startedAt, testCaseIds } = lastRun;
 	const lastStart = new Date(startedAt).getTime();
-	const added = testCases.filter(({ createdAt }) => new Date(createdAt).getTime() > lastStart);
-	const newIds = new Set(toIds(added));
+	const isAdded = ({ createdAt }: TestCaseSummary) => new Date(createdAt).getTime() > lastStart;
+	const newIds = new Set(toIds(testCases.filter(isAdded)));
+	const older = testCases.filter((testCase) => !isAdded(testCase));
+	const lastPrompt = { systemPrompt: '', userMessage };
+	const unfit = toIds(older.filter((item) => !fitsPrompt(lastPrompt, item.variableNames)));
+	// If the last run left out any that fit, the user wanted only some of them.
+	const usedAllThatFit = older.every(({ id }) => testCaseIds.includes(id) || unfit.includes(id));
 	return {
 		...base,
 		promptId,
 		modelId,
 		temperature,
-		ticked: new Set([...testCaseIds, ...newIds]),
-		newIds
+		ticked: new Set([...testCaseIds, ...newIds, ...(usedAllThatFit ? unfit : [])]),
+		newIds,
+		unfitBeforeIds: new Set(unfit)
 	};
 }
 
@@ -76,6 +89,39 @@ export function selectTestCases(
 	if (!prompt) return { fitting: [], chosen: [] };
 	const fitting = options.testCases.filter((item) => fitsPrompt(prompt, item.variableNames));
 	return { fitting, chosen: fitting.filter(({ id }) => setup.ticked.has(id)) };
+}
+
+const listVariables = (names: string[]): string =>
+	[...new Set(names)].map((name) => `{{${name}}}`).join(', ');
+
+// Says how to fix a prompt that fits no test case. Null means that at least one fits.
+export function explainMisfit(prompt: Prompt, testCases: TestCaseSummary[]): string | null {
+	const available = listVariables(testCases.flatMap(({ variableNames }) => variableNames));
+	if (usesTestCase(prompt)) {
+		if (testCases.some(({ variableNames }) => fitsPrompt(prompt, variableNames))) return null;
+		const needed = listVariables(findVariables(prompt.userMessage));
+		return `No test case has every variable that this prompt needs: ${needed}. The test cases have ${available}.`;
+	}
+	const unused = "This prompt doesn't use anything from the test cases.";
+	const [invalid] = findInvalidVariables(prompt.userMessage);
+	if (invalid) {
+		return `${unused} ${invalid} isn't a valid variable. Its name must start with a letter and have only letters, numbers and underscores.`;
+	}
+	const misplaced = listVariables(findVariables(prompt.systemPrompt));
+	if (misplaced) return `${unused} Move ${misplaced} from the system prompt to the user message.`;
+	return `${unused} Add a variable that they have to its user message: ${available}.`;
+}
+
+// A prompt without a user message uses each test case's own, so it leaves nothing out.
+export function describeUnusedVariables(
+	{ userMessage }: Prompt,
+	testCases: TestCaseSummary[]
+): string | null {
+	if (userMessage === '') return null;
+	const used = findVariables(userMessage);
+	const names = testCases.flatMap(({ variableNames }) => variableNames);
+	const unused = listVariables(names.filter((name) => !used.includes(name)));
+	return unused ? `Not used by this prompt, so not sent: ${unused}.` : null;
 }
 
 export function setTicked(setup: RunSetup, ids: string[], isTicked: boolean): RunSetup {
