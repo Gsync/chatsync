@@ -25,6 +25,7 @@ import {
 	getConversations,
 	getCurrentConversationId,
 	getFirstRequest,
+	getFirstSavedMessageId,
 	getGlobalError,
 	getMessages,
 	getModelError,
@@ -1018,5 +1019,46 @@ describe('the text a prompt is saved from', () => {
 		setPlainText(true);
 		await sendTurn();
 		expect(getFirstRequest()).toEqual({ text: TEMPLATE, isTemplate: false });
+	});
+});
+
+describe('saving a test case', () => {
+	it("gives the first message's ID only once its turn is saved", async () => {
+		const pendingSave = Promise.withResolvers<unknown>();
+		respondToSave(() => pendingSave.promise);
+		setInputValue('one');
+		const turn = sendTurn();
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+		expect(getFirstSavedMessageId()).toBeNull();
+
+		pendingSave.resolve({ ok: true, data: { id: 'saved-1' } });
+		await turn;
+		expect(getFirstSavedMessageId()).toBe('saved-1');
+	});
+
+	it('gives none when the first turn failed, until the chat is opened again', async () => {
+		send.mockImplementationOnce(answer).mockImplementationOnce(fail);
+		await sendText('one');
+		await sendText('two');
+		expect(getTurnMessageIds()).toEqual(['saved-1']);
+		expect(getFirstSavedMessageId()).toBeNull();
+
+		await loadTurns(savedTurn('saved-1', FIRST.id, SECOND.id));
+		expect(getFirstSavedMessageId()).toBe('saved-1');
+	});
+
+	it("keeps the first message's ID while a follow-up runs", async () => {
+		await sendText('one');
+		const reply = Promise.withResolvers<void>();
+		send.mockReturnValue(reply.promise);
+		setInputValue('two');
+		const followUp = sendTurn();
+
+		expect(getIsTurnInProgress()).toBe(true);
+		expect(getFirstSavedMessageId()).toBe('saved-1');
+
+		stopAllStreaming();
+		reply.resolve();
+		await followUp;
 	});
 });
