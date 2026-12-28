@@ -47,7 +47,7 @@
 
 <aside
 	aria-label={testCase.name}
-	class="absolute inset-y-0 right-0 z-10 flex w-full flex-col border-line bg-surface text-sm shadow-[-12px_0_32px_rgb(0_0_0/0.5)] min-[68.75rem]:static min-[68.75rem]:shrink-0 min-[68.75rem]:shadow-none md:w-120 md:border-l"
+	class="absolute inset-y-0 right-0 z-10 flex w-full flex-col border-line bg-surface text-sm shadow-[-12px_0_32px_rgb(0_0_0/0.5)] md:w-120 md:border-l min-[68.75rem]:static min-[68.75rem]:shrink-0 min-[68.75rem]:shadow-none"
 >
 	<div class="flex items-center gap-1 py-2.5 pr-2.5 pl-5">
 		<h2 class="min-w-0 flex-1 font-semibold wrap-anywhere text-fg">{testCase.name}</h2>
@@ -76,7 +76,9 @@
 					<p
 						tabindex="0"
 						class="max-h-60 overflow-y-auto wrap-anywhere whitespace-pre-wrap text-fg"
-					>{testCase.note}</p>
+					>
+						{testCase.note}
+					</p>
 				{:else}
 					<p class="text-fg-muted">No note</p>
 				{/if}

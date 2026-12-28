@@ -11,4 +11,6 @@
 	aria-label={label}
 	tabindex="0"
 	class="max-h-60 overflow-y-auto rounded-lg border border-line-subtle bg-canvas px-3 py-2.5 wrap-anywhere whitespace-pre-wrap text-fg"
->{@render children()}</div>
+>
+	{@render children()}
+</div>

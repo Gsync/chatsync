@@ -31,10 +31,14 @@
 	<h1 class="flex min-w-40 flex-1 gap-2 text-base font-semibold text-fg">
 		{#if parent}
 			<!-- The type makes the caller resolve() it. The rule can't see that through a prop. -->
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-			<a href={parent.href} class="shrink-0 font-normal text-fg-muted hover:text-fg hover:underline">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<a
+				href={parent.href}
+				class="shrink-0 font-normal text-fg-muted hover:text-fg hover:underline"
+			>
 				{parent.label}
 			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<span class="font-normal text-fg-muted">/</span>
 			<span class="min-w-0 truncate" {title}>{title}</span>
 		{:else}

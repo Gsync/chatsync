@@ -7,12 +7,7 @@ import {
 	saveTestCase as sendTestCase,
 	updateTestCase as sendTestCaseUpdate
 } from '$lib/services/datasets';
-import type {
-	Dataset,
-	DatasetSummary,
-	SavedTestCase,
-	TestCaseSummary
-} from '$lib/types/database';
+import type { Dataset, DatasetSummary, SavedTestCase, TestCaseSummary } from '$lib/types/database';
 import type { ApiResult } from '$lib/utils/apiClient';
 import { getErrorField, type TestCaseDetails, type TestCaseRequest } from '$lib/utils/dataset';
 

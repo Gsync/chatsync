@@ -21,13 +21,7 @@
 	}
 </script>
 
-<FormDialog
-	open={testCase !== null}
-	title="Edit test case"
-	{form}
-	{onClose}
-	{returnFocusTo}
->
+<FormDialog open={testCase !== null} title="Edit test case" {form} {onClose} {returnFocusTo}>
 	{#snippet children(requestClose)}
 		{#if testCase}
 			<EditTestCaseForm

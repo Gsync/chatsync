@@ -176,9 +176,7 @@
 		{:else}
 			<div class="flex flex-col items-center gap-1.5 pt-[20dvh] text-center text-sm">
 				<h2 class="font-semibold text-fg">No datasets</h2>
-				<p class="text-fg-muted">
-					Save a test case from a Playground message that uses variables.
-				</p>
+				<p class="text-fg-muted">Save a test case from a Playground message that uses variables.</p>
 			</div>
 		{/if}
 	</div>
