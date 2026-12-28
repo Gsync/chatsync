@@ -74,14 +74,11 @@ describe('requestJson', () => {
 			ok: false,
 			error: { code: 'BAD_REQUEST', message: 'Invalid input', requestId: 'r1' }
 		});
-		await expect(requestJson('/api/test')).rejects.toThrow(ApiClientError);
-		try {
-			await requestJson('/api/test');
-		} catch (e) {
-			const err = e as ApiClientError;
-			expect(err.message).toBe('Invalid input');
-			expect(err.code).toBe('BAD_REQUEST');
-		}
+		await expect(requestJson('/api/test')).rejects.toMatchObject({
+			name: 'ApiClientError',
+			message: 'Invalid input',
+			code: 'BAD_REQUEST'
+		});
 	});
 
 	it('throws ApiClientError on non-2xx with envelope', async () => {
@@ -103,6 +100,25 @@ describe('requestJson', () => {
 	it('throws ApiClientError with body text on non-JSON error response', async () => {
 		mockFetchText('Server Error', 500);
 		await expect(requestJson('/api/test')).rejects.toThrow('Server Error');
+	});
+
+	it.each([
+		['malformed JSON', '{"ok":true,', 'application/json'],
+		['a non-JSON body', '<html></html>', 'text/html']
+	])('throws ApiClientError on a 200 with %s', async (_, body, contentType) => {
+		const headers = { 'content-type': contentType, 'x-request-id': 'req-1' };
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { headers })));
+		await expect(requestJson('/api/test')).rejects.toMatchObject({
+			name: 'ApiClientError',
+			status: 200,
+			requestId: 'req-1'
+		});
+	});
+
+	it('succeeds with no data on an empty 204', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+		const result = await requestJson<void>('/api/test');
+		expect(result.data).toBeUndefined();
 	});
 
 	it('throws ApiClientError with isNetworkError on fetch failure', async () => {

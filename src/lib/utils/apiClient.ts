@@ -115,6 +115,12 @@ export async function requestJson<T>(
 				details: normalized.details
 			});
 		}
+		if (parsed === undefined && response.status !== 204) {
+			throw new ApiClientError("The server's response could not be read", {
+				status: response.status,
+				requestId
+			});
+		}
 		return { data: parsed as T, requestId };
 	}
 
