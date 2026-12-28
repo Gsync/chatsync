@@ -7,6 +7,7 @@ import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	answerQuestion,
 	getInputValue,
+	getVariableValue,
 	getQuestion,
 	getSystemPrompt,
 	setInputValue,
@@ -17,6 +18,7 @@ import {
 } from './chatSetup.svelte';
 import { getLatestRun } from './evaluation.svelte';
 import {
+	canTryOtherValues,
 	deleteConversation,
 	getChatInstance,
 	getConversations,
@@ -31,6 +33,8 @@ import {
 	getTurnMessageIds,
 	hasChatStarted,
 	isPaneLocked,
+	isShowingValues,
+	isThirdPaneActive,
 	isTurnUnsaved,
 	leavePlayground,
 	loadConversation,
@@ -39,9 +43,11 @@ import {
 	setAvailableModels,
 	setThirdPaneActive,
 	requestNewChat,
+	requestOtherValues,
 	startNewChat,
 	startNewChatWithSameSetup,
 	stopAllStreaming,
+	toggleValues,
 	type PaneId
 } from './chatStore.svelte';
 
@@ -878,5 +884,91 @@ describe('variables', () => {
 		});
 		await sendText('two');
 		expect((await sentBody(1)).usesVariables).toBe(true);
+	});
+});
+
+describe('trying other values', () => {
+	const onStart = vi.fn();
+
+	it('starts a chat with the same setup and three panes, and sends nothing', async () => {
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		setThirdPaneActive(true);
+		setSystemPrompt('Be brief.');
+		setTemperature(0.3);
+		await sendTemplate();
+		toggleValues(0);
+		send.mockClear();
+
+		requestOtherValues(onStart);
+
+		expect(onStart).toHaveBeenCalledOnce();
+		expect(send).not.toHaveBeenCalled();
+		expect(getCurrentConversationId()).toBeNull();
+		expect(hasChatStarted()).toBe(false);
+		expect(isShowingValues(0)).toBe(false);
+		expect(getInputValue()).toBe(TEMPLATE);
+		expect(getVariableValue('productName')).toBe(VALUES.productName);
+		expect(getSystemPrompt()).toBe('Be brief.');
+		expect(getTemperature()).toBe(0.3);
+		expect(isThirdPaneActive()).toBe(true);
+		expect(([1, 2, 3] as PaneId[]).map((id) => getSelectedModel(id)?.id)).toEqual([
+			FIRST.id,
+			SECOND.id,
+			THIRD.id
+		]);
+		expect(shownTexts(3)).toEqual([]);
+	});
+
+	it('asks before replacing unsent text, and Cancel keeps everything', async () => {
+		await sendTemplate();
+		setInputValue('Unsent');
+
+		requestOtherValues(onStart);
+		expect(getQuestion()?.title).toBe('Replace your current text?');
+		answerQuestion(false);
+		expect(onStart).not.toHaveBeenCalled();
+		expect(getInputValue()).toBe('Unsent');
+		expect(getCurrentConversationId()).toBe('c1');
+
+		requestOtherValues(onStart);
+		answerQuestion(true);
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('works after a failed first turn', async () => {
+		send.mockImplementation(fail);
+		await sendTemplate();
+		requestOtherValues(onStart);
+		expect(getVariableValue('ticket')).toBe('Help');
+	});
+
+	it('works in a reopened chat', async () => {
+		const turn = savedTurn('m1', FIRST.id, SECOND.id);
+		await loadTurns({ ...turn, template: TEMPLATE, variableValues: VALUES });
+		requestOtherValues(onStart);
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('does nothing when the first message had no variables', async () => {
+		await sendText('one');
+		await sendTemplate();
+		requestOtherValues(onStart);
+		expect(onStart).not.toHaveBeenCalled();
+	});
+
+	it('waits until a follow-up is saved', async () => {
+		await sendTemplate();
+		const save = Promise.withResolvers<unknown>();
+		respondToSave(() => save.promise);
+		const followUp = sendText('two');
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(2));
+
+		requestOtherValues(onStart);
+		expect(canTryOtherValues()).toBe(false);
+		expect(onStart).not.toHaveBeenCalled();
+
+		save.resolve({ ok: true, data: { id: 'saved-2' } });
+		await followUp;
+		expect(canTryOtherValues()).toBe(true);
 	});
 });

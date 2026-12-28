@@ -18,6 +18,7 @@ import {
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	repeatSetup,
 	setValue,
 	startSetup,
 	takeSavedPrompt,
@@ -27,7 +28,7 @@ import {
 	type OutgoingMessage,
 	type SetupField
 } from '$lib/utils/chatSetup';
-import { getValue } from '$lib/utils/variables';
+import { getValue, type FilledTemplate } from '$lib/utils/variables';
 
 export type Question = {
 	title: string;
@@ -168,6 +169,11 @@ export function startNewSetup(): void {
 export function continueInNewChat(): void {
 	const next = continueSetup(setup);
 	if (next !== setup) fill(next);
+}
+
+export function repeatMessage(filled: FilledTemplate): void {
+	panelOpen = false;
+	fill(repeatSetup(setup, filled));
 }
 
 export function getChatSettings(): ChatSettings {

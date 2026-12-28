@@ -16,9 +16,11 @@ import {
 	closePanel,
 	continueInNewChat,
 	getChatSettings,
+	getInputValue,
 	getOutgoingMessage,
 	getSystemPrompt,
 	markSystemPromptSaved,
+	repeatMessage,
 	resetSetup,
 	showChatSetup,
 	startNewSetup,
@@ -81,6 +83,8 @@ let activeTurn = $state<symbol | null>(null);
 const savedMessageIds = new SvelteSet<string>();
 
 let thirdPaneActive = $state(false);
+// By turn, not message ID, because each pane has its own IDs and they open together.
+const turnsShowingValues = new SvelteSet<number>();
 
 // Async work outlives a project switch, so it compares against this instead of the address.
 let openProjectId = $state<string | null>(null);
@@ -315,6 +319,10 @@ export function getFirstRequest(): string | null {
 	return first ? extractTextFromMessage(first) : null;
 }
 
+function getFirstFilled(): FilledTemplate | null {
+	return getActivePaneIds().flatMap(getMessages)[0]?.metadata?.filled ?? null;
+}
+
 export function getIsLoading(paneId: PaneId): boolean {
 	return (
 		chatInstances[paneId]?.status === 'streaming' || chatInstances[paneId]?.status === 'submitted'
@@ -327,6 +335,19 @@ export function getIsAnyLoading(): boolean {
 
 export function getIsTurnInProgress(): boolean {
 	return activeTurn !== null;
+}
+
+export function isShowingValues(turnIndex: number): boolean {
+	return turnsShowingValues.has(turnIndex);
+}
+
+export function toggleValues(turnIndex: number): void {
+	if (!turnsShowingValues.delete(turnIndex)) turnsShowingValues.add(turnIndex);
+}
+
+// Starting a new chat would stop the replies, or leave the user before their turn is saved.
+export function canTryOtherValues(): boolean {
+	return !getIsTurnInProgress() && !getIsAnyLoading();
 }
 
 export function isTurnUnsaved(paneId: PaneId, messageId: string): boolean {
@@ -539,11 +560,33 @@ export function startNewChatWithSameSetup(): void {
 	continueInNewChat();
 }
 
+// onStart runs once the new chat is ready, after the user has agreed to lose any text.
+export function requestOtherValues(onStart: () => void): void {
+	const filled = getFirstFilled();
+	if (!filled || !canTryOtherValues()) return;
+	const start = () => {
+		startChatWith(filled);
+		onStart();
+	};
+	if (!getInputValue().trim()) return start();
+	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: start });
+}
+
+function startChatWith(filled: FilledTemplate): void {
+	const hadThirdPane = thirdPaneActive;
+	currentView = Symbol();
+	clearChat();
+	// clearChat() goes back to two panes, but pane 3 still has its model.
+	thirdPaneActive = hadThirdPane;
+	repeatMessage(filled);
+}
+
 function clearChat(): void {
 	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
 	savedMessageIds.clear();
+	turnsShowingValues.clear();
 	// Clear all panes including 3
 	for (const paneId of [1, 2, 3] as PaneId[]) {
 		if (chatInstances[paneId]) chatInstances[paneId]!.messages = [];
@@ -685,6 +728,7 @@ function showConversation(conversation: ConversationWithMessages): void {
 		replaceUnlistedModels();
 
 		savedMessageIds.clear();
+		turnsShowingValues.clear();
 		for (const msg of conversation.messages) {
 			savedMessageIds.add(msg.id);
 			for (const response of msg.assistantResponses) savedMessageIds.add(response.id);

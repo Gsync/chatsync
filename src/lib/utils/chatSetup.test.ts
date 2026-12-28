@@ -20,6 +20,7 @@ import {
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	repeatSetup,
 	setValue,
 	startSetup,
 	takeSavedPrompt,
@@ -307,5 +308,30 @@ describe('variables', () => {
 		expect(canClear(setup({ message: 'Hi {{a}}' }))).toBe(true);
 		expect(clearingLosesText(setValue(picked, 'a', ' '))).toBe(false);
 		expect(clearingLosesText(setValue(picked, 'a', 'Ana'))).toBe(true);
+	});
+});
+
+describe('repeating a message', () => {
+	const filled = { template: 'Hi {{a}}', values: { a: 'Ana' } };
+	const started = { ...takeSentMessage(pickPrompt(NEW_SETUP, BOTH)), temperature: 0.3 };
+
+	it('brings back the template and values, and keeps hidden values and the rest of the setup', () => {
+		const draft = { ...started, message: '{{b}}', values: { a: 'Old', b: 'x' }, isPlainText: true };
+		expect(repeatSetup(draft, filled)).toMatchObject({
+			message: 'Hi {{a}}',
+			values: { a: 'Ana', b: 'x' },
+			isPlainText: false,
+			systemPrompt: 'Support agent',
+			temperature: 0.3,
+			selected: BOTH
+		});
+	});
+
+	it("keeps the chat's system prompt when the saved prompt has changed since", () => {
+		const edited = { ...BOTH, systemPrompt: 'Better' };
+		const saved = takeSavedPrompt(started, edited, { hasStarted: true, keepsEdits: true });
+		const next = repeatSetup(saved, filled);
+		expect(next.systemPrompt).toBe('Support agent');
+		expect(isEdited(next)).toBe(true);
 	});
 });

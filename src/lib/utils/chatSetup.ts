@@ -197,6 +197,20 @@ export function continueSetup(setup: ChatSetup): ChatSetup {
 	return { ...setup, systemPrompt, filled: { ...setup.filled, systemPrompt } };
 }
 
+// For "Try other values". Keeps the chat's own system prompt, which is marked as edited if the
+// selected prompt has changed since.
+export function repeatSetup(setup: ChatSetup, { template, values }: FilledTemplate): ChatSetup {
+	const { systemPrompt } = setup.selected ?? setup.filled;
+	return {
+		...setup,
+		message: template,
+		values: { ...setup.values, ...values },
+		isPlainText: false,
+		missing: [],
+		filled: { systemPrompt, userMessage: '' }
+	};
+}
+
 export function openChatSetup(
 	setup: ChatSetup,
 	{ systemPrompt, temperature }: ChatSettings

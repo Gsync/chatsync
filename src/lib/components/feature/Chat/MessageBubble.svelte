@@ -28,11 +28,9 @@
 
 	interface Props {
 		message: UIMessage<MessageMetadata>;
-		isUnsaved?: boolean;
 	}
 
-	let { message, isUnsaved = false }: Props = $props();
-	let isUser = $derived(message.role === 'user');
+	let { message }: Props = $props();
 	let isError = $derived(!!message.metadata?.isError);
 
 	// Extract text content from parts
@@ -62,20 +60,7 @@
 	}
 </script>
 
-{#if isUser}
-	<div class="flex justify-end">
-		<div class="max-w-[85%]">
-			<div
-				class="inline-block rounded-2xl bg-accent px-4 py-2 wrap-anywhere whitespace-pre-wrap text-white"
-			>
-				{content}
-			</div>
-			{#if isUnsaved}
-				<p class="mt-1 text-right text-xs text-fg-subtle">Not saved</p>
-			{/if}
-		</div>
-	</div>
-{:else if isError}
+{#if isError}
 	<div class="flex justify-center">
 		<div
 			class="max-w-[85%] rounded-lg border border-danger-fg/20 bg-danger-surface px-3 py-2 text-center text-sm text-danger-fg"
