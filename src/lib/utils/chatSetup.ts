@@ -6,6 +6,7 @@ import {
 	isTextTooLong,
 	type ChatSettings
 } from './chatSettings';
+import { matchPrompt, type OpenedScenario, type Scenario, type ScenarioSource } from './scenario';
 import {
 	fillVariables,
 	findMissingValues,
@@ -36,6 +37,8 @@ export type ChatSetup = {
 	isPlainText: boolean;
 	// The variables that had no value when the user last tried to send.
 	missing: string[];
+	// The test case the setup was filled in from, while the line above the message box names it.
+	source: ScenarioSource | null;
 };
 
 export type OutgoingMessage = { text: string; filled?: FilledTemplate };
@@ -52,7 +55,8 @@ export const NEW_SETUP: ChatSetup = {
 	filled: NOTHING_FILLED,
 	values: {},
 	isPlainText: false,
-	missing: []
+	missing: [],
+	source: null
 };
 
 export type SetupField = 'system-prompt' | 'temperature';
@@ -61,19 +65,39 @@ function isSystemPromptUntouched({ systemPrompt, filled }: ChatSetup): boolean {
 	return cleanText(systemPrompt) === filled.systemPrompt;
 }
 
-function isMessageUntouched({ message, filled }: ChatSetup): boolean {
-	return cleanText(message) === filled.userMessage;
+function isMessageUntouched({ message, filled, source }: ChatSetup): boolean {
+	const templates = source?.filledIn.map(({ template }) => template) ?? [];
+	return [filled.userMessage, ...templates].includes(cleanText(message));
+}
+
+function isValueUntouched({ source }: ChatSetup, name: string, value: string): boolean {
+	return source?.filledIn.some(({ values }) => getValue(values, name) === value) ?? false;
 }
 
 export function losesSystemPrompt(setup: ChatSetup, next: string): boolean {
 	const current = cleanText(setup.systemPrompt);
 	if (!current || isSystemPromptUntouched(setup)) return false;
-	return ![DEFAULT_SYSTEM_PROMPT, setup.savedSystemPrompt, next].includes(current);
+	const { savedSystemPrompt, source } = setup;
+	const known = [DEFAULT_SYSTEM_PROMPT, savedSystemPrompt, source?.scenario.systemPrompt, next];
+	return !known.includes(current);
 }
 
 function losesMessage(setup: ChatSetup, next: string): boolean {
 	const current = cleanText(setup.message);
 	return current !== '' && current !== next && !isMessageUntouched(setup);
+}
+
+// Sending removes the spaces around a message, so a prompt that differs only in those replaces nothing.
+function replacesMessage({ message }: ChatSetup, next: string): boolean {
+	return message.trim() !== '' && message.trim() !== next.trim();
+}
+
+// Hidden values count too.
+function losesValue(setup: ChatSetup, next: VariableValues): boolean {
+	return Object.entries(setup.values).some(
+		([name, value]) =>
+			value.trim() !== '' && getValue(next, name) !== value && !isValueUntouched(setup, name, value)
+	);
 }
 
 // Variables turn back on once the message has none.
@@ -108,26 +132,76 @@ export function composeMessage(setup: ChatSetup): OutgoingMessage {
 	return { text: fillVariables(filled), filled };
 }
 
-// A prompt without a user message leaves the user's own message alone.
+// A prompt without a user message leaves the user's own message alone. A test case's message is
+// asked about even when it is untouched.
 export function pickingLosesText(setup: ChatSetup, prompt: Prompt | null): boolean {
 	const { systemPrompt, userMessage } = prompt ?? NOTHING_FILLED;
-	return (
-		losesSystemPrompt(setup, systemPrompt) ||
-		(userMessage !== '' && losesMessage(setup, userMessage))
-	);
+	if (losesSystemPrompt(setup, systemPrompt)) return true;
+	if (userMessage === '') return false;
+	return setup.source ? replacesMessage(setup, userMessage) : losesMessage(setup, userMessage);
 }
 
 export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 	const { systemPrompt, userMessage } = prompt ?? NOTHING_FILLED;
-	const replacesMessage = userMessage !== '' || isMessageUntouched(setup);
+	const { source, filled } = setup;
+	// A test case's message stays unless the prompt has its own.
+	const keepsMessage = userMessage === '' && (source !== null || !isMessageUntouched(setup));
 	return {
 		...setup,
 		systemPrompt,
-		message: replacesMessage ? userMessage : setup.message,
+		message: keepsMessage ? setup.message : userMessage,
 		selected: prompt,
-		filled: { systemPrompt, userMessage },
+		filled: {
+			systemPrompt,
+			userMessage: source && keepsMessage ? filled.userMessage : userMessage
+		},
 		isPlainText: false,
-		missing: []
+		missing: [],
+		source: source && { ...source, promptNote: null }
+	};
+}
+
+export function openScenarioSetup({ scenario, label, prompts }: OpenedScenario): ChatSetup {
+	const { systemPrompt, template, values, temperature } = scenario;
+	const { selected, note } = matchPrompt(prompts, scenario);
+	return {
+		...NEW_SETUP,
+		systemPrompt,
+		message: template,
+		temperature,
+		selected,
+		filled: { systemPrompt, userMessage: template },
+		values,
+		source: {
+			scenario,
+			label,
+			promptNote: note,
+			hasChosenModel: false,
+			hasSent: false,
+			filledIn: [{ template, values }]
+		}
+	};
+}
+
+export function openingLosesText(setup: ChatSetup, next: Scenario): boolean {
+	return (
+		losesSystemPrompt(setup, next.systemPrompt) ||
+		losesMessage(setup, next.template) ||
+		losesValue(setup, next.values)
+	);
+}
+
+// Removes what a test case filled in, unless the user changed it.
+function leaveSource(setup: ChatSetup): ChatSetup {
+	if (!setup.source) return setup;
+	const values = Object.entries(setup.values).filter(
+		([name, value]) => !isValueUntouched(setup, name, value)
+	);
+	return {
+		...setup,
+		message: isMessageUntouched(setup) ? '' : setup.message,
+		values: Object.fromEntries(values),
+		source: null
 	};
 }
 
@@ -139,12 +213,12 @@ export function clearingLosesText(setup: ChatSetup): boolean {
 	return (
 		losesMessage(setup, '') ||
 		losesSystemPrompt(setup, DEFAULT_SYSTEM_PROMPT) ||
-		Object.values(setup.values).some((value) => value.trim() !== '')
+		losesValue(setup, {})
 	);
 }
 
 export function canClear(setup: ChatSetup): boolean {
-	return !isDefaultSetup(setup) || findVariables(setup.message).length > 0;
+	return !isDefaultSetup(setup) || findVariables(setup.message).length > 0 || setup.source !== null;
 }
 
 export function isDefaultSetup(setup: ChatSetup): boolean {
@@ -176,15 +250,17 @@ export function takeSentMessage(setup: ChatSetup): ChatSetup {
 		filled: { ...setup.filled, userMessage: '' },
 		values: {},
 		isPlainText: false,
-		missing: []
+		missing: [],
+		source: setup.source && { ...setup.source, hasSent: true, filledIn: [] }
 	};
 }
 
 // Back to the defaults, except a message the user typed and any values.
 export function startSetup(setup: ChatSetup): ChatSetup {
-	const next = pickPrompt(setup, null);
+	const kept = leaveSource(setup);
+	const next = pickPrompt(kept, null);
 	return {
-		...withMessage({ ...next, isPlainText: setup.isPlainText }, next.message),
+		...withMessage({ ...next, isPlainText: kept.isPlainText }, next.message),
 		temperature: null,
 		isTemperatureUnreadable: false
 	};
@@ -206,17 +282,24 @@ export function repeatingLosesText(setup: ChatSetup, { values }: FilledTemplate)
 	});
 }
 
-// For "Try other values". Keeps the chat's own system prompt, which is marked as edited if the
-// selected prompt has changed since.
-export function repeatSetup(setup: ChatSetup, { template, values }: FilledTemplate): ChatSetup {
+// isSaved: the message was saved with its chat, so replacing it later loses nothing.
+export type RepeatedMessage = FilledTemplate & { isPlainText?: boolean; isSaved?: boolean };
+
+// For "Try other values", and for the panel's "New chat" after a test case. Keeps the chat's own
+// system prompt, which is marked as edited if the selected prompt has changed since.
+export function repeatSetup(setup: ChatSetup, repeated: RepeatedMessage): ChatSetup {
+	const { template, values, isPlainText = false, isSaved = false } = repeated;
 	const { systemPrompt } = setup.selected ?? setup.filled;
+	const { source } = setup;
+	const saved = isSaved ? [{ template, values }] : [];
 	return {
 		...setup,
 		message: template,
 		values: { ...setup.values, ...values },
-		isPlainText: false,
+		isPlainText: isPlainText && findVariables(template).length > 0,
 		missing: [],
-		filled: { systemPrompt, userMessage: '' }
+		filled: { systemPrompt, userMessage: '' },
+		source: source && { ...source, filledIn: [source.scenario, ...saved] }
 	};
 }
 
@@ -224,16 +307,17 @@ export function openChatSetup(
 	setup: ChatSetup,
 	{ systemPrompt, temperature }: ChatSettings
 ): ChatSetup {
+	const kept = leaveSource(setup);
 	const next: ChatSetup = {
 		...NEW_SETUP,
 		systemPrompt,
 		temperature,
 		savedSystemPrompt: systemPrompt,
 		filled: { systemPrompt, userMessage: '' },
-		values: setup.values,
-		isPlainText: setup.isPlainText
+		values: kept.values,
+		isPlainText: kept.isPlainText
 	};
-	return withMessage(next, isMessageUntouched(setup) ? '' : setup.message);
+	return withMessage(next, isMessageUntouched(kept) ? '' : kept.message);
 }
 
 // For the selected prompt after a save. On the Prompts page the user didn't see the Playground's
@@ -244,14 +328,25 @@ export function takeSavedPrompt(
 	{ hasStarted, keepsEdits }: { hasStarted: boolean; keepsEdits: boolean }
 ): ChatSetup {
 	const takesSystemPrompt = !keepsEdits || isSystemPromptUntouched(setup);
+	const source = setup.source && { ...setup.source, promptNote: null };
 	// A chat that has started keeps its text. Counting it as untouched lets New chat load the new one.
 	const systemPrompt = hasStarted ? cleanText(setup.systemPrompt) : prompt.systemPrompt;
 	const next: ChatSetup = takesSystemPrompt
-		? { ...setup, systemPrompt, selected: prompt, filled: { ...setup.filled, systemPrompt } }
-		: { ...setup, selected: prompt };
+		? {
+				...setup,
+				systemPrompt,
+				selected: prompt,
+				filled: { ...setup.filled, systemPrompt },
+				source
+			}
+		: { ...setup, selected: prompt, source };
 
 	const message = cleanText(setup.message);
-	const takesMessage = !hasStarted && message !== '' && isMessageUntouched(setup);
+	const takesMessage =
+		!hasStarted &&
+		message !== '' &&
+		isMessageUntouched(setup) &&
+		(!source || prompt.userMessage !== '');
 	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
 	if (!takesMessage && !isMessageSaved) return next;
 	return {
