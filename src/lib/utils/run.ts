@@ -224,3 +224,16 @@ export function formatStart(date: Date | string, now = new Date()): string {
 	const time = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	return `${describeDay(start, now)}, ${time}`;
 }
+
+export function countResults({ finished, total }: { finished: number; total: number }): string {
+	return finished === total ? `${total}` : `${finished} of ${total}`;
+}
+
+export function getRunDeleteMessage(run: {
+	promptName: string;
+	datasetName: string;
+	startedAt: Date | string;
+}): string {
+	const { promptName, datasetName, startedAt } = run;
+	return `The run of "${promptName}" on "${datasetName}" (${formatStart(startedAt)}) will be permanently deleted, with its copies of prompts, values and replies.`;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CirclePlay from '@lucide/svelte/icons/circle-play';
 	import Database from '@lucide/svelte/icons/database';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
@@ -16,7 +17,8 @@
 			route: '/projects/[projectId]'
 		},
 		{ id: 'prompts', label: 'Prompts', icon: FileText, route: '/projects/[projectId]/prompts' },
-		{ id: 'datasets', label: 'Datasets', icon: Database, route: '/projects/[projectId]/datasets' }
+		{ id: 'datasets', label: 'Datasets', icon: Database, route: '/projects/[projectId]/datasets' },
+		{ id: 'runs', label: 'Runs', icon: CirclePlay, route: '/projects/[projectId]/runs' }
 	] as const;
 </script>
 

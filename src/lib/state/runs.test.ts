@@ -1,17 +1,26 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { RunDetails } from '$lib/types/database';
+import type { RunDetails, RunSummary } from '$lib/types/database';
 import { ApiClientError } from '$lib/utils/apiClient';
 import type { RunStatus } from '$lib/utils/run';
 import {
 	getOpenRun,
 	getOpenRunStatus,
+	getRuns,
+	getRunsStatus,
 	hasUpdateFailed,
+	loadRuns,
+	removeRun,
 	retryOpenRun,
 	stopOpenRun,
 	watchRun
 } from './runs.svelte';
 
-const api = vi.hoisted(() => ({ getRun: vi.fn(), stopRun: vi.fn() }));
+const api = vi.hoisted(() => ({
+	getRun: vi.fn(),
+	stopRun: vi.fn(),
+	listRuns: vi.fn(),
+	deleteRun: vi.fn()
+}));
 vi.mock('$lib/services/runs', () => api);
 
 const DATE = new Date(0);
@@ -37,7 +46,7 @@ function run(status: RunStatus): RunDetails {
 const ok = (status: RunStatus) => ({ ok: true, data: run(status) });
 const failed = (status: number) => ({ ok: false, error: new ApiClientError('No', { status }) });
 const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-let leave: () => void;
+let leave: () => void = () => {};
 
 function answerLater(): (answer: unknown) => void {
 	let resolve: (answer: unknown) => void = () => {};
@@ -126,4 +135,42 @@ it('keeps a stopped run when an older answer arrives', async () => {
 	await wait(10_000);
 	expect(getOpenRun()?.status).toBe('stopped');
 	expect(api.getRun).toHaveBeenCalledTimes(2);
+});
+
+const list = (projectId: string): { ok: true; data: RunSummary[] } => ({
+	ok: true,
+	data: [{ ...run('completed'), id: `run of ${projectId}`, projectId }]
+});
+const listedIds = () => getRuns().map(({ id }) => id);
+
+it('lists the runs of the open project, not a late answer for another one', async () => {
+	let answer: (value: unknown) => void = () => {};
+	api.listRuns.mockReturnValueOnce(new Promise((done) => (answer = done)));
+	api.listRuns.mockResolvedValue(list('p2'));
+	const first = loadRuns('p1');
+	expect(getRunsStatus()).toBe('loading');
+	await loadRuns('p2');
+	answer(list('p1'));
+	await first;
+	expect(getRunsStatus()).toBe('ready');
+	expect(listedIds()).toEqual(['run of p2']);
+});
+
+it('keeps the list when a reload fails', async () => {
+	api.listRuns.mockResolvedValueOnce(list('p3')).mockResolvedValue(failed(500));
+	await loadRuns('p3');
+	await loadRuns('p3');
+	expect(getRunsStatus()).toBe('ready');
+	expect(listedIds()).toEqual(['run of p3']);
+});
+
+it('counts a run that is already gone as deleted', async () => {
+	api.listRuns.mockResolvedValue(list('p4'));
+	await loadRuns('p4');
+	api.deleteRun.mockResolvedValueOnce(failed(409)).mockResolvedValue(failed(404));
+	const [target] = getRuns();
+	expect((await removeRun(target)).ok).toBe(false);
+	expect(listedIds()).toEqual(['run of p4']);
+	expect((await removeRun(target)).ok).toBe(true);
+	expect(listedIds()).toEqual([]);
 });

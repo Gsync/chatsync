@@ -1,9 +1,16 @@
-import { getRun, stopRun } from '$lib/services/runs';
-import type { RunDetails } from '$lib/types/database';
-import type { ApiClientError } from '$lib/utils/apiClient';
+import { deleteRun, getRun, listRuns, stopRun } from '$lib/services/runs';
+import type { RunDetails, RunSummary } from '$lib/types/database';
+import type { ApiClientError, ApiResult } from '$lib/utils/apiClient';
 import type { LoadStatus } from './datasets.svelte';
 
 const UPDATE_MS = 1_500;
+
+// The runs of the open project, newest first.
+let runs = $state.raw<RunSummary[]>([]);
+let status = $state<LoadStatus>('loading');
+let openProjectId: string | null = null;
+// The request still waiting for an answer. Answers to any other request are out of date.
+let latestRequest: symbol | null = null;
 
 // The run whose page is open.
 let openRun = $state.raw<RunDetails | null>(null);
@@ -11,6 +18,50 @@ let openRunStatus = $state<LoadStatus | 'missing'>('loading');
 let updateFailed = $state(false);
 let openRunId: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+export function getRuns(): RunSummary[] {
+	return runs;
+}
+
+export function getRunsStatus(): LoadStatus {
+	return status;
+}
+
+export async function loadRuns(projectId: string): Promise<void> {
+	const request = Symbol();
+	latestRequest = request;
+	// A list that is already shown stays while it reloads, even if that fails.
+	const isReload = projectId === openProjectId && status === 'ready';
+	openProjectId = projectId;
+	if (!isReload) {
+		runs = [];
+		status = 'loading';
+	}
+
+	const result = await listRuns(projectId);
+	if (latestRequest !== request) return;
+	latestRequest = null;
+	if (result.ok) {
+		runs = result.data;
+		status = 'ready';
+	} else if (!isReload) {
+		status = 'failed';
+	}
+}
+
+export async function removeRun(run: RunSummary): Promise<ApiResult<void>> {
+	const result = await deleteRun(run.id);
+	// Already deleted elsewhere, which is what the user asked for.
+	const isGone = !result.ok && result.error.status === 404;
+	if (!result.ok && !isGone) return result;
+	// The user can move to another project before the delete finishes.
+	if (run.projectId === openProjectId) {
+		runs = runs.filter(({ id }) => id !== run.id);
+		// A list still on its way may be older than this change.
+		if (latestRequest) loadRuns(run.projectId);
+	}
+	return { ok: true, data: undefined };
+}
 
 export function getOpenRun(): RunDetails | null {
 	return openRun;

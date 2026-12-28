@@ -19,6 +19,7 @@
 	import { loadDatasets } from '$lib/state/datasets.svelte';
 	import { setEvalLimits } from '$lib/state/evaluation.svelte';
 	import { loadPrompts } from '$lib/state/prompts.svelte';
+	import { loadRuns } from '$lib/state/runs.svelte';
 	import { closeSidebarOnPhone } from '$lib/state/sidebar.svelte';
 	import { lastProjectCookie, type ProjectSection } from '$lib/utils/project';
 
@@ -61,6 +62,7 @@
 			openProject(id, data.conversations);
 			loadPrompts(id);
 			loadDatasets(id);
+			loadRuns(id);
 		});
 		document.cookie = lastProjectCookie(id);
 		closeSidebarOnPhone();

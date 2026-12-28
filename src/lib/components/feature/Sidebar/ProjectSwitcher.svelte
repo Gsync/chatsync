@@ -15,6 +15,7 @@
 	import { getConversations, isProjectBusy } from '$lib/state/chatStore.svelte';
 	import { getDatasets, getDatasetsStatus } from '$lib/state/datasets.svelte';
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
+	import { getRuns, getRunsStatus, loadRuns } from '$lib/state/runs.svelte';
 	import NameForm from './NameForm.svelte';
 	import type { Project } from '$lib/types/database';
 	import { formatErrorForUi, type ApiClientError } from '$lib/utils/apiClient';
@@ -37,15 +38,23 @@
 	function open(next: typeof dialog) {
 		error = null;
 		targetId = project.id;
-		if (next === 'delete') {
-			deleteMessage = getDeleteMessage({
-				name: project.name,
-				chatCount: getConversations().length,
-				promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null,
-				datasetCount: getDatasetsStatus() === 'ready' ? getDatasets().length : null
-			});
-		}
 		dialog = next;
+	}
+
+	async function askToDelete() {
+		const { id } = project;
+		// The list may still show a run as active that has ended.
+		await loadRuns(id);
+		if (project.id !== id || dialog) return;
+		deleteMessage = getDeleteMessage({
+			name: project.name,
+			chatCount: getConversations().length,
+			promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null,
+			datasetCount: getDatasetsStatus() === 'ready' ? getDatasets().length : null,
+			runCount: getRunsStatus() === 'ready' ? getRuns().length : null,
+			hasActiveRun: getRuns().some(({ status }) => status === 'running')
+		});
+		open('delete');
 	}
 
 	function close() {
@@ -138,11 +147,7 @@
 			<Pencil class="h-4 w-4 shrink-0" />
 			Rename project
 		</DropdownItem>
-		<DropdownItem
-			tone="danger"
-			disabled={deleteBlockedReason !== null}
-			onSelect={() => open('delete')}
-		>
+		<DropdownItem tone="danger" disabled={deleteBlockedReason !== null} onSelect={askToDelete}>
 			<Trash2 class="h-4 w-4 shrink-0" />
 			<span>
 				Delete project

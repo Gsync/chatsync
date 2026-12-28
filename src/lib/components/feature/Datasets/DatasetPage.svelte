@@ -26,6 +26,7 @@
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
 	import type { Project, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
+	import { RUNS_KEEP_COPIES } from '$lib/utils/dataset';
 	import EditTestCaseDialog from './EditTestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
 
@@ -301,7 +302,7 @@
 <ConfirmDialog
 	open={deleting !== null}
 	title="Delete test case"
-	message={deleting ? `"${deleting.name}" will be permanently deleted.` : ''}
+	message={deleting ? `"${deleting.name}" will be permanently deleted. ${RUNS_KEEP_COPIES}` : ''}
 	error={deleteError}
 	busy={isDeleteRunning}
 	{returnFocusTo}

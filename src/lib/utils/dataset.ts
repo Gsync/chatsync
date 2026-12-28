@@ -108,8 +108,10 @@ export function countTestCases(count: number): string {
 	return `${count} test case${count === 1 ? '' : 's'}`;
 }
 
+export const RUNS_KEEP_COPIES = 'Past runs keep their own copies.';
+
 export function getDatasetDeleteMessage(dataset: DatasetSummary): string {
 	const { name, testCaseCount } = dataset;
 	const cases = testCaseCount > 0 ? ` and its ${countTestCases(testCaseCount)}` : '';
-	return `"${name}"${cases} will be permanently deleted.`;
+	return `"${name}"${cases} will be permanently deleted. ${RUNS_KEEP_COPIES}`;
 }

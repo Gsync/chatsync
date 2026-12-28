@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { TestCaseSummary } from '$lib/types/database';
+import type { DatasetSummary, TestCaseSummary } from '$lib/types/database';
 import { TEXT_TOO_LONG } from './chatSettings';
-import { getVariablesHint, parseTestCaseRequest } from './dataset';
+import { getDatasetDeleteMessage, getVariablesHint, parseTestCaseRequest } from './dataset';
 
 function testCases(...sets: string[][]): TestCaseSummary[] {
 	return sets.map((variableNames) => ({ variableNames }) as TestCaseSummary);
@@ -71,4 +71,12 @@ describe('save request', () => {
 		expect(parse(60).ok).toBe(true);
 		expect(parse(61)).toEqual({ ok: false, errors: { name: 'Use 60 characters or fewer.' } });
 	});
+});
+
+it('says that past runs survive the dataset', () => {
+	const dataset = { name: 'Resumes', testCaseCount: 2 } as DatasetSummary;
+
+	expect(getDatasetDeleteMessage(dataset)).toBe(
+		'"Resumes" and its 2 test cases will be permanently deleted. Past runs keep their own copies.'
+	);
 });

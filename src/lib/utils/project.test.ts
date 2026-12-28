@@ -15,8 +15,22 @@ it.each([
 ])(
 	'with %s chats, %s prompts and %s datasets, names %s',
 	(chatCount, promptCount, datasetCount, subject) => {
-		expect(getDeleteMessage({ name: 'Bot', chatCount, promptCount, datasetCount })).toBe(
+		const counts = { chatCount, promptCount, datasetCount, runCount: 0 };
+		expect(getDeleteMessage({ name: 'Bot', ...counts, hasActiveRun: false })).toBe(
 			`${subject} will be permanently deleted. This can't be undone.`
 		);
 	}
 );
+
+it.each([
+	[3, false, '"Bot" and its 3 runs will be permanently deleted. This can\'t be undone.'],
+	[null, false, '"Bot" and any runs will be permanently deleted. This can\'t be undone.'],
+	[
+		1,
+		true,
+		'"Bot" and its 1 run will be permanently deleted. Its active run will stop. This can\'t be undone.'
+	]
+])('with %s runs (one active: %s), says %s', (runCount, hasActiveRun, message) => {
+	const counts = { chatCount: 0, promptCount: 0, datasetCount: 0, runCount };
+	expect(getDeleteMessage({ name: 'Bot', ...counts, hasActiveRun })).toBe(message);
+});

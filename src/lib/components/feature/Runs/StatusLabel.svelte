@@ -38,6 +38,6 @@
 <span class="inline-flex items-center gap-1.5 whitespace-nowrap {style.text}">
 	<style.icon class="h-4 w-4 shrink-0 {style.tint}" aria-hidden="true" />
 	{labels[status]}{#if status === 'completed' && errors > 0}
-		· <span class="text-danger-fg">{countErrors(errors)}</span>
+		&nbsp;· <span class="text-danger-fg">{countErrors(errors)}</span>
 	{/if}
 </span>
