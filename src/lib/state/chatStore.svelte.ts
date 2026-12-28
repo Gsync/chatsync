@@ -314,13 +314,20 @@ export function getMessages(paneId: PaneId): ChatMessage[] {
 	return chatInstances[paneId]?.messages ?? [];
 }
 
-export function getFirstRequest(): string | null {
-	const first = getActivePaneIds().flatMap(getMessages)[0];
-	return first ? extractTextFromMessage(first) : null;
+function getFirstMessage(): ChatMessage | undefined {
+	return getActivePaneIds().flatMap(getMessages)[0];
 }
 
 function getFirstFilled(): FilledTemplate | null {
-	return getActivePaneIds().flatMap(getMessages)[0]?.metadata?.filled ?? null;
+	return getFirstMessage()?.metadata?.filled ?? null;
+}
+
+// The template rather than the final text, so a saved prompt never contains the values.
+export function getFirstRequest(): { text: string; isTemplate: boolean } | null {
+	const first = getFirstMessage();
+	if (!first) return null;
+	const template = getFirstFilled()?.template;
+	return { text: template ?? extractTextFromMessage(first), isTemplate: template !== undefined };
 }
 
 export function getIsLoading(paneId: PaneId): boolean {

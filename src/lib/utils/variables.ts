@@ -2,6 +2,9 @@ export type VariableValues = Record<string, string>;
 export type FilledTemplate = { template: string; values: VariableValues };
 export type TemplatePart = { text: string; isVariable: boolean };
 
+export const SYSTEM_PROMPT_NOTE =
+	'Variables work only in the user message. This text will be sent as typed.';
+
 // \p{M} covers accents stored as separate characters, as in text copied from some PDFs.
 const VARIABLE = /\{\{[ \t]*(\p{L}[\p{L}\p{M}\p{Nd}_]*)[ \t]*\}\}/gu;
 

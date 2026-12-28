@@ -11,6 +11,7 @@ import {
 	getQuestion,
 	getSystemPrompt,
 	setInputValue,
+	setPlainText,
 	getTemperature,
 	setSystemPrompt,
 	setTemperature,
@@ -23,6 +24,7 @@ import {
 	getChatInstance,
 	getConversations,
 	getCurrentConversationId,
+	getFirstRequest,
 	getGlobalError,
 	getMessages,
 	getModelError,
@@ -970,5 +972,20 @@ describe('trying other values', () => {
 		save.resolve({ ok: true, data: { id: 'saved-2' } });
 		await followUp;
 		expect(canTryOtherValues()).toBe(true);
+	});
+});
+
+describe('the text a prompt is saved from', () => {
+	it('is the template of the first message, without its values', async () => {
+		await sendTemplate();
+		await sendText('two');
+		expect(getFirstRequest()).toEqual({ text: TEMPLATE, isTemplate: true });
+	});
+
+	it('is the text itself when it was sent as plain text', async () => {
+		setInputValue(TEMPLATE);
+		setPlainText(true);
+		await sendTurn();
+		expect(getFirstRequest()).toEqual({ text: TEMPLATE, isTemplate: false });
 	});
 });

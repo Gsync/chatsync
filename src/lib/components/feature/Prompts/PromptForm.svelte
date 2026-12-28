@@ -6,6 +6,8 @@
 	import type { Prompt } from '$lib/types/database';
 	import { formatErrorForUi, type ApiClientError } from '$lib/utils/apiClient';
 	import { parsePrompt, type PromptDraft, type PromptErrors } from '$lib/utils/prompt';
+	import { findVariables, SYSTEM_PROMPT_NOTE } from '$lib/utils/variables';
+	import VariableHint from './VariableHint.svelte';
 
 	interface Props {
 		draft: PromptDraft;
@@ -24,6 +26,7 @@
 	let name = $state(initial.name);
 	let systemPrompt = $state(initial.systemPrompt);
 	let userMessage = $state(initial.userMessage);
+	let hasSystemVariables = $derived(findVariables(systemPrompt).length > 0);
 	let errors = $state.raw<PromptErrors>({ name: null, text: null });
 	let failure = $state<string | null>(null);
 	let saving = $state(false);
@@ -105,9 +108,12 @@
 					bind:value={systemPrompt}
 					readonly={saving}
 					placeholder="No system prompt"
-					aria-describedby={errors.text ? 'prompt-text-error' : undefined}
+					aria-describedby="prompt-system-note {errors.text ? 'prompt-text-error' : ''}"
 					class="min-h-0 flex-1"
 				/>
+				<p id="prompt-system-note" role="status" class="text-[13px] text-warning-fg empty:hidden">
+					{hasSystemVariables ? SYSTEM_PROMPT_NOTE : ''}
+				</p>
 			</div>
 			<div class="flex min-h-0 flex-col gap-1.5">
 				<label for="prompt-message" class="text-[13px] text-fg-muted">User message</label>
@@ -115,11 +121,12 @@
 					id="prompt-message"
 					bind:value={userMessage}
 					readonly={saving}
-					aria-describedby="{draft.isCopied ? 'prompt-message-note' : ''} {errors.text
-						? 'prompt-text-error'
-						: ''}"
+					aria-describedby="prompt-message-hint {draft.isCopied
+						? 'prompt-message-note'
+						: ''} {errors.text ? 'prompt-text-error' : ''}"
 					class="min-h-0 flex-1"
 				/>
+				<VariableHint id="prompt-message-hint" text={userMessage} />
 				{#if draft.isCopied}
 					<p id="prompt-message-note" class="text-[13px] text-fg-muted">
 						Copied from your chat. Remove any test data before saving.
