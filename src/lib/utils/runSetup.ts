@@ -1,0 +1,126 @@
+import type { Prompt, TestCaseSummary } from '$lib/types/database';
+import { isTemperatureValid } from './chatSettings';
+import { fitsPrompt, usesTestCase, type RunChanges } from './run';
+
+export type LastRun = {
+	promptId: string;
+	modelId: string;
+	temperature: number | null;
+	startedAt: Date | string;
+	testCaseIds: string[];
+};
+export type ActiveRun = {
+	id: string;
+	projectId: string;
+	projectName: string;
+	promptName: string;
+	datasetName: string;
+};
+// Loaded together when the dialog opens, so all parts belong to the same moment.
+export type RunOptions = {
+	prompts: Prompt[];
+	testCases: TestCaseSummary[];
+	lastRun: LastRun | null;
+	activeRun: ActiveRun | null;
+};
+
+// An ID that is no longer available counts as not chosen, so nothing here depends on what loads first.
+export type RunSetup = {
+	promptId: string;
+	modelId: string;
+	temperature: number | null;
+	isTemperatureUnreadable: boolean;
+	// What the user wants. A ticked test case that doesn't fit the prompt isn't sent.
+	ticked: ReadonlySet<string>;
+	newIds: ReadonlySet<string>;
+	changedIds: ReadonlySet<string>;
+	notice: string[];
+};
+
+const toIds = (list: { id: string }[]): string[] => list.map(({ id }) => id);
+
+export function createRunSetup({ testCases, lastRun }: RunOptions): RunSetup {
+	const base = { isTemperatureUnreadable: false, changedIds: new Set<string>(), notice: [] };
+	if (!lastRun) {
+		const ticked = new Set(toIds(testCases));
+		return { ...base, promptId: '', modelId: '', temperature: null, ticked, newIds: new Set() };
+	}
+	const { promptId, modelId, temperature, startedAt, testCaseIds } = lastRun;
+	const lastStart = new Date(startedAt).getTime();
+	const added = testCases.filter(({ createdAt }) => new Date(createdAt).getTime() > lastStart);
+	const newIds = new Set(toIds(added));
+	return {
+		...base,
+		promptId,
+		modelId,
+		temperature,
+		ticked: new Set([...testCaseIds, ...newIds]),
+		newIds
+	};
+}
+
+export function findPrompt({ promptId }: RunSetup, { prompts }: RunOptions): Prompt | null {
+	return prompts.find(({ id }) => id === promptId) ?? null;
+}
+
+export function selectTestCases(
+	setup: RunSetup,
+	options: RunOptions
+): { fitting: TestCaseSummary[]; chosen: TestCaseSummary[] } {
+	const prompt = findPrompt(setup, options);
+	if (!prompt) return { fitting: [], chosen: [] };
+	const fitting = options.testCases.filter((item) => fitsPrompt(prompt, item.variableNames));
+	return { fitting, chosen: fitting.filter(({ id }) => setup.ticked.has(id)) };
+}
+
+export function setTicked(setup: RunSetup, ids: string[], isTicked: boolean): RunSetup {
+	const others = [...setup.ticked].filter((id) => !ids.includes(id));
+	return { ...setup, ticked: new Set(isTicked ? [...others, ...ids] : others) };
+}
+
+export function isSetupTemperatureValid(setup: RunSetup): boolean {
+	const { temperature, isTemperatureUnreadable } = setup;
+	return !isTemperatureUnreadable && (temperature === null || isTemperatureValid(temperature));
+}
+
+export function findMissingStep(
+	setup: RunSetup,
+	{ options, modelIds }: { options: RunOptions; modelIds: string[] }
+): string | null {
+	const prompt = findPrompt(setup, options);
+	const hasModel = modelIds.includes(setup.modelId);
+	if (!prompt) return hasModel ? 'Choose a prompt.' : 'Choose a prompt and a model.';
+	if (!usesTestCase(prompt)) return "This prompt can't be run.";
+	if (!hasModel) return 'Choose a model.';
+	if (!isSetupTemperatureValid(setup)) return 'Check the temperature.';
+	const { fitting, chosen } = selectTestCases(setup, options);
+	if (fitting.length === 0) return 'No test case fits this prompt.';
+	return chosen.length > 0 ? null : 'Choose at least one test case.';
+}
+
+function describeChanges(changes: RunChanges, before: RunOptions, promptId: string): string[] {
+	const nameOf = (list: { id: string; name: string }[], id: string): string =>
+		list.find((item) => item.id === id)?.name ?? '';
+	const describe = (id: string, change: string): string =>
+		`The test case "${nameOf(before.testCases, id)}" was ${change}.`;
+	const promptName = nameOf(before.prompts, promptId);
+	return [
+		...(changes.prompt ? [`The prompt "${promptName}" was ${changes.prompt}.`] : []),
+		...changes.changedIds.map((id) => describe(id, 'changed')),
+		...changes.deletedIds.map((id) => describe(id, 'deleted'))
+	];
+}
+
+export function refreshRunSetup(
+	setup: RunSetup,
+	{ before, after, changes }: { before: RunOptions; after: RunOptions; changes: RunChanges }
+): RunSetup {
+	const known = new Set(toIds(before.testCases));
+	const unseen = toIds(after.testCases).filter((id) => !known.has(id));
+	return {
+		...setTicked(setup, unseen, false),
+		newIds: new Set([...setup.newIds, ...unseen]),
+		changedIds: new Set(changes.changedIds),
+		notice: describeChanges(changes, before, setup.promptId)
+	};
+}
