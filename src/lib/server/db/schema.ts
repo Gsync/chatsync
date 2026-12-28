@@ -158,15 +158,28 @@ export const prompts = pgTable(
 	]
 );
 
-export const messages = pgTable('messages', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	conversationId: uuid('conversation_id')
-		.notNull()
-		.references(() => conversations.id, { onDelete: 'cascade' }),
-	role: text('role', { enum: ['user', 'system'] }).notNull(),
-	content: jsonb('content').notNull().$type<ContentBlock[]>(),
-	createdAt: timestamp('created_at').defaultNow().notNull()
-});
+export const messages = pgTable(
+	'messages',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		conversationId: uuid('conversation_id')
+			.notNull()
+			.references(() => conversations.id, { onDelete: 'cascade' }),
+		role: text('role', { enum: ['user', 'system'] }).notNull(),
+		// Always the text the models received, with any variables filled in.
+		content: jsonb('content').notNull().$type<ContentBlock[]>(),
+		// Both null for a message without variables. The template gives the values their order.
+		template: text('template'),
+		variableValues: jsonb('variable_values').$type<Record<string, string>>(),
+		createdAt: timestamp('created_at').defaultNow().notNull()
+	},
+	(t) => [
+		check(
+			'messages_template_has_values',
+			sql`(${t.template} IS NULL) = (${t.variableValues} IS NULL)`
+		)
+	]
+);
 
 export const assistantResponses = pgTable('assistant_responses', {
 	id: uuid('id').primaryKey().defaultRandom(),

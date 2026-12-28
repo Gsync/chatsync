@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Globe from '@lucide/svelte/icons/globe';
+	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import {
 		getMessages,
@@ -15,13 +16,17 @@
 		getLockedModelName,
 		getPaneModelId,
 		isTurnUnsaved,
+		requestOtherValues,
 		type PaneId
 	} from '$lib/state/chatStore.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { getVariableNames } from '$lib/state/chatSetup.svelte';
+	import { variableFieldId } from '$lib/utils/variables';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import ScoreBadge from './ScoreBadge.svelte';
+	import UserMessage from './UserMessage.svelte';
 
 	interface Props {
 		paneId: PaneId;
@@ -30,6 +35,7 @@
 	let { paneId }: Props = $props();
 
 	let messages = $derived.by(() => getMessages(paneId));
+	let userMessageIds = $derived(messages.filter((m) => m.role === 'user').map((m) => m.id));
 	let isLoading = $derived.by(() => getIsLoading(paneId));
 	let model = $derived.by(() => getSelectedModel(paneId));
 	let availableModels = $derived.by(() => getAvailableModels());
@@ -64,6 +70,17 @@
 
 	function handleModelChange(modelId: string) {
 		setSelectedModel(paneId, modelId);
+	}
+
+	// Waits a frame, because a closing question can take focus back.
+	async function focusFirstValue() {
+		await tick();
+		requestAnimationFrame(() => {
+			const field = document.getElementById(variableFieldId(getVariableNames()[0]));
+			if (!(field instanceof HTMLTextAreaElement)) return;
+			field.focus();
+			field.select();
+		});
 	}
 
 	let scrollEl = $state<HTMLElement | undefined>(undefined);
@@ -149,10 +166,16 @@
 		<div class="flex-1 overflow-y-auto p-4" bind:this={scrollEl} onscroll={handleScroll}>
 			<div class="space-y-4">
 				{#each messages as message (message.id)}
-					<MessageBubble
-						{message}
-						isUnsaved={message.role === 'user' && isTurnUnsaved(paneId, message.id)}
-					/>
+					{#if message.role === 'user'}
+						<UserMessage
+							{message}
+							turnIndex={userMessageIds.indexOf(message.id)}
+							isUnsaved={isTurnUnsaved(paneId, message.id)}
+							onTryOther={() => requestOtherValues(focusFirstValue)}
+						/>
+					{:else}
+						<MessageBubble {message} />
+					{/if}
 				{/each}
 				{#if showLoadingDots}
 					<div class="flex gap-3">

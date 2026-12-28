@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantResponses, conversations, messages } from '$lib/server/db/schema';
 import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
-import { getConversation, saveTurn } from './conversation';
+import { generateTitle, getConversation, saveTurn } from './conversation';
 
-const { insert, update, dbInsert, findConversation, findEvaluation } = vi.hoisted(() => ({
+const { insert, update, setTitle, dbInsert, findConversation, findEvaluation } = vi.hoisted(() => ({
 	insert: vi.fn(),
 	update: vi.fn(),
+	setTitle: vi.fn(),
 	dbInsert: vi.fn(),
 	findConversation: vi.fn(),
 	findEvaluation: vi.fn()
@@ -14,6 +15,7 @@ const { insert, update, dbInsert, findConversation, findEvaluation } = vi.hoiste
 vi.mock('$lib/server/db', () => ({
 	db: {
 		insert: dbInsert,
+		update: () => ({ set: setTitle }),
 		select: () => ({ from: () => ({ where: () => ({}) }) }),
 		query: {
 			conversations: { findFirst: findConversation },
@@ -100,6 +102,22 @@ describe('saveTurn', () => {
 		expect(turn.assistantResponses).toHaveLength(2);
 	});
 
+	it('saves a template and its values beside the final text', async () => {
+		const filled = { template: 'Hi {{a}}', values: { a: 'Ana' } };
+		await saveTurn({
+			conversationId: 'c1',
+			content: 'Hi Ana',
+			filled,
+			replies: replies('ollama:a')
+		});
+
+		expect(inserted.get(messages)).toMatchObject({
+			content: [{ type: 'text', text: 'Hi Ana' }],
+			template: filled.template,
+			variableValues: filled.values
+		});
+	});
+
 	it('keeps three replies in pane order', async () => {
 		await saveTurn({
 			conversationId: 'c1',
@@ -134,5 +152,35 @@ describe('saveTurn', () => {
 			{ provider: 'ollama', modelName: 'qwen3:8b', totalTokens: 30 },
 			{ provider: 'deepseek', modelName: 'chat', totalTokens: null }
 		]);
+	});
+});
+
+describe('generateTitle', () => {
+	const PLAIN = { template: null, variableValues: null };
+	const template = 'Reply to this {{productName}} ticket: {{ticket}}';
+
+	it.each([
+		['the text of an ordinary message', 'Hi {{name}}', PLAIN, 'Hi {{name}}'],
+		['50 characters at most', 'a'.repeat(51), PLAIN, `${'a'.repeat(47)}...`],
+		[
+			'the values, in template order',
+			'final text',
+			{ template, variableValues: { ticket: 'Login\n\nfails', productName: 'Acme CRM' } },
+			'Acme CRM · Login fails'
+		],
+		[
+			'50 characters of the values at most',
+			'final text',
+			{ template, variableValues: { ticket: 'a'.repeat(60), productName: 'Acme' } },
+			`Acme · ${'a'.repeat(40)}...`
+		]
+	])('uses %s', async (_, text, variables, title) => {
+		setTitle.mockReturnValue({ where: () => Promise.resolve() });
+		const message = { content: [{ type: 'text', text }], ...variables };
+		findConversation.mockResolvedValue({ id: 'c1', messages: [message] });
+
+		await generateTitle('c1', 'u1');
+
+		expect(setTitle).toHaveBeenCalledExactlyOnceWith({ title });
 	});
 });

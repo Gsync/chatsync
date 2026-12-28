@@ -4,6 +4,7 @@ import { eq, desc, and } from 'drizzle-orm';
 import { getLatestEvaluation } from '$lib/server/services/evaluation';
 import { getProject, isInProjectOf } from '$lib/server/services/project';
 import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSettings';
+import { describeValues, type FilledTemplate } from '$lib/utils/variables';
 import type {
 	Conversation,
 	ConversationSummary,
@@ -81,14 +82,21 @@ function toReplyRow(reply: ReplyPayload, index: number, message: Message): NewAs
 export async function saveTurn(input: {
 	conversationId: string;
 	content: string;
+	filled?: FilledTemplate;
 	replies: ReplyPayload[];
 }): Promise<SavedTurn> {
-	const { conversationId, content, replies } = input;
+	const { conversationId, content, filled, replies } = input;
 
 	return db.transaction(async (tx) => {
 		const [message] = await tx
 			.insert(messages)
-			.values({ conversationId, role: 'user', content: [{ type: 'text', text: content }] })
+			.values({
+				conversationId,
+				role: 'user',
+				content: [{ type: 'text', text: content }],
+				template: filled?.template,
+				variableValues: filled?.values
+			})
 			.returning();
 
 		const saved = await tx
@@ -126,6 +134,16 @@ export async function deleteConversation(id: string, userId: string): Promise<vo
 	await db.delete(conversations).where(eq(conversations.id, id));
 }
 
+function getTitleText({ template, variableValues, content }: Message): string {
+	if (template !== null && variableValues) {
+		return describeValues({ template, values: variableValues });
+	}
+	return content
+		.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+		.map((block) => block.text)
+		.join(' ');
+}
+
 export async function generateTitle(conversationId: string, userId: string): Promise<void> {
 	const conversation = await db.query.conversations.findFirst({
 		where: and(eq(conversations.id, conversationId), isInProjectOf(userId)),
@@ -139,15 +157,8 @@ export async function generateTitle(conversationId: string, userId: string): Pro
 
 	if (!conversation?.messages?.[0]) return;
 
-	const firstMessage = conversation.messages[0];
-	const content = firstMessage.content;
-
-	const textContent = content
-		.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-		.map((block) => block.text)
-		.join(' ');
-
-	const title = textContent.length > 50 ? textContent.slice(0, 47) + '...' : textContent;
+	const text = getTitleText(conversation.messages[0]);
+	const title = text.length > 50 ? text.slice(0, 47) + '...' : text;
 
 	await db.update(conversations).set({ title }).where(eq(conversations.id, conversationId));
 }

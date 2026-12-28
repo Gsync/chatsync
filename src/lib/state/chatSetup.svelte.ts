@@ -1,25 +1,35 @@
 import type { Prompt } from '$lib/types/database';
 import { cleanText, type ChatSettings } from '$lib/utils/chatSettings';
 import {
+	canClear,
 	clearingLosesText,
 	clearSetup,
+	composeMessage,
 	continueSetup,
 	describeSetup,
 	findInvalidField,
 	forgetPrompt,
-	isDefaultSetup,
+	getFieldNames,
 	isEdited,
+	isMarkedMissing,
 	losesSystemPrompt,
+	markMissing,
 	NEW_SETUP,
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	repeatingLosesText,
+	repeatSetup,
+	setValue,
 	startSetup,
 	takeSavedPrompt,
 	takeSentMessage,
+	withMessage,
 	type ChatSetup,
+	type OutgoingMessage,
 	type SetupField
 } from '$lib/utils/chatSetup';
+import { getValue, type FilledTemplate } from '$lib/utils/variables';
 
 export type Question = {
 	title: string;
@@ -73,7 +83,41 @@ export function getInputValue(): string {
 }
 
 export function setInputValue(message: string): void {
-	setup = { ...setup, message };
+	setup = withMessage(setup, message);
+}
+
+export function getVariableNames(): string[] {
+	return getFieldNames(setup);
+}
+
+export function getVariableValue(name: string): string {
+	return getValue(setup.values, name);
+}
+
+export function setVariableValue(name: string, value: string): void {
+	setup = setValue(setup, name, value);
+}
+
+export function isValueMissing(name: string): boolean {
+	return isMarkedMissing(setup, name);
+}
+
+// Returns the first variable without a value.
+export function markMissingValues(): string | null {
+	setup = markMissing(setup);
+	return setup.missing[0] ?? null;
+}
+
+export function isPlainText(): boolean {
+	return setup.isPlainText;
+}
+
+export function setPlainText(isPlainText: boolean): void {
+	setup = { ...setup, isPlainText, missing: [] };
+}
+
+export function getOutgoingMessage(): OutgoingMessage {
+	return composeMessage(setup);
 }
 
 export function clearSentMessage(): void {
@@ -128,6 +172,11 @@ export function continueInNewChat(): void {
 	if (next !== setup) fill(next);
 }
 
+export function repeatMessage(filled: FilledTemplate): void {
+	panelOpen = false;
+	fill(repeatSetup(setup, filled));
+}
+
 export function getChatSettings(): ChatSettings {
 	return { systemPrompt: cleanText(setup.systemPrompt), temperature: setup.temperature };
 }
@@ -141,7 +190,7 @@ export function getSetupLabel(): string {
 }
 
 export function canClearSetup(): boolean {
-	return !isDefaultSetup(setup);
+	return canClear(setup);
 }
 
 export function clearSetupTexts(messageBox: HTMLElement | undefined): void {
@@ -194,6 +243,10 @@ export function showChatSetup(settings: ChatSettings): void {
 
 export function wouldLoseSystemPrompt(next: string): boolean {
 	return losesSystemPrompt(setup, next);
+}
+
+export function wouldRepeatingLoseText(filled: FilledTemplate): boolean {
+	return repeatingLosesText(setup, filled);
 }
 
 export function getQuestion(): Question | null {

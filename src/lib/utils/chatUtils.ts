@@ -1,4 +1,5 @@
 import { formatErrorForUi } from '$lib/utils/apiClient';
+import type { FilledTemplate } from '$lib/utils/variables';
 
 export function generateLocalId(): string {
 	try {
@@ -24,6 +25,19 @@ export function selectMessagesToSend<T extends { id: string }>(
 	savedIds: ReadonlySet<string>
 ): T[] {
 	return messages.filter((m, index) => index === messages.length - 1 || savedIds.has(m.id));
+}
+
+type SentMessage = { metadata?: { filled?: FilledTemplate } };
+
+// The models get only the final text. Without variables, the request is the same as before them.
+export function toChatRequest<T extends SentMessage>(
+	messages: T[]
+): { messages: T[]; usesVariables?: true } {
+	if (!messages.some((m) => m.metadata?.filled)) return { messages };
+	return {
+		messages: messages.map((m) => (m.metadata?.filled ? { ...m, metadata: undefined } : m)),
+		usesVariables: true
+	};
 }
 
 export function extractApiErrorMessage(raw: string): string | null {

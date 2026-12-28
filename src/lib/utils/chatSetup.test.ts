@@ -2,21 +2,30 @@ import { describe, expect, it } from 'vitest';
 import type { Prompt } from '$lib/types/database';
 import { DEFAULT_SYSTEM_PROMPT } from './chatSettings';
 import {
+	canClear,
 	clearingLosesText,
 	clearSetup,
+	composeMessage,
 	continueSetup,
 	describeSetup,
 	findInvalidField,
 	forgetPrompt,
+	getFieldNames,
 	isDefaultSetup,
 	isEdited,
+	isMarkedMissing,
 	losesSystemPrompt,
+	markMissing,
 	NEW_SETUP,
 	openChatSetup,
 	pickingLosesText,
 	pickPrompt,
+	repeatSetup,
+	setValue,
+	startSetup,
 	takeSavedPrompt,
 	takeSentMessage,
+	withMessage,
 	type ChatSetup
 } from './chatSetup';
 
@@ -24,8 +33,8 @@ const date = new Date(0);
 const BOTH: Prompt = {
 	id: 'both',
 	projectId: 'p1',
-	name: 'Resume Review',
-	systemPrompt: 'Recruiter',
+	name: 'Reply to Ticket',
+	systemPrompt: 'Support agent',
 	userMessage: 'Review this',
 	createdAt: date,
 	updatedAt: date
@@ -107,8 +116,8 @@ describe('picking a prompt', () => {
 	const picked = pickPrompt(NEW_SETUP, BOTH);
 
 	it.each([
-		['both texts', BOTH, 'Recruiter', 'Review this'],
-		['only a system prompt', SYSTEM_ONLY, 'Recruiter', ''],
+		['both texts', BOTH, 'Support agent', 'Review this'],
+		['only a system prompt', SYSTEM_ONLY, 'Support agent', ''],
 		['only a user message', MESSAGE_ONLY, '', 'Review this'],
 		['nothing', null, DEFAULT_SYSTEM_PROMPT, '']
 	])(
@@ -123,9 +132,9 @@ describe('picking a prompt', () => {
 	);
 
 	it("keeps the user's own message when the prompt has none", () => {
-		const typed = { ...picked, message: 'My résumé' };
-		expect(pickPrompt(typed, SYSTEM_ONLY).message).toBe('My résumé');
-		expect(pickPrompt(typed, null).message).toBe('My résumé');
+		const typed = { ...picked, message: 'My ticket' };
+		expect(pickPrompt(typed, SYSTEM_ONLY).message).toBe('My ticket');
+		expect(pickPrompt(typed, null).message).toBe('My ticket');
 		expect(pickingLosesText(typed, SYSTEM_ONLY)).toBe(false);
 	});
 
@@ -136,7 +145,7 @@ describe('picking a prompt', () => {
 	});
 
 	it('is described by its name, and marked once its system prompt changes', () => {
-		expect(describeSetup(picked)).toBe('Resume Review');
+		expect(describeSetup(picked)).toBe('Reply to Ticket');
 		expect(isEdited(picked)).toBe(false);
 		expect(isEdited({ ...picked, message: 'Edited' })).toBe(false);
 		expect(isEdited({ ...picked, systemPrompt: 'Edited' })).toBe(true);
@@ -156,7 +165,7 @@ describe('a new chat', () => {
 
 	it('takes a system prompt edited on the Prompts page, but not the message', () => {
 		const started = takeSavedPrompt(sent, edited, options);
-		expect(started.systemPrompt).toBe('Recruiter');
+		expect(started.systemPrompt).toBe('Support agent');
 		expect(continueSetup(started)).toMatchObject({ systemPrompt: 'Better', message: '' });
 	});
 
@@ -190,8 +199,8 @@ describe('saving in a chat that has not started', () => {
 	});
 
 	it('keeps test data in the message box', () => {
-		const typed = { ...pickPrompt(NEW_SETUP, BOTH), message: 'Review this: my résumé' };
-		expect(takeSavedPrompt(typed, changed, inPlayground).message).toBe('Review this: my résumé');
+		const typed = { ...pickPrompt(NEW_SETUP, BOTH), message: 'Review this: my ticket' };
+		expect(takeSavedPrompt(typed, changed, inPlayground).message).toBe('Review this: my ticket');
 	});
 
 	it('keeps a changed system prompt after an edit on the Prompts page', () => {
@@ -202,7 +211,7 @@ describe('saving in a chat that has not started', () => {
 	});
 
 	it('counts a typed message as untouched once it is saved', () => {
-		const typed = setup({ systemPrompt: 'Recruiter', message: 'Review this' });
+		const typed = setup({ systemPrompt: 'Support agent', message: 'Review this' });
 		const next = takeSavedPrompt(typed, BOTH, inPlayground);
 		expect(pickPrompt(next, SYSTEM_ONLY).message).toBe('');
 	});
@@ -211,7 +220,11 @@ describe('saving in a chat that has not started', () => {
 it("makes the text the user's own when the selected prompt is deleted", () => {
 	const picked = pickPrompt(NEW_SETUP, BOTH);
 	const kept = forgetPrompt(picked, BOTH.id);
-	expect(kept).toMatchObject({ systemPrompt: 'Recruiter', message: 'Review this', selected: null });
+	expect(kept).toMatchObject({
+		systemPrompt: 'Support agent',
+		message: 'Review this',
+		selected: null
+	});
 	expect(pickingLosesText(kept, null)).toBe(true);
 	expect(forgetPrompt(picked, 'other')).toBe(picked);
 });
@@ -226,4 +239,99 @@ it('opening a chat deselects the prompt and removes only an untouched message', 
 		selected: null
 	});
 	expect(openChatSetup({ ...picked, message: 'Mine' }, saved).message).toBe('Mine');
+});
+
+describe('variables', () => {
+	const settings = { systemPrompt: 'Saved', temperature: null };
+	const draft = setup({ message: 'Hi {{a}}', values: { a: 'Ana' } });
+	const plain = { ...draft, isPlainText: true };
+
+	it('trims the template, but not a value at its end', () => {
+		const message = composeMessage(
+			setup({ message: ' Hi {{a}}\n', values: { a: 'Ana ', old: 'x' } })
+		);
+		expect(message).toEqual({
+			text: 'Hi Ana ',
+			filled: { template: 'Hi {{a}}', values: { a: 'Ana ' } }
+		});
+	});
+
+	it('sends ordinary and plain text without a template', () => {
+		expect(composeMessage(setup({ message: ' Hi ' }))).toEqual({ text: 'Hi' });
+		expect(composeMessage(plain)).toEqual({ text: 'Hi {{a}}' });
+		expect(getFieldNames(plain)).toEqual([]);
+	});
+
+	it('brings a value back with its variable', () => {
+		const renamed = withMessage(draft, 'Hi {{b}}');
+		expect(composeMessage(renamed).filled?.values).toEqual({ b: '' });
+		expect(composeMessage(withMessage(renamed, 'Hi {{a}}')).text).toBe('Hi Ana');
+	});
+
+	it('marks a missing value until it is entered', () => {
+		const marked = markMissing(setup({ message: '{{a}} {{b}}', values: { a: 'x', b: ' ' } }));
+		expect(marked.missing).toEqual(['b']);
+		expect(isMarkedMissing(marked, 'a')).toBe(false);
+		expect(isMarkedMissing(marked, 'b')).toBe(true);
+		expect(isMarkedMissing(setValue(marked, 'b', 'y'), 'b')).toBe(false);
+		expect(markMissing({ ...plain, values: {} }).missing).toEqual([]);
+	});
+
+	it.each([
+		['picking a prompt', pickPrompt(draft, BOTH)],
+		['a new chat', startSetup(draft)],
+		['opening a chat', openChatSetup(draft, settings)]
+	])('keeps the values after %s', (_, next) => {
+		expect(next.values).toEqual({ a: 'Ana' });
+	});
+
+	it.each([
+		['sending', takeSentMessage(plain)],
+		['clearing', clearSetup(plain)]
+	])('removes the values and plain text after %s', (_, next) => {
+		expect(next).toMatchObject({ message: '', values: {}, isPlainText: false });
+	});
+
+	it.each([
+		['the message has no variable', withMessage(plain, 'Hi'), false],
+		['a prompt is picked', pickPrompt(plain, SYSTEM_ONLY), false],
+		['the message is edited', withMessage(plain, 'Hello {{a}}'), true],
+		['a new chat keeps the message', startSetup(plain), true],
+		['another chat keeps the message', openChatSetup(plain, settings), true]
+	])('knows whether plain text stays on when %s', (_, next, expected) => {
+		expect(next.isPlainText).toBe(expected);
+	});
+
+	it('can be cleared, and asks only when a value was entered', () => {
+		expect(canClear(NEW_SETUP)).toBe(false);
+		const picked = pickPrompt(NEW_SETUP, { ...MESSAGE_ONLY, userMessage: 'Hi {{a}}' });
+		expect(canClear(setup({ message: 'Hi {{a}}' }))).toBe(true);
+		expect(clearingLosesText(setValue(picked, 'a', ' '))).toBe(false);
+		expect(clearingLosesText(setValue(picked, 'a', 'Ana'))).toBe(true);
+	});
+});
+
+describe('repeating a message', () => {
+	const filled = { template: 'Hi {{a}}', values: { a: 'Ana' } };
+	const started = { ...takeSentMessage(pickPrompt(NEW_SETUP, BOTH)), temperature: 0.3 };
+
+	it('brings back the template and values, and keeps hidden values and the rest of the setup', () => {
+		const draft = { ...started, message: '{{b}}', values: { a: 'Old', b: 'x' }, isPlainText: true };
+		expect(repeatSetup(draft, filled)).toMatchObject({
+			message: 'Hi {{a}}',
+			values: { a: 'Ana', b: 'x' },
+			isPlainText: false,
+			systemPrompt: 'Support agent',
+			temperature: 0.3,
+			selected: BOTH
+		});
+	});
+
+	it("keeps the chat's system prompt when the saved prompt has changed since", () => {
+		const edited = { ...BOTH, systemPrompt: 'Better' };
+		const saved = takeSavedPrompt(started, edited, { hasStarted: true, keepsEdits: true });
+		const next = repeatSetup(saved, filled);
+		expect(next.systemPrompt).toBe('Support agent');
+		expect(isEdited(next)).toBe(true);
+	});
 });

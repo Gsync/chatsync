@@ -16,13 +16,15 @@ import {
 	closePanel,
 	continueInNewChat,
 	getChatSettings,
-	getInputValue,
+	getOutgoingMessage,
 	getSystemPrompt,
 	markSystemPromptSaved,
+	repeatMessage,
 	resetSetup,
 	showChatSetup,
 	startNewSetup,
-	wouldLoseSystemPrompt
+	wouldLoseSystemPrompt,
+	wouldRepeatingLoseText
 } from '$lib/state/chatSetup.svelte';
 import {
 	clearEvaluations,
@@ -31,12 +33,15 @@ import {
 } from '$lib/state/evaluation.svelte';
 import { safeRequestJson, formatErrorForUi } from '$lib/utils/apiClient';
 import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSettings';
+import type { OutgoingMessage } from '$lib/utils/chatSetup';
 import type { ChatTexts } from '$lib/utils/evaluationLimit';
+import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	generateLocalId,
 	extractTextFromMessage,
 	formatModelErrorForUi,
-	selectMessagesToSend
+	selectMessagesToSend,
+	toChatRequest
 } from '$lib/utils/chatUtils';
 
 export type PaneId = 1 | 2 | 3;
@@ -50,6 +55,8 @@ export interface MessageMetadata {
 	startTime?: number;
 	isError?: boolean;
 	isTemperatureDropped?: boolean;
+	// Only on a user message that used variables.
+	filled?: FilledTemplate;
 }
 
 type ChatMessage = UIMessage<MessageMetadata>;
@@ -76,6 +83,8 @@ let activeTurn = $state<symbol | null>(null);
 const savedMessageIds = new SvelteSet<string>();
 
 let thirdPaneActive = $state(false);
+// By turn, not message ID, because each pane has its own IDs and they open together.
+const turnsShowingValues = new SvelteSet<number>();
 
 // Async work outlives a project switch, so it compares against this instead of the address.
 let openProjectId = $state<string | null>(null);
@@ -285,7 +294,7 @@ function createChat(options: {
 			api: '/api/chat',
 			body: { modelId, ...getChatSettings() },
 			prepareSendMessagesRequest: ({ body, messages }) => ({
-				body: { ...body, messages: selectMessagesToSend(messages, savedMessageIds) }
+				body: { ...body, ...toChatRequest(selectMessagesToSend(messages, savedMessageIds)) }
 			})
 		}),
 		messages,
@@ -305,9 +314,20 @@ export function getMessages(paneId: PaneId): ChatMessage[] {
 	return chatInstances[paneId]?.messages ?? [];
 }
 
-export function getFirstRequest(): string | null {
-	const first = getActivePaneIds().flatMap(getMessages)[0];
-	return first ? extractTextFromMessage(first) : null;
+function getFirstMessage(): ChatMessage | undefined {
+	return getActivePaneIds().flatMap(getMessages)[0];
+}
+
+function getFirstFilled(): FilledTemplate | null {
+	return getFirstMessage()?.metadata?.filled ?? null;
+}
+
+// The template rather than the final text, so a saved prompt never contains the values.
+export function getFirstRequest(): { text: string; isTemplate: boolean } | null {
+	const first = getFirstMessage();
+	if (!first) return null;
+	const template = getFirstFilled()?.template;
+	return { text: template ?? extractTextFromMessage(first), isTemplate: template !== undefined };
 }
 
 export function getIsLoading(paneId: PaneId): boolean {
@@ -324,6 +344,19 @@ export function getIsTurnInProgress(): boolean {
 	return activeTurn !== null;
 }
 
+export function isShowingValues(turnIndex: number): boolean {
+	return turnsShowingValues.has(turnIndex);
+}
+
+export function toggleValues(turnIndex: number): void {
+	if (!turnsShowingValues.delete(turnIndex)) turnsShowingValues.add(turnIndex);
+}
+
+// Starting a new chat would stop the replies, or leave the user before their turn is saved.
+export function canTryOtherValues(): boolean {
+	return !getIsTurnInProgress() && !getIsAnyLoading();
+}
+
 export function isTurnUnsaved(paneId: PaneId, messageId: string): boolean {
 	if (savedMessageIds.has(messageId)) return false;
 	if (activeTurn === null) return true;
@@ -333,15 +366,15 @@ export function isTurnUnsaved(paneId: PaneId, messageId: string): boolean {
 type PaneTurn = { modelId: string; chat: Chat<ChatMessage>; startIndex: number };
 type TurnToSave = {
 	turn: symbol;
-	text: string;
+	message: OutgoingMessage;
 	settings: ChatSettings;
 	replies: ReplyPayload[];
 	messageIds: string[];
 };
 
 export async function sendMessage(): Promise<void> {
-	const text = getInputValue().trim();
-	if (!text || getIsTurnInProgress() || getIsAnyLoading()) return;
+	const message = getOutgoingMessage();
+	if (!message.text || getIsTurnInProgress() || getIsAnyLoading()) return;
 	if (!getActivePaneIds().some((paneId) => selectedModels[paneId])) return;
 	clearErrors();
 
@@ -354,14 +387,14 @@ export async function sendMessage(): Promise<void> {
 	activeTurn = turn;
 	currentView = Symbol();
 	try {
-		const panes = await streamTurn(text);
+		const panes = await streamTurn(message);
 		if (!panes || activeTurn !== turn) return;
 
 		const replies = collectReplies(panes);
 		if (!replies) return;
 
 		const messageIds = panes.flatMap((pane) => getTurnMessages(pane).map((m) => m.id));
-		await saveTurn({ turn, text, settings, replies, messageIds });
+		await saveTurn({ turn, message, settings, replies, messageIds });
 	} finally {
 		if (activeTurn === turn) activeTurn = null;
 	}
@@ -377,7 +410,7 @@ function lockActivePanes(): void {
 	}
 }
 
-async function streamTurn(text: string): Promise<PaneTurn[] | null> {
+async function streamTurn({ text, filled }: OutgoingMessage): Promise<PaneTurn[] | null> {
 	const panes: PaneTurn[] = [];
 	let anyPaneFailed = false;
 
@@ -397,7 +430,8 @@ async function streamTurn(text: string): Promise<PaneTurn[] | null> {
 		panes.push({ modelId, chat, startIndex });
 	}
 
-	await Promise.all(panes.map(({ chat }) => chat.sendMessage({ text })));
+	const metadata = filled && { filled };
+	await Promise.all(panes.map(({ chat }) => chat.sendMessage({ text, metadata })));
 	return anyPaneFailed ? null : panes;
 }
 
@@ -439,14 +473,14 @@ async function saveTurn(turnToSave: TurnToSave): Promise<void> {
 }
 
 async function saveTurnTo(projectId: string, turnToSave: TurnToSave): Promise<void> {
-	const { turn, text, replies, messageIds } = turnToSave;
+	const { turn, message, replies, messageIds } = turnToSave;
 	const conversationId = currentConversationId ?? (await createConversation(projectId, turnToSave));
 	if (!conversationId) return;
 
 	const saved = await safeRequestJson<SavedTurn>(`/api/conversations/${conversationId}/messages`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ content: text, responses: replies })
+		body: JSON.stringify({ ...toSavePayload(message), responses: replies })
 	});
 	if (!saved.ok) {
 		reportUnsavedTurn(turn, saved.error);
@@ -457,6 +491,11 @@ async function saveTurnTo(projectId: string, turnToSave: TurnToSave): Promise<vo
 
 	for (const id of messageIds) savedMessageIds.add(id);
 	turnMessageIds = [...turnMessageIds, saved.data.id];
+}
+
+// The server fills in the template itself, so the saved text can't disagree with it.
+function toSavePayload({ text, filled }: OutgoingMessage): FilledTemplate | { content: string } {
+	return filled ?? { content: text };
 }
 
 async function createConversation(
@@ -528,11 +567,35 @@ export function startNewChatWithSameSetup(): void {
 	continueInNewChat();
 }
 
+// onStart runs once the new chat is ready, after the user has agreed to lose any text.
+export function requestOtherValues(onStart: () => void): void {
+	const filled = getFirstFilled();
+	if (!filled || !canTryOtherValues()) return;
+	const start = () => {
+		startChatWith(filled);
+		onStart();
+	};
+	if (!wouldRepeatingLoseText(filled)) return start();
+	// A chat that is still loading must not open behind the question.
+	currentView = Symbol();
+	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: start });
+}
+
+function startChatWith(filled: FilledTemplate): void {
+	const hadThirdPane = thirdPaneActive;
+	currentView = Symbol();
+	clearChat();
+	// clearChat() goes back to two panes, but pane 3 still has its model.
+	thirdPaneActive = hadThirdPane;
+	repeatMessage(filled);
+}
+
 function clearChat(): void {
 	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
 	savedMessageIds.clear();
+	turnsShowingValues.clear();
 	// Clear all panes including 3
 	for (const paneId of [1, 2, 3] as PaneId[]) {
 		if (chatInstances[paneId]) chatInstances[paneId]!.messages = [];
@@ -632,6 +695,11 @@ export async function loadConversation(id: string): Promise<void> {
 	ask({ title: 'Replace your current text?', confirmLabel: 'Replace', onConfirm: show });
 }
 
+function toSavedMetadata({ template, variableValues }: SavedTurn): MessageMetadata | undefined {
+	if (!template || !variableValues) return undefined;
+	return { filled: { template, values: variableValues } };
+}
+
 function showConversation(conversation: ConversationWithMessages): void {
 	try {
 		stopAllStreaming();
@@ -669,6 +737,7 @@ function showConversation(conversation: ConversationWithMessages): void {
 		replaceUnlistedModels();
 
 		savedMessageIds.clear();
+		turnsShowingValues.clear();
 		for (const msg of conversation.messages) {
 			savedMessageIds.add(msg.id);
 			for (const response of msg.assistantResponses) savedMessageIds.add(response.id);
@@ -690,7 +759,8 @@ function showConversation(conversation: ConversationWithMessages): void {
 				hydratedMessages.push({
 					id: msg.id,
 					role: 'user',
-					parts: [{ type: 'text', text: textContent }]
+					parts: [{ type: 'text', text: textContent }],
+					metadata: toSavedMetadata(msg)
 				});
 
 				const assistantResponse = msg.assistantResponses.find((r) => r.modelId === modelId);

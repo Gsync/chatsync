@@ -3,23 +3,30 @@ import type { Conversation } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	answerQuestion,
 	getInputValue,
+	getVariableValue,
 	getQuestion,
 	getSystemPrompt,
 	setInputValue,
+	setPlainText,
 	getTemperature,
 	setSystemPrompt,
-	setTemperature
+	setTemperature,
+	setVariableValue
 } from './chatSetup.svelte';
 import { getLatestRun } from './evaluation.svelte';
 import {
+	canTryOtherValues,
 	deleteConversation,
 	getChatInstance,
 	getConversations,
 	getCurrentConversationId,
+	getFirstRequest,
 	getGlobalError,
+	getMessages,
 	getModelError,
 	getPaneModelId,
 	getSavedChatTexts,
@@ -28,6 +35,8 @@ import {
 	getTurnMessageIds,
 	hasChatStarted,
 	isPaneLocked,
+	isShowingValues,
+	isThirdPaneActive,
 	isTurnUnsaved,
 	leavePlayground,
 	loadConversation,
@@ -36,12 +45,15 @@ import {
 	setAvailableModels,
 	setThirdPaneActive,
 	requestNewChat,
+	requestOtherValues,
 	startNewChat,
 	startNewChatWithSameSetup,
 	stopAllStreaming,
+	toggleValues,
 	type PaneId
 } from './chatStore.svelte';
 
+type Outgoing = { text: string; metadata?: { filled?: FilledTemplate } };
 type FakeChat = {
 	messages: UIMessage[];
 	transport: DefaultChatTransport<UIMessage>;
@@ -63,7 +75,7 @@ vi.mock('@ai-sdk/svelte', () => ({
 			this.transport = init.transport!;
 			this.onError = init.onError!;
 		}
-		sendMessage = (message: { text: string }) => send(this, message);
+		sendMessage = (message: Outgoing) => send(this, message);
 		stop = vi.fn();
 	}
 }));
@@ -73,33 +85,48 @@ vi.mock('$lib/utils/apiClient', async (importOriginal) => ({
 	safeRequestJson: request
 }));
 
-function addMessage(chat: FakeChat, role: 'user' | 'assistant', text: string): void {
+function addMessage(
+	chat: FakeChat,
+	role: 'user' | 'assistant',
+	{ text, metadata }: Outgoing
+): void {
 	const message: UIMessage = {
 		id: crypto.randomUUID(),
 		role,
-		parts: [{ type: 'text', text }]
+		parts: [{ type: 'text', text }],
+		metadata
 	};
 	chat.messages = [...chat.messages, message];
 }
 
 function answerWith(reply: string) {
-	return async (chat: FakeChat, { text }: { text: string }) => {
-		addMessage(chat, 'user', text);
-		addMessage(chat, 'assistant', reply);
+	return async (chat: FakeChat, message: Outgoing) => {
+		addMessage(chat, 'user', message);
+		addMessage(chat, 'assistant', { text: reply });
 	};
 }
 
-async function answer(chat: FakeChat, message: { text: string }): Promise<void> {
+async function answer(chat: FakeChat, message: Outgoing): Promise<void> {
 	await answerWith(`reply to ${message.text}`)(chat, message);
 }
 
-async function fail(chat: FakeChat, { text }: { text: string }): Promise<void> {
-	addMessage(chat, 'user', text);
+async function fail(chat: FakeChat, message: Outgoing): Promise<void> {
+	addMessage(chat, 'user', message);
 	chat.onError(new Error('model failed'));
 }
 
 async function sendText(text: string): Promise<void> {
 	setInputValue(text);
+	await sendTurn();
+}
+
+const TEMPLATE = 'Reply to this {{productName}} ticket: {{ticket}}';
+const FINAL_TEXT = 'Reply to this {{ticket}} $&\n ticket: Help';
+const VALUES = { productName: '{{ticket}} $&\n', ticket: 'Help' };
+
+async function sendTemplate(): Promise<void> {
+	setInputValue(TEMPLATE);
+	for (const [name, value] of Object.entries(VALUES)) setVariableValue(name, value);
 	await sendTurn();
 }
 
@@ -124,6 +151,7 @@ async function sentBody(paneId: PaneId): Promise<{
 	modelId: string;
 	systemPrompt: string;
 	temperature: number | null;
+	usesVariables?: boolean;
 	messages: UIMessage[];
 }> {
 	const fetchSpy = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
@@ -153,6 +181,8 @@ const THIRD: ModelOption = { id: 'ollama:third', name: 'Third', provider: 'ollam
 function savedTurn(id: string, ...modelIds: string[]) {
 	return {
 		id,
+		template: null as string | null,
+		variableValues: null as Record<string, string> | null,
 		content: [{ type: 'text', text: id }],
 		assistantResponses: modelIds.map((modelId) => ({
 			id: `${id}-${modelId}`,
@@ -270,8 +300,8 @@ describe('unsaved turns', () => {
 	it('leaves a stopped turn out of the next request', async () => {
 		const pending = Promise.withResolvers<void>();
 		send.mockImplementation(async (chat: FakeChat, { text }: { text: string }) => {
-			addMessage(chat, 'user', text);
-			addMessage(chat, 'assistant', 'partial');
+			addMessage(chat, 'user', { text });
+			addMessage(chat, 'assistant', { text: 'partial' });
 			await pending.promise;
 		});
 		setInputValue('one');
@@ -292,7 +322,7 @@ describe('unsaved turns', () => {
 		send
 			.mockImplementationOnce(answer)
 			.mockImplementationOnce(async (chat: FakeChat, { text }: { text: string }) =>
-				addMessage(chat, 'user', text)
+				addMessage(chat, 'user', { text })
 			);
 		await sendText('one');
 
@@ -817,4 +847,176 @@ describe('leaving before a request finishes', () => {
 			expect(getCurrentConversationId()).toBe('other');
 		}
 	);
+});
+
+describe('variables', () => {
+	it('sends the models only the final text, and saves the template with its values', async () => {
+		await sendTemplate();
+
+		const body = await sentBody(1);
+		expect(body.usesVariables).toBe(true);
+		expect(await sentTexts(1)).toEqual([FINAL_TEXT]);
+		expect(JSON.stringify(body)).not.toContain('productName');
+		expect(savedTurns()[0].body).toEqual({
+			template: TEMPLATE,
+			values: VALUES,
+			responses: expect.any(Array)
+		});
+		expect(getSavedChatTexts().requests).toEqual([FINAL_TEXT]);
+	});
+
+	it('counts a saved earlier turn, but not an unsaved one', async () => {
+		send.mockImplementation(fail);
+		await sendTemplate();
+		send.mockImplementation(answer);
+		await sendText('two');
+		expect(await sentBody(1)).not.toHaveProperty('usesVariables');
+
+		await sendTemplate();
+		await sendText('four');
+		expect((await sentBody(1)).usesVariables).toBe(true);
+	});
+
+	it('are read back when a chat is opened', async () => {
+		const turn = savedTurn('m1', FIRST.id, SECOND.id);
+		await loadTurns({ ...turn, template: TEMPLATE, variableValues: VALUES });
+
+		expect(getMessages(1)[0].metadata).toEqual({
+			filled: { template: TEMPLATE, values: VALUES }
+		});
+		await sendText('two');
+		expect((await sentBody(1)).usesVariables).toBe(true);
+	});
+});
+
+describe('trying other values', () => {
+	const onStart = vi.fn();
+
+	it('starts a chat with the same setup and three panes, and sends nothing', async () => {
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		setThirdPaneActive(true);
+		setSystemPrompt('Be brief.');
+		setTemperature(0.3);
+		await sendTemplate();
+		toggleValues(0);
+		send.mockClear();
+
+		requestOtherValues(onStart);
+
+		expect(onStart).toHaveBeenCalledOnce();
+		expect(send).not.toHaveBeenCalled();
+		expect(getCurrentConversationId()).toBeNull();
+		expect(hasChatStarted()).toBe(false);
+		expect(isShowingValues(0)).toBe(false);
+		expect(getInputValue()).toBe(TEMPLATE);
+		expect(getVariableValue('productName')).toBe(VALUES.productName);
+		expect(getSystemPrompt()).toBe('Be brief.');
+		expect(getTemperature()).toBe(0.3);
+		expect(isThirdPaneActive()).toBe(true);
+		expect(([1, 2, 3] as PaneId[]).map((id) => getSelectedModel(id)?.id)).toEqual([
+			FIRST.id,
+			SECOND.id,
+			THIRD.id
+		]);
+		expect(shownTexts(3)).toEqual([]);
+	});
+
+	it('asks before replacing unsent text, and Cancel keeps everything', async () => {
+		await sendTemplate();
+		setInputValue('Unsent');
+
+		requestOtherValues(onStart);
+		expect(getQuestion()?.title).toBe('Replace your current text?');
+		answerQuestion(false);
+		expect(onStart).not.toHaveBeenCalled();
+		expect(getInputValue()).toBe('Unsent');
+		expect(getCurrentConversationId()).toBe('c1');
+
+		requestOtherValues(onStart);
+		answerQuestion(true);
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('keeps its own setup when another chat finishes loading behind the question', async () => {
+		await sendTemplate();
+		setInputValue('Unsent');
+		const load = Promise.withResolvers<unknown>();
+		request.mockImplementation(() => load.promise);
+		const loading = loadConversation('other');
+
+		requestOtherValues(onStart);
+		load.resolve({ ok: true, data: savedChat({ temperature: 1.5 }) });
+		await loading;
+		expect(getCurrentConversationId()).toBe('c1');
+
+		answerQuestion(true);
+		expect(getTemperature()).toBeNull();
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('asks before replacing a hidden value, but only with a different one', async () => {
+		await sendTemplate();
+		setVariableValue('ticket', 'Pasted');
+		requestOtherValues(onStart);
+		expect(getQuestion()).not.toBeNull();
+		answerQuestion(false);
+		expect(getVariableValue('ticket')).toBe('Pasted');
+
+		setVariableValue('ticket', VALUES.ticket);
+		requestOtherValues(onStart);
+		expect(getQuestion()).toBeNull();
+		expect(onStart).toHaveBeenCalledOnce();
+	});
+
+	it('works after a failed first turn', async () => {
+		send.mockImplementation(fail);
+		await sendTemplate();
+		requestOtherValues(onStart);
+		expect(getVariableValue('ticket')).toBe('Help');
+	});
+
+	it('works in a reopened chat', async () => {
+		const turn = savedTurn('m1', FIRST.id, SECOND.id);
+		await loadTurns({ ...turn, template: TEMPLATE, variableValues: VALUES });
+		requestOtherValues(onStart);
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it('does nothing when the first message had no variables', async () => {
+		await sendText('one');
+		await sendTemplate();
+		requestOtherValues(onStart);
+		expect(onStart).not.toHaveBeenCalled();
+	});
+
+	it('waits until a follow-up is saved', async () => {
+		await sendTemplate();
+		const save = Promise.withResolvers<unknown>();
+		respondToSave(() => save.promise);
+		const followUp = sendText('two');
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(2));
+
+		requestOtherValues(onStart);
+		expect(canTryOtherValues()).toBe(false);
+		expect(onStart).not.toHaveBeenCalled();
+
+		save.resolve({ ok: true, data: { id: 'saved-2' } });
+		await followUp;
+		expect(canTryOtherValues()).toBe(true);
+	});
+});
+
+describe('the text a prompt is saved from', () => {
+	it('is the template of the first message, without its values', async () => {
+		await sendTemplate();
+		await sendText('two');
+		expect(getFirstRequest()).toEqual({ text: TEMPLATE, isTemplate: true });
+	});
+
+	it('is the text itself when it was sent as plain text', async () => {
+		setInputValue(TEMPLATE);
+		setPlainText(true);
+		await sendTurn();
+		expect(getFirstRequest()).toEqual({ text: TEMPLATE, isTemplate: false });
+	});
 });

@@ -14,6 +14,7 @@
 		getSelectedPrompt,
 		getSystemPrompt,
 		getTemperature,
+		getVariableNames,
 		isPanelOpen,
 		isTemperatureUnreadable,
 		setSystemPrompt,
@@ -29,6 +30,7 @@
 	import type { Prompt } from '$lib/types/database';
 	import { cleanText, TEMPERATURE_INVALID, TEXT_TOO_LONG } from '$lib/utils/chatSettings';
 	import type { PromptDraft } from '$lib/utils/prompt';
+	import { findVariables, SYSTEM_PROMPT_NOTE } from '$lib/utils/variables';
 	import { untrack } from 'svelte';
 	import PromptPicker from './PromptPicker.svelte';
 
@@ -46,6 +48,7 @@
 	let isLocked = $derived(hasChatStarted());
 	let isTooLong = $derived(getInvalidField() === 'system-prompt');
 	let isTemperatureInvalid = $derived(getInvalidField() === 'temperature');
+	let hasSystemVariables = $derived(findVariables(getSystemPrompt()).length > 0);
 	let systemPromptField: HTMLTextAreaElement | undefined;
 	let temperatureField: HTMLInputElement | undefined;
 
@@ -62,9 +65,15 @@
 		if (isEmpty && temperatureField) temperatureField.value = '';
 	});
 
-	// With a prompt selected, its own message is used, so test data in the message box stays out.
+	function getDraftRequest() {
+		return { text: cleanText(getInputValue()), isTemplate: getVariableNames().length > 0 };
+	}
+
+	// A template has no test data in it, so it is used even when a prompt is selected. Any other text
+	// may have some, so a selected prompt keeps its own message.
 	function openForm(target: Prompt | null) {
-		const copied = getFirstRequest() ?? cleanText(getInputValue());
+		const { text, isTemplate } = getFirstRequest() ?? getDraftRequest();
+		const kept = isTemplate ? null : selected;
 		draft = {
 			title: target ? 'Update prompt' : 'Save prompt',
 			projectId,
@@ -72,9 +81,9 @@
 			values: {
 				name: target?.name ?? '',
 				systemPrompt: cleanText(getSystemPrompt()),
-				userMessage: selected ? selected.userMessage : copied
+				userMessage: kept ? kept.userMessage : text
 			},
-			isCopied: !selected && copied !== ''
+			isCopied: !isTemplate && !selected && text !== ''
 		};
 	}
 
@@ -143,13 +152,16 @@
 			readonly={isLocked}
 			placeholder="No system prompt"
 			aria-invalid={isTooLong}
-			aria-describedby={isTooLong ? 'system-prompt-error' : undefined}
+			aria-describedby="system-prompt-note {isTooLong ? 'system-prompt-error' : ''}"
 			class="min-h-0 flex-1"
 			{@attach (node) => {
 				systemPromptField = node;
 			}}
 		/>
 	</div>
+	<p id="system-prompt-note" role="status" class="text-[13px] text-warning-fg empty:hidden">
+		{hasSystemVariables ? SYSTEM_PROMPT_NOTE : ''}
+	</p>
 	{#if isTooLong}
 		<p id="system-prompt-error" role="alert" class="text-[13px] text-danger-fg">{TEXT_TOO_LONG}</p>
 	{/if}

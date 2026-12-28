@@ -44,6 +44,8 @@ function message(text: string, assistantResponses: AssistantResponse[]): SavedMe
 		conversationId: 'c',
 		role: 'user',
 		content: [{ type: 'text', text }],
+		template: null,
+		variableValues: null,
 		createdAt: new Date(0),
 		assistantResponses
 	};
