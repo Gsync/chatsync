@@ -1,7 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let { label, children }: { label: string; children: Snippet } = $props();
+	interface Props {
+		label: string;
+		// Leaves out the height limit, so the text scrolls with what is around it.
+		isTall?: boolean;
+		children: Snippet;
+	}
+
+	let { label, isTall = false, children }: Props = $props();
 </script>
 
 <!-- Focusable, so the keyboard can scroll a long text. -->
@@ -10,7 +17,9 @@
 	role="group"
 	aria-label={label}
 	tabindex="0"
-	class="max-h-60 overflow-y-auto rounded-lg border border-line-subtle bg-canvas px-3 py-2.5 wrap-anywhere whitespace-pre-wrap text-fg"
+	class="rounded-lg border border-line-subtle bg-canvas px-3 py-2.5 wrap-anywhere whitespace-pre-wrap text-fg {isTall
+		? ''
+		: 'max-h-60 overflow-y-auto'}"
 >
 	{@render children()}
 </div>

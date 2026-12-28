@@ -184,6 +184,22 @@ export function countErrors(count: number): string {
 	return `${count} error${count === 1 ? '' : 's'}`;
 }
 
+// A failed or interrupted run has a banner that screen readers announce by itself.
+export function describeRunAnnouncement(run: {
+	status: RunStatus;
+	total: number;
+	finished: number;
+	errors: number;
+}): string {
+	if (run.status === 'stopped') {
+		const notRun = run.total - run.finished;
+		return describeRunEnd({ status: run.status, errorMessage: null, notRun })!.text;
+	}
+	if (run.status !== 'completed') return '';
+	const errors = run.errors > 0 ? `, ${countErrors(run.errors)}` : '';
+	return `Run completed. ${run.finished} of ${run.total} test cases tried${errors}.`;
+}
+
 export function formatDuration(ms: number): string {
 	return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(2)}s`;
 }

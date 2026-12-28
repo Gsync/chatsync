@@ -1,0 +1,71 @@
+import { getRun, stopRun } from '$lib/services/runs';
+import type { RunDetails } from '$lib/types/database';
+import type { ApiClientError } from '$lib/utils/apiClient';
+import type { LoadStatus } from './datasets.svelte';
+
+const UPDATE_MS = 1_500;
+
+// The run whose page is open.
+let openRun = $state.raw<RunDetails | null>(null);
+let openRunStatus = $state<LoadStatus | 'missing'>('loading');
+let updateFailed = $state(false);
+let openRunId: string | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+export function getOpenRun(): RunDetails | null {
+	return openRun;
+}
+
+export function getOpenRunStatus(): LoadStatus | 'missing' {
+	return openRunStatus;
+}
+
+export function hasUpdateFailed(): boolean {
+	return updateFailed;
+}
+
+function showRun(run: RunDetails): void {
+	openRun = run;
+	openRunStatus = 'ready';
+	updateFailed = false;
+}
+
+async function updateOpenRun(id: string): Promise<void> {
+	const result = await getRun(id);
+	// The page was left, or Stop has ended the run since this was asked.
+	if (openRunId !== id || (openRun && openRun.status !== 'running')) return;
+	if (result.ok) showRun(result.data);
+	else if (result.error.status === 404) openRunStatus = 'missing';
+	else if (openRun) updateFailed = true;
+	else openRunStatus = 'failed';
+	if (openRunStatus === 'ready' && openRun?.status === 'running') {
+		timer = setTimeout(updateOpenRun, UPDATE_MS, id);
+	}
+}
+
+export function retryOpenRun(): void {
+	if (!openRunId) return;
+	openRunStatus = 'loading';
+	updateFailed = false;
+	updateOpenRun(openRunId);
+}
+
+// Returns the function that stops the updates.
+export function watchRun(id: string): () => void {
+	openRunId = id;
+	openRun = null;
+	retryOpenRun();
+	return () => {
+		clearTimeout(timer);
+		if (openRunId === id) openRunId = null;
+	};
+}
+
+export async function stopOpenRun(): Promise<ApiClientError | null> {
+	const id = openRunId;
+	if (!id) return null;
+	const result = await stopRun(id);
+	if (!result.ok) return result.error;
+	if (openRunId === id) showRun(result.data);
+	return null;
+}

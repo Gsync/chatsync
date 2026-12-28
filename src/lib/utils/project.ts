@@ -6,7 +6,7 @@ export function lastProjectCookie(projectId: string): string {
 	return `${LAST_PROJECT_COOKIE}=${projectId}; path=/; max-age=${ONE_YEAR_IN_SECONDS}; samesite=lax`;
 }
 
-export type ProjectSection = 'playground' | 'prompts' | 'datasets';
+export type ProjectSection = 'playground' | 'prompts' | 'datasets' | 'runs';
 
 const MAX_NAME_LENGTH = 60;
 

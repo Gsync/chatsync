@@ -216,8 +216,11 @@ export async function startNextResult(runId: string): Promise<NextResult | null>
 
 function toOutcomeRow(outcome: SavableOutcome): Partial<typeof runResults.$inferInsert> {
 	if (outcome.status === 'done') return outcome;
-	const { status, cause, message, totalLatencyMs } = outcome;
-	return { status, errorCause: cause, errorMessage: message, totalLatencyMs };
+	const { status, cause, message, totalLatencyMs, isNotSent } = outcome;
+	const row = { status, errorCause: cause, errorMessage: message, totalLatencyMs };
+	// The start time was set when the result was picked up. Without a request there is none, and no
+	// time to report.
+	return isNotSent ? { ...row, startedAt: null, totalLatencyMs: null } : row;
 }
 
 // False means that the run has ended, so nothing was saved.

@@ -30,7 +30,14 @@ export type FinishedReply = {
 };
 export type ReplyOutcome =
 	| ({ status: 'done' } & FinishedReply)
-	| { status: 'error'; cause: RunErrorCause; message: string; totalLatencyMs: number }
+	| {
+			status: 'error';
+			cause: RunErrorCause;
+			message: string;
+			totalLatencyMs: number;
+			// Set when the run failed before anything was sent to the provider.
+			isNotSent?: true;
+	  }
 	| { status: 'canceled' };
 
 type StreamPart = TextStreamPart<ToolSet>;
@@ -141,11 +148,11 @@ async function requestReply(request: ReplyRequest, timeLimit: AbortSignal): Prom
 	const created = await setUpModel(request, signal);
 	if (!created) {
 		const message = `The API key for ${providerName} couldn't be read. Save it again in Settings, then start a new run.`;
-		return { status: 'error', cause: 'key', message, totalLatencyMs: 0 };
+		return { status: 'error', cause: 'key', message, totalLatencyMs: 0, isNotSent: true };
 	}
 	if (!created.ok) {
 		const description = describeModelFailure(created.failure, { providerName, modelName });
-		return { status: 'error', ...description, totalLatencyMs: 0 };
+		return { status: 'error', ...description, totalLatencyMs: 0, isNotSent: true };
 	}
 
 	const startTime = Date.now();
