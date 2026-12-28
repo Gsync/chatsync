@@ -139,7 +139,7 @@
 	<InputArea />
 </main>
 
-<!-- An evaluation can finish while the Prompts page is open. -->
+<!-- An evaluation can finish while another page is open. -->
 <Drawer
 	open={isVisible && isDrawerOpen() && conversationId !== null}
 	title="Evaluation comparison"

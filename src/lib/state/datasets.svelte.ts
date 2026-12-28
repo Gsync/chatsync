@@ -1,4 +1,9 @@
-import { listDatasets, saveTestCase as sendTestCase } from '$lib/services/datasets';
+import {
+	deleteDataset as sendDelete,
+	listDatasets,
+	renameDataset as sendRename,
+	saveTestCase as sendTestCase
+} from '$lib/services/datasets';
 import type { Dataset, DatasetSummary, SavedTestCase } from '$lib/types/database';
 import type { ApiResult } from '$lib/utils/apiClient';
 import { getErrorField, type TestCaseRequest } from '$lib/utils/dataset';
@@ -42,16 +47,27 @@ export async function loadDatasets(projectId: string): Promise<void> {
 	}
 }
 
-// The user can move to another project before a save finishes.
-function countSavedTestCase(dataset: Dataset): void {
+// A list still on its way may be older than a change, and a failed one is missing the rest.
+function reloadIfOutOfDate(projectId: string): void {
+	if (status !== 'ready' || latestRequest) loadDatasets(projectId);
+}
+
+// The user can move to another project before a change finishes.
+function moveToFront(dataset: Dataset, addedTestCases: number): void {
 	if (dataset.projectId !== openProjectId) return;
 	if (status === 'ready') {
 		const others = datasets.filter(({ id }) => id !== dataset.id);
 		const previous = datasets.find(({ id }) => id === dataset.id);
-		datasets = [{ ...dataset, testCaseCount: (previous?.testCaseCount ?? 0) + 1 }, ...others];
+		const testCaseCount = (previous?.testCaseCount ?? 0) + addedTestCases;
+		datasets = [{ ...dataset, testCaseCount }, ...others];
 	}
-	// A list still on its way may be older than this save, and a failed one is missing the rest.
-	if (status !== 'ready' || latestRequest) loadDatasets(openProjectId);
+	reloadIfOutOfDate(openProjectId);
+}
+
+function removeFromList(dataset: Dataset): void {
+	if (dataset.projectId !== openProjectId) return;
+	datasets = datasets.filter(({ id }) => id !== dataset.id);
+	reloadIfOutOfDate(openProjectId);
 }
 
 function dropMissingDataset(projectId: string, datasetId: string): void {
@@ -67,7 +83,7 @@ export async function saveTestCase(input: {
 	const { projectId, request } = input;
 	const result = await sendTestCase(request);
 	if (result.ok) {
-		countSavedTestCase(result.data.dataset);
+		moveToFront(result.data.dataset, 1);
 		return result;
 	}
 	const isDatasetMissing =
@@ -76,4 +92,20 @@ export async function saveTestCase(input: {
 		dropMissingDataset(projectId, request.dataset.id);
 	}
 	return result;
+}
+
+export async function renameDataset(dataset: Dataset, name: string): Promise<ApiResult<Dataset>> {
+	const result = await sendRename(dataset.id, name);
+	if (result.ok) moveToFront(result.data, 0);
+	else if (result.error.status === 404) removeFromList(dataset);
+	return result;
+}
+
+export async function removeDataset(dataset: Dataset): Promise<ApiResult<void>> {
+	const result = await sendDelete(dataset.id);
+	// Already deleted elsewhere, which is what the user asked for.
+	const isGone = !result.ok && result.error.status === 404;
+	if (!result.ok && !isGone) return result;
+	removeFromList(dataset);
+	return { ok: true, data: undefined };
 }

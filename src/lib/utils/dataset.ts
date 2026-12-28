@@ -1,4 +1,4 @@
-import type { TestCaseSummary } from '$lib/types/database';
+import type { DatasetSummary, TestCaseSummary } from '$lib/types/database';
 import { cleanText, isTextTooLong, TEXT_TOO_LONG } from './chatSettings';
 import { parseName, type NameResult } from './project';
 
@@ -102,4 +102,14 @@ export function getVariablesHint(testCases: TestCaseSummary[], names: string[]):
 	if (counts.size === 0 || counts.has(keyOf(names))) return null;
 	const [common] = [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
 	return `${counts.size > 1 ? 'Some' : 'Other'} test cases in this dataset use ${common}.`;
+}
+
+export function countTestCases(count: number): string {
+	return `${count} test case${count === 1 ? '' : 's'}`;
+}
+
+export function getDatasetDeleteMessage(dataset: DatasetSummary): string {
+	const { name, testCaseCount } = dataset;
+	const cases = testCaseCount > 0 ? ` and its ${countTestCases(testCaseCount)}` : '';
+	return `"${name}"${cases} will be permanently deleted.`;
 }

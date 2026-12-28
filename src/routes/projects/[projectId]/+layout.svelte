@@ -6,6 +6,7 @@
 	import ChatWindow from '$lib/components/feature/Chat/ChatWindow.svelte';
 	import ReplaceTextDialog from '$lib/components/feature/Chat/ReplaceTextDialog.svelte';
 	import PromptsPage from '$lib/components/feature/Prompts/PromptsPage.svelte';
+	import DatasetsPage from '$lib/components/feature/Datasets/DatasetsPage.svelte';
 	import {
 		leavePlayground,
 		openProject,
@@ -19,6 +20,7 @@
 	import { lastProjectCookie, type ProjectSection } from '$lib/utils/project';
 
 	const PROMPTS_ROUTE = '/projects/[projectId]/prompts';
+	const DATASETS_ROUTE = '/projects/[projectId]/datasets';
 	const SETTINGS_ROUTE = '/projects/[projectId]/settings';
 
 	let { data, children } = $props();
@@ -27,7 +29,8 @@
 	let section = $state<ProjectSection>(sectionOf(page.route.id));
 
 	function sectionOf(routeId: string | null): ProjectSection {
-		return routeId === PROMPTS_ROUTE ? 'prompts' : 'playground';
+		if (routeId === PROMPTS_ROUTE) return 'prompts';
+		return routeId === DATASETS_ROUTE ? 'datasets' : 'playground';
 	}
 
 	afterNavigate(({ to }) => {
@@ -35,7 +38,7 @@
 		// Settings opens over the page it was opened from, and replies continue behind it.
 		if (routeId === SETTINGS_ROUTE) return;
 		section = sectionOf(routeId);
-		if (section === 'prompts') leavePlayground();
+		if (section !== 'playground') leavePlayground();
 	});
 
 	// Runs when another project opens, not when a refresh reloads this one: the store keeps the chat
@@ -81,8 +84,10 @@
 	<ChatWindow project={data.project} isVisible={section === 'playground'} />
 	{#if section === 'prompts'}
 		<PromptsPage project={data.project} />
+	{:else if section === 'datasets'}
+		<DatasetsPage project={data.project} />
 	{/if}
 </div>
-<!-- Both pages can ask before replacing the Playground's text. -->
+<!-- The Playground and the Prompts page can ask before replacing the Playground's text. -->
 <ReplaceTextDialog />
 {@render children()}

@@ -4,7 +4,7 @@
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { getSidebarOpen, toggleSidebar } from '$lib/state/sidebar.svelte';
 
-	let { projectName, title, children }: { projectName: string; title: string; children: Snippet } =
+	let { projectName, title, children }: { projectName: string; title: string; children?: Snippet } =
 		$props();
 
 	let sidebarOpen = $derived(getSidebarOpen());
@@ -27,7 +27,9 @@
 		{/if}
 		<span>{title}</span>
 	</h1>
-	<div class="ml-auto flex items-center gap-2">
-		{@render children()}
-	</div>
+	{#if children}
+		<div class="ml-auto flex items-center gap-2">
+			{@render children()}
+		</div>
+	{/if}
 </header>
