@@ -7,6 +7,7 @@
 	import ReplaceTextDialog from '$lib/components/feature/Chat/ReplaceTextDialog.svelte';
 	import PromptsPage from '$lib/components/feature/Prompts/PromptsPage.svelte';
 	import DatasetsPage from '$lib/components/feature/Datasets/DatasetsPage.svelte';
+	import DatasetPage from '$lib/components/feature/Datasets/DatasetPage.svelte';
 	import {
 		leavePlayground,
 		openProject,
@@ -21,16 +22,19 @@
 
 	const PROMPTS_ROUTE = '/projects/[projectId]/prompts';
 	const DATASETS_ROUTE = '/projects/[projectId]/datasets';
+	const DATASET_ROUTE = '/projects/[projectId]/datasets/[datasetId]';
 	const SETTINGS_ROUTE = '/projects/[projectId]/settings';
 
 	let { data, children } = $props();
 
 	let projectId = $derived(data.project.id);
 	let section = $state<ProjectSection>(sectionOf(page.route.id));
+	// Kept beside the section, because Settings has no dataset in its address.
+	let datasetId = $state<string | null>(page.params.datasetId ?? null);
 
 	function sectionOf(routeId: string | null): ProjectSection {
 		if (routeId === PROMPTS_ROUTE) return 'prompts';
-		return routeId === DATASETS_ROUTE ? 'datasets' : 'playground';
+		return routeId === DATASETS_ROUTE || routeId === DATASET_ROUTE ? 'datasets' : 'playground';
 	}
 
 	afterNavigate(({ to }) => {
@@ -38,6 +42,7 @@
 		// Settings opens over the page it was opened from, and replies continue behind it.
 		if (routeId === SETTINGS_ROUTE) return;
 		section = sectionOf(routeId);
+		datasetId = to?.params?.datasetId ?? null;
 		if (section !== 'playground') leavePlayground();
 	});
 
@@ -84,6 +89,8 @@
 	<ChatWindow project={data.project} isVisible={section === 'playground'} />
 	{#if section === 'prompts'}
 		<PromptsPage project={data.project} />
+	{:else if section === 'datasets' && datasetId}
+		{#key datasetId}<DatasetPage project={data.project} {datasetId} />{/key}
 	{:else if section === 'datasets'}
 		<DatasetsPage project={data.project} />
 	{/if}

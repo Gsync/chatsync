@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import { resolve } from '$app/paths';
 	import NameForm from '$lib/components/feature/Sidebar/NameForm.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -22,7 +23,8 @@
 
 	const HEADING =
 		'sticky top-0 z-10 bg-canvas px-3 pt-6 pb-2 font-normal shadow-[inset_0_-1px_0_var(--color-line-subtle)]';
-	const ROW_BUTTON = 'h-11 w-11 md:h-8 md:w-8';
+	// Above the name's link, which covers the row.
+	const ROW_BUTTON = 'relative z-1 h-11 w-11 md:h-8 md:w-8';
 
 	let { project }: { project: Project } = $props();
 
@@ -121,11 +123,18 @@
 				</thead>
 				<tbody>
 					{#each datasets as dataset (dataset.id)}
-						<tr class="border-b border-line-subtle">
+						<tr class="group relative border-b border-line-subtle hover:bg-surface">
 							<td class="px-3 py-2">
-								<span class="block truncate font-medium text-fg" title={dataset.name}>
+								<a
+									href={resolve('/projects/[projectId]/datasets/[datasetId]', {
+										projectId: project.id,
+										datasetId: dataset.id
+									})}
+									title={dataset.name}
+									class="block truncate font-medium text-fg underline-offset-3 group-hover:underline after:absolute after:inset-0"
+								>
 									{dataset.name}
-								</span>
+								</a>
 								<span class="block text-[13px] text-fg-muted md:hidden">
 									{countTestCases(dataset.testCaseCount)} · {formatDay(dataset.updatedAt)}
 								</span>
