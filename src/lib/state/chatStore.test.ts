@@ -3,12 +3,14 @@ import type { Conversation } from '$lib/types/database';
 import type { ModelOption } from '$lib/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+import type { Scenario } from '$lib/utils/scenario';
 import type { FilledTemplate } from '$lib/utils/variables';
 import {
 	answerQuestion,
 	getInputValue,
 	getVariableValue,
 	getQuestion,
+	getSource,
 	getSystemPrompt,
 	setInputValue,
 	setPlainText,
@@ -29,7 +31,9 @@ import {
 	getGlobalError,
 	getMessages,
 	getModelError,
+	getNotes,
 	getPaneModelId,
+	getRecipients,
 	getSavedChatTexts,
 	getSelectedModel,
 	getIsTurnInProgress,
@@ -46,7 +50,10 @@ import {
 	setAvailableModels,
 	setThirdPaneActive,
 	requestNewChat,
+	requestNewChatWithSameSetup,
 	requestOtherValues,
+	requestScenario,
+	setSelectedModel,
 	startNewChat,
 	startNewChatWithSameSetup,
 	stopAllStreaming,
@@ -1060,5 +1067,164 @@ describe('saving a test case', () => {
 		stopAllStreaming();
 		reply.resolve();
 		await followUp;
+	});
+});
+
+describe('opening a test case', () => {
+	const onStart = vi.fn();
+	const FOURTH: ModelOption = { id: 'ollama:fourth', name: 'Fourth', provider: 'ollama' };
+	const scenario: Scenario = {
+		systemPrompt: 'Old text',
+		template: TEMPLATE,
+		values: VALUES,
+		temperature: 0.2,
+		modelId: THIRD.id,
+		modelName: 'Third'
+	};
+
+	function open(changes: Partial<Scenario> = {}): void {
+		const label = { name: 'Career gap', datasetName: 'Resumes' };
+		requestScenario({ scenario: { ...scenario, ...changes }, label, prompts: [] }, { onStart });
+	}
+
+	function paneModels(): (string | undefined)[] {
+		const panes: PaneId[] = isThirdPaneActive() ? [1, 2, 3] : [1, 2];
+		return panes.map((id) => getSelectedModel(id)?.id);
+	}
+
+	it('starts a chat with its setup and model, and sends nothing', async () => {
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		await sendText('one');
+		send.mockClear();
+		open();
+
+		expect(onStart).toHaveBeenCalledOnce();
+		expect(send).not.toHaveBeenCalled();
+		expect(getCurrentConversationId()).toBeNull();
+		expect(hasChatStarted()).toBe(false);
+		expect(getSystemPrompt()).toBe('Old text');
+		expect(getTemperature()).toBe(0.2);
+		expect(getInputValue()).toBe(TEMPLATE);
+		expect(getVariableValue('ticket')).toBe('Help');
+		expect(paneModels()).toEqual([THIRD.id, SECOND.id]);
+		expect(getRecipients().map(({ name }) => name)).toEqual(['Third', 'Second']);
+	});
+
+	it('keeps three panes, and a third pane added later gets its own model', () => {
+		setAvailableModels([FIRST, SECOND, THIRD, FOURTH]);
+		setThirdPaneActive(true);
+		open({ modelId: FOURTH.id });
+		expect(paneModels()).toEqual([FOURTH.id, SECOND.id, THIRD.id]);
+
+		// A new chat closes pane 3 but leaves it its model.
+		startNewChat();
+		open({ modelId: THIRD.id });
+		expect(paneModels()).toEqual([THIRD.id, SECOND.id]);
+		setThirdPaneActive(true);
+		expect(new Set(paneModels()).size).toBe(3);
+	});
+
+	it('places the original model once it becomes available', () => {
+		open();
+		expect(paneModels()).toEqual([FIRST.id, SECOND.id]);
+		expect(getNotes()[0].text).toContain('Third');
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		expect(paneModels()).toEqual([THIRD.id, SECOND.id]);
+		expect(getNotes().some(({ text }) => text.includes('Third'))).toBe(false);
+	});
+
+	it.each([
+		['the user chose a model', async () => setSelectedModel(1, SECOND.id), SECOND.id],
+		['a message was sent', async () => sendTurn(), FIRST.id],
+		['the line is gone', async () => startNewChat(), FIRST.id]
+	])('leaves the panes alone after %s', async (_, act, expected) => {
+		open();
+		await act();
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		expect(getPaneModelId(1)).toBe(expected);
+	});
+
+	it('asks before replacing typed text, and Cancel keeps everything', () => {
+		setInputValue('Unsent');
+		open();
+		expect(getQuestion()?.title).toBe('Replace your current text?');
+		answerQuestion(false);
+		expect(onStart).not.toHaveBeenCalled();
+		expect(getInputValue()).toBe('Unsent');
+		expect(getSource()).toBeNull();
+
+		open();
+		answerQuestion(true);
+		expect(getInputValue()).toBe(TEMPLATE);
+	});
+
+	it.each(['Unsent', ''])(
+		'is never replaced by a chat that loads late (message: "%s")',
+		async (text) => {
+			setInputValue(text);
+			const load = Promise.withResolvers<unknown>();
+			request.mockImplementation(() => load.promise);
+			const loading = loadConversation('other');
+			open();
+			load.resolve({ ok: true, data: savedChat({ systemPrompt: 'Other' }) });
+			await loading;
+			if (text) answerQuestion(true);
+			expect(getSystemPrompt()).toBe('Old text');
+			expect(getSource()).not.toBeNull();
+		}
+	);
+
+	it('lets a turn that is being saved finish in its own chat', async () => {
+		const save = Promise.withResolvers<unknown>();
+		respondToSave(() => save.promise);
+		const sending = sendText('one');
+		await vi.waitFor(() => expect(savedTurns()).toHaveLength(1));
+		open();
+		save.resolve({ ok: true, data: { id: 'saved-1' } });
+		await sending;
+		expect(savedTurns()[0].url).toContain('/c1/');
+		expect(getCurrentConversationId()).toBeNull();
+		expect(getTurnMessageIds()).toEqual([]);
+	});
+
+	it('New chat in the panel brings back the first message and keeps the rest', async () => {
+		setAvailableModels([FIRST, SECOND, THIRD]);
+		setThirdPaneActive(true);
+		open();
+		setSystemPrompt('Fixed');
+		const panes = paneModels();
+		await sendTurn();
+		expect(getRecipients()).toEqual([]);
+
+		requestNewChatWithSameSetup();
+		expect(getQuestion()).toBeNull();
+		expect(hasChatStarted()).toBe(false);
+		expect(getInputValue()).toBe(TEMPLATE);
+		expect(getVariableValue('ticket')).toBe('Help');
+		expect(getSystemPrompt()).toBe('Fixed');
+		expect(getSource()?.label.name).toBe('Career gap');
+		expect(paneModels()).toEqual(panes);
+		expect(getRecipients()).toHaveLength(3);
+	});
+
+	it('New chat in the panel asks before replacing a follow-up', async () => {
+		open();
+		await sendTurn();
+		setInputValue('Follow-up');
+		requestNewChatWithSameSetup();
+		expect(getQuestion()).not.toBeNull();
+		answerQuestion(false);
+		expect(getInputValue()).toBe('Follow-up');
+		expect(hasChatStarted()).toBe(true);
+	});
+
+	it('does not ask again after a saved message was filled in and left alone', async () => {
+		open();
+		setVariableValue('ticket', 'Changed');
+		await sendTurn();
+		requestNewChatWithSameSetup();
+		open({ template: 'Next {{x}}', values: { x: '1' } });
+		expect(getQuestion()).toBeNull();
+		expect(getInputValue()).toBe('Next {{x}}');
 	});
 });
