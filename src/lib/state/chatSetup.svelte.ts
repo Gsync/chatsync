@@ -186,7 +186,8 @@ export function repeatMessage(
 	{ keepsPanel }: { keepsPanel: boolean }
 ): void {
 	if (!keepsPanel) panelOpen = false;
-	fill(repeatSetup(setup, repeated));
+	// The panel's "New chat" takes the latest saved system prompt. "Try other values" keeps the chat's own.
+	fill(repeatSetup(keepsPanel ? continueSetup(setup) : setup, repeated));
 }
 
 export function getSource(): ScenarioSource | null {

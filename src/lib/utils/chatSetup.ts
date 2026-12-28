@@ -285,7 +285,7 @@ export function repeatingLosesText(setup: ChatSetup, { values }: FilledTemplate)
 // isSaved: the message was saved with its chat, so replacing it later loses nothing.
 export type RepeatedMessage = FilledTemplate & { isPlainText?: boolean; isSaved?: boolean };
 
-// For "Try other values", and for the panel's "New chat" after a test case. Keeps the chat's own
+// For "Try other values", and for the panel's "New chat" after a test case. Keeps the setup's
 // system prompt, which is marked as edited if the selected prompt has changed since.
 export function repeatSetup(setup: ChatSetup, repeated: RepeatedMessage): ChatSetup {
 	const { template, values, isPlainText = false, isSaved = false } = repeated;
@@ -342,11 +342,10 @@ export function takeSavedPrompt(
 		: { ...setup, selected: prompt, source };
 
 	const message = cleanText(setup.message);
+	// Not isMessageUntouched(): a message brought back by New chat can be the user's own edit.
+	const isFilledIn = [setup.filled.userMessage, source?.scenario.template].includes(message);
 	const takesMessage =
-		!hasStarted &&
-		message !== '' &&
-		isMessageUntouched(setup) &&
-		(!source || prompt.userMessage !== '');
+		!hasStarted && message !== '' && isFilledIn && (!source || prompt.userMessage !== '');
 	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
 	if (!takesMessage && !isMessageSaved) return next;
 	return {
