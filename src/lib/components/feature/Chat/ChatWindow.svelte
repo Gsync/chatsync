@@ -38,6 +38,7 @@
 	import EvaluationDrawer from './EvaluationDrawer.svelte';
 	import SetupButton from './SetupButton.svelte';
 	import SetupPanel from './SetupPanel.svelte';
+	import { PLAYGROUND_ID } from './focusPlayground';
 
 	const PANEL_ID = 'setup-panel';
 
@@ -67,7 +68,14 @@
 	}
 </script>
 
-<main class="h-full min-w-0 flex-1 flex-col bg-canvas {isVisible ? 'flex' : 'hidden'}">
+<main
+	id={PLAYGROUND_ID}
+	tabindex="-1"
+	aria-label="Playground"
+	class="h-full min-w-0 flex-1 flex-col bg-canvas focus:outline-none {isVisible
+		? 'flex'
+		: 'hidden'}"
+>
 	<PageHeader projectName={project.name} title="Playground">
 		<EvaluateButton {availability} />
 		<Button

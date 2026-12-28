@@ -12,9 +12,10 @@
 		testCase: TestCaseSummary;
 		isCovering: boolean;
 		onClose: () => void;
+		onOpenInPlayground: (testCase: TestCase, button: HTMLElement) => void;
 	}
 
-	let { testCase, isCovering, onClose }: Props = $props();
+	let { testCase, isCovering, onClose, onOpenInPlayground }: Props = $props();
 
 	const SECTION = 'flex flex-col gap-3 border-t border-line-subtle pt-5';
 	const LABEL = 'text-[13px] text-fg-muted';
@@ -133,4 +134,16 @@
 			</section>
 		{/if}
 	</div>
+
+	{#if full}
+		{@const loaded = full}
+		<footer class="flex shrink-0 justify-end border-t border-line-subtle px-5 py-3">
+			<Button
+				onclick={(event) => onOpenInPlayground(loaded, event.currentTarget)}
+				class="h-11 w-full md:h-9 md:w-auto"
+			>
+				Open in Playground
+			</Button>
+		</footer>
+	{/if}
 </aside>
