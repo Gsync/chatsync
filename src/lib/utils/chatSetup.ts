@@ -152,12 +152,20 @@ export function getChangedValues(setup: ChatSetup): Record<string, { text: strin
 	return Object.fromEntries(changed.map(({ name, text }) => [name, { text }]));
 }
 
-// The user can have opened something else before the save finished.
+// The user can have opened something else before the save finished. The saved values replace the
+// older ones, which then count as the user's own. After a send, filledIn is empty and stays so.
 export function takeSavedValues(setup: ChatSetup, testCase: OpenedTestCase): ChatSetup {
 	const { source } = setup;
 	if (source?.testCase?.id !== testCase.id) return setup;
-	const saved = { template: source.scenario.template, values: testCase.values };
-	return { ...setup, source: { ...source, testCase, filledIn: [...source.filledIn, saved] } };
+	const update = <T extends FilledTemplate>(filled: T): T => ({
+		...filled,
+		values: { ...filled.values, ...testCase.values }
+	});
+	const { scenario, filledIn } = source;
+	return {
+		...setup,
+		source: { ...source, testCase, scenario: update(scenario), filledIn: filledIn.map(update) }
+	};
 }
 
 // The template is trimmed, not the final text, so a value at the end keeps its spacing.

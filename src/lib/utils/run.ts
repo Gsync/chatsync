@@ -113,10 +113,11 @@ export function resolveAdditions(
 	return mergeValues(testCase.variableValues, additions);
 }
 
-// Used by the preview and by the server, so both have the same text.
+// Used by the preview and by the server, so both have the same text. The template is trimmed as in
+// composeMessage(), so the Playground sends the same text too.
 export function buildRequest(prompt: PromptTexts, testCase: TestCaseInputs): BuiltRequest {
 	const { systemPrompt } = prompt;
-	const template = prompt.userMessage || testCase.template;
+	const template = (prompt.userMessage || testCase.template)?.trim();
 	if (!template) {
 		const { plainText } = testCase;
 		if (!plainText) return { ok: false, message: MESSAGE_NEEDED };

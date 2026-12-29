@@ -4,6 +4,7 @@ import type { ApiClientError, ApiResult } from '$lib/utils/apiClient';
 import type { LoadStatus } from './datasets.svelte';
 
 const UPDATE_MS = 1_500;
+const LIST_UPDATE_MS = 3_000;
 
 // The runs of the open project, newest first.
 let runs = $state.raw<RunSummary[]>([]);
@@ -47,6 +48,22 @@ export async function loadRuns(projectId: string): Promise<void> {
 	} else if (!isReload) {
 		status = 'failed';
 	}
+}
+
+// Returns the function that stops the updates. Each one waits for the last, because loadRuns()
+// ignores an answer once a newer request has started.
+export function watchRuns(projectId: string): () => void {
+	let isStopped = false;
+	let listTimer: ReturnType<typeof setTimeout>;
+	async function update(): Promise<void> {
+		await loadRuns(projectId);
+		if (!isStopped) listTimer = setTimeout(update, LIST_UPDATE_MS);
+	}
+	listTimer = setTimeout(update, LIST_UPDATE_MS);
+	return () => {
+		isStopped = true;
+		clearTimeout(listTimer);
+	};
 }
 
 export async function removeRun(run: RunSummary): Promise<ApiResult<void>> {

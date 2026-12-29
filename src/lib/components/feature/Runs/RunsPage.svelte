@@ -7,7 +7,7 @@
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { showToast } from '$lib/components/ui/toast';
-	import { getRuns, getRunsStatus, loadRuns, removeRun } from '$lib/state/runs.svelte';
+	import { getRuns, getRunsStatus, loadRuns, removeRun, watchRuns } from '$lib/state/runs.svelte';
 	import type { Project, RunSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import { countResults, formatStart, getRunDeleteMessage } from '$lib/utils/run';
@@ -22,6 +22,7 @@
 
 	let runs = $derived(getRuns());
 	let status = $derived(getRunsStatus());
+	let hasActiveRun = $derived(runs.some((run) => run.status === 'running'));
 	let deleting = $state.raw<RunSummary | null>(null);
 	let deleteError = $state<string | null>(null);
 	let isDeleteRunning = $state(false);
@@ -32,6 +33,10 @@
 	// Runs start and end while other pages are open. A list that is still loading is new enough.
 	onMount(() => {
 		if (status !== 'loading') loadRuns(project.id);
+	});
+
+	$effect(() => {
+		if (hasActiveRun) return watchRuns(project.id);
 	});
 
 	function askToDelete(run: RunSummary) {
