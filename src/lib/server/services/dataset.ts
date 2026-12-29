@@ -209,6 +209,7 @@ async function copyMessage(
 	if (!(await isFirstMessage(tx, message))) throw new Refused('not_allowed');
 	if (!reply) throw new Refused('no_reply');
 
+	const inputs = { plainText: null, template, variableValues };
 	const now = new Date();
 	// The message's project, so a dataset of another project counts as missing.
 	const dataset = await openDataset(tx, {
@@ -222,14 +223,16 @@ async function copyMessage(
 			datasetId: dataset.id,
 			name,
 			note,
-			variableValues,
-			systemPrompt: chat.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
-			template,
-			temperature: chat.temperature,
-			modelId: reply.modelId,
-			modelName: reply.modelName,
-			reply: reply.content,
-			finishReason: reply.finishReason,
+			...inputs,
+			originalExchange: {
+				systemPrompt: chat.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+				...inputs,
+				temperature: chat.temperature,
+				modelId: reply.modelId,
+				modelName: reply.modelName,
+				reply: reply.content,
+				finishReason: reply.finishReason
+			},
 			createdAt: now,
 			updatedAt: now
 		})

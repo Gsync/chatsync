@@ -56,6 +56,17 @@ const PROMPT = {
 	updatedAt: SAVED_AT
 };
 const REPLY = [{ type: 'text', text: 'Looks good' }];
+const ORIGINAL_EXCHANGE = {
+	systemPrompt: 'Old prompt',
+	plainText: null,
+	template: 'Old {{resume}}',
+	variableValues: { resume: 'Old resume' },
+	temperature: 0.3,
+	modelId: 'ollama:old',
+	modelName: 'Old',
+	reply: REPLY,
+	finishReason: 'length'
+};
 const RUN = { id: 'r1', projectId: 'p1' };
 const ACTIVE_RUN = { id: 'r0', projectId: 'p2', projectName: 'Other' };
 
@@ -65,14 +76,10 @@ function testCase(id: string, changes: object = {}) {
 		datasetId: DATASET_ID,
 		name: `Case ${id[0]}`,
 		note: 'Missed the gap',
-		variableValues: { resume: `Resume ${id[0]}`, unused: 'x' },
-		systemPrompt: 'Old prompt',
+		plainText: null,
 		template: 'Old {{resume}}',
-		temperature: 0.3,
-		modelId: 'ollama:old',
-		modelName: 'Old',
-		reply: REPLY,
-		finishReason: 'length',
+		variableValues: { resume: `Resume ${id[0]}`, unused: 'x' },
+		originalExchange: ORIGINAL_EXCHANGE,
 		updatedAt: SAVED_AT,
 		...changes
 	};
@@ -156,14 +163,15 @@ describe('starting a run', () => {
 			variableValues: { resume: 'Resume 3', unused: 'x' },
 			systemPrompt: 'Be brief.',
 			userMessage: 'Check Resume 3',
-			originalSystemPrompt: 'Old prompt',
-			originalTemplate: 'Old {{resume}}',
-			originalTemperature: 0.3,
-			originalReply: REPLY,
-			originalModelId: 'ollama:old',
-			originalModelName: 'Old',
-			originalFinishReason: 'length'
+			originalExchange: ORIGINAL_EXCHANGE
 		});
+	});
+
+	it('copies a test case that was made by hand', async () => {
+		prepare({ cases: [testCase(NEWER_ID, { originalExchange: null }), testCase(OLDER_ID)] });
+		await start();
+
+		expect((written[1] as unknown[])[0]).toMatchObject({ originalExchange: null });
 	});
 
 	it('refuses when the prompt changed or a test case was deleted', async () => {

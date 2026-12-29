@@ -1,5 +1,6 @@
 import { isTemperatureValid, TEMPERATURE_INVALID } from './chatSettings';
-import { findVariables, parseUserMessage, type VariableValues } from './variables';
+import type { TestCaseInputs } from './testCaseInputs';
+import { findVariables, parseUserMessage } from './variables';
 
 export type RunStatus = 'running' | 'completed' | 'stopped' | 'failed' | 'interrupted';
 export type ResultStatus = 'waiting' | 'running' | 'done' | 'error' | 'not_run';
@@ -17,6 +18,7 @@ export type RunErrorCause =
 export type ReplyMark = 'cut' | 'blocked' | 'empty';
 
 export const RUN_MISSING = "This run doesn't exist.";
+export const MESSAGE_NEEDED = 'Add a message or choose a prompt with variables.';
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
 	running: 'Running',
 	completed: 'Completed',
@@ -51,9 +53,9 @@ export const CAUSE_LABELS: Record<RunErrorCause, string> = {
 };
 
 type PromptTexts = { systemPrompt: string; userMessage: string };
-type Scenario = { template: string; variableValues: VariableValues };
 export type BuiltRequest =
-	| { ok: true; systemPrompt: string; template: string; userMessage: string }
+	// Without a template, the message is sent as typed.
+	| { ok: true; systemPrompt: string; template: string | null; userMessage: string }
 	| { ok: false; message: string };
 
 // Every other cause would probably affect the next requests too.
@@ -76,11 +78,17 @@ export function fitsPrompt(prompt: PromptTexts, names: string[]): boolean {
 }
 
 // Used by the preview and by the server, so both have the same text.
-export function buildRequest(prompt: PromptTexts, testCase: Scenario): BuiltRequest {
+export function buildRequest(prompt: PromptTexts, testCase: TestCaseInputs): BuiltRequest {
+	const { systemPrompt } = prompt;
 	const template = prompt.userMessage || testCase.template;
+	if (!template) {
+		const { plainText } = testCase;
+		if (!plainText) return { ok: false, message: MESSAGE_NEEDED };
+		return { ok: true, systemPrompt, template: null, userMessage: plainText };
+	}
 	const message = parseUserMessage({ template, values: testCase.variableValues });
 	if (!message.ok) return message;
-	return { ok: true, systemPrompt: prompt.systemPrompt, template, userMessage: message.content };
+	return { ok: true, systemPrompt, template, userMessage: message.content };
 }
 
 export function getReplyMark(reply: {

@@ -12,6 +12,7 @@ import type {
 	evaluationScores,
 	userPreferences,
 	ContentBlock,
+	OriginalExchange,
 	RubricCriterion,
 	CriterionScore,
 	RankingEntry
@@ -78,7 +79,7 @@ export type NewEvaluation = typeof evaluations.$inferInsert;
 export type NewEvaluationScore = typeof evaluationScores.$inferInsert;
 
 // Re-export content and eval types
-export type { ContentBlock, RubricCriterion, CriterionScore, RankingEntry };
+export type { ContentBlock, OriginalExchange, RubricCriterion, CriterionScore, RankingEntry };
 
 // Evaluation with scores (full result for a run)
 export type EvaluationWithScores = Evaluation & {

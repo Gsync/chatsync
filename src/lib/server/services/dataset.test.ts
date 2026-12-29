@@ -101,14 +101,20 @@ describe('saving a test case', () => {
 		expect(insertedTestCases()).toEqual([
 			expect.objectContaining({
 				datasetId: DATASET_ID,
-				variableValues: VALUES,
+				plainText: null,
 				template: TEMPLATE,
-				systemPrompt: 'Be brief.',
-				temperature: 0.3,
-				modelId: 'ollama:first',
-				modelName: 'First',
-				reply: CONTENT,
-				finishReason: 'length'
+				variableValues: VALUES,
+				originalExchange: {
+					systemPrompt: 'Be brief.',
+					plainText: null,
+					template: TEMPLATE,
+					variableValues: VALUES,
+					temperature: 0.3,
+					modelId: 'ollama:first',
+					modelName: 'First',
+					reply: CONTENT,
+					finishReason: 'length'
+				}
 			})
 		]);
 	});
@@ -120,7 +126,11 @@ describe('saving a test case', () => {
 		prepare(source({ systemPrompt }));
 		await save();
 
-		expect(insertedTestCases()).toEqual([expect.objectContaining({ systemPrompt: expected })]);
+		expect(insertedTestCases()).toEqual([
+			expect.objectContaining({
+				originalExchange: expect.objectContaining({ systemPrompt: expected })
+			})
+		]);
 	});
 
 	it('needs a message of the user', async () => {

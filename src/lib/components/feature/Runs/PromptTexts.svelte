@@ -6,7 +6,7 @@
 		// Tells screen readers which of the two prompts a text belongs to.
 		prefix?: string;
 		systemPrompt: string;
-		template: string;
+		template: string | null;
 		temperature: number | null;
 		// Shown between the template and the temperature.
 		children?: Snippet;
@@ -25,10 +25,12 @@
 		<p class="text-fg-muted">No system prompt</p>
 	{/if}
 </div>
-<div class="flex flex-col gap-1.5">
-	<span class={LABEL}>Message template</span>
-	<TextBox label="{prefix}Message template">{template}</TextBox>
-</div>
+{#if template !== null}
+	<div class="flex flex-col gap-1.5">
+		<span class={LABEL}>Message template</span>
+		<TextBox label="{prefix}Message template">{template}</TextBox>
+	</div>
+{/if}
 {@render children?.()}
 <p class="flex justify-between gap-4">
 	<span class={LABEL}>Requested temperature</span>

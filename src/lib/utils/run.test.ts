@@ -7,6 +7,7 @@ import {
 	fitsPrompt,
 	formatStart,
 	getReplyMark,
+	MESSAGE_NEEDED,
 	parseRunRequest,
 	usesTestCase
 } from './run';
@@ -15,6 +16,7 @@ const BOTH = { systemPrompt: 'Review', userMessage: 'Check {{cv}} for {{job}}' }
 const SYSTEM_ONLY = { systemPrompt: 'Review', userMessage: '' };
 const FIXED = { systemPrompt: 'For {{team}}', userMessage: 'Summarize our conversation.' };
 const TEST_CASE = {
+	plainText: null,
 	template: 'Look at {{cv}}',
 	variableValues: { cv: 'Priya {{job}}', extra: 'x' }
 };
@@ -55,6 +57,35 @@ describe('building a request', () => {
 
 	it('refuses a missing value', () => {
 		expect(buildRequest(BOTH, TEST_CASE)).toEqual({ ok: false, message: 'Missing value for job' });
+	});
+
+	const LITERAL = { plainText: 'Explain {{cv}}', template: null, variableValues: { cv: 'Priya' } };
+
+	it('sends plain text as typed, even if a value has the name in its braces', () => {
+		expect(buildRequest(SYSTEM_ONLY, LITERAL)).toEqual({
+			ok: true,
+			systemPrompt: 'Review',
+			template: null,
+			userMessage: 'Explain {{cv}}'
+		});
+	});
+
+	it("lets the prompt's message replace plain text", () => {
+		expect(buildRequest({ ...BOTH, userMessage: 'Check {{cv}}' }, LITERAL)).toMatchObject({
+			template: 'Check {{cv}}',
+			userMessage: 'Check Priya'
+		});
+	});
+
+	it('asks for a message when neither has one', () => {
+		const valuesOnly = { ...LITERAL, plainText: null };
+		expect(buildRequest(SYSTEM_ONLY, valuesOnly)).toEqual({ ok: false, message: MESSAGE_NEEDED });
+	});
+
+	it('fills in every use once and keeps the spaces of a value', () => {
+		const testCase = { plainText: null, template: null, variableValues: { cv: ' {{job}} ' } };
+		const prompt = { systemPrompt: '', userMessage: '{{cv}}|{{ cv }}' };
+		expect(buildRequest(prompt, testCase)).toMatchObject({ userMessage: ' {{job}} | {{job}} ' });
 	});
 });
 

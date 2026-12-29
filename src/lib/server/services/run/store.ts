@@ -98,13 +98,7 @@ function toResultRow({
 		variableValues: testCase.variableValues,
 		systemPrompt: built.systemPrompt,
 		userMessage: built.userMessage,
-		originalSystemPrompt: testCase.systemPrompt,
-		originalTemplate: testCase.template,
-		originalTemperature: testCase.temperature,
-		originalReply: testCase.reply,
-		originalModelId: testCase.modelId,
-		originalModelName: testCase.modelName,
-		originalFinishReason: testCase.finishReason,
+		originalExchange: testCase.originalExchange,
 		status: 'waiting'
 	};
 }

@@ -89,8 +89,9 @@
 
 	// The names come from the lists, so an edit made here shows in the Playground.
 	function openInPlayground(testCase: TestCase, button: HTMLElement) {
-		if (!dataset || !openTestCase) return;
-		const { systemPrompt, template, variableValues, temperature, modelId, modelName } = testCase;
+		const { template, variableValues, originalExchange } = testCase;
+		if (!dataset || !openTestCase || template === null || !originalExchange) return;
+		const { systemPrompt, temperature, modelId, modelName } = originalExchange;
 		requestScenario(
 			{
 				scenario: {

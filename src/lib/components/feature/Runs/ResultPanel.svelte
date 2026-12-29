@@ -8,6 +8,7 @@
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { getResult } from '$lib/services/runs';
 	import type { ResultSummary, RunDetails, RunResult } from '$lib/types/database';
+	import { getBlocksText } from '$lib/utils/testCaseInputs';
 	import { findVariables, getValue } from '$lib/utils/variables';
 	import NewReply from './NewReply.svelte';
 	import PromptTexts from './PromptTexts.svelte';
@@ -46,13 +47,9 @@
 	let latestRequest: symbol | null = null;
 	// The old texts stay while the same result loads again, which keeps the scroll position.
 	let texts = $derived(loaded?.id === result.id ? loaded : null);
-	let original = $derived(
-		texts?.originalReply
-			.filter((block) => block.type === 'text')
-			.map((block) => block.text)
-			.join('\n') ?? ''
-	);
-	let sentNames = $derived(texts ? findVariables(texts.template) : []);
+	let original = $derived(texts?.originalExchange);
+	let originalReply = $derived(original ? getBlocksText(original.reply) : '');
+	let sentNames = $derived(findVariables(texts?.template ?? ''));
 	// A new status means new texts, such as the reply of a result that has finished.
 	let loadKey = $derived(`${result.id} ${result.status}`);
 	let title = $state<HTMLElement>();
@@ -153,21 +150,23 @@
 						</h3>
 						<NewReply result={texts} />
 					</section>
-					<section class="flex min-w-0 flex-col gap-3">
-						<h3 class="flex flex-wrap items-baseline gap-x-2 {HEADING}">
-							Original reply
-							<span class="font-normal wrap-anywhere text-fg-muted">{texts.originalModelName}</span>
-						</h3>
-						{#if texts.originalFinishReason === 'length'}
-							<p class="text-[13px] text-warning-fg">Reply was cut off</p>
-						{/if}
-						<TextBox label="Original reply" isTall>{original}</TextBox>
-					</section>
+					{#if original}
+						<section class="flex min-w-0 flex-col gap-3">
+							<h3 class="flex flex-wrap items-baseline gap-x-2 {HEADING}">
+								Original reply
+								<span class="font-normal wrap-anywhere text-fg-muted">{original.modelName}</span>
+							</h3>
+							{#if original.finishReason === 'length'}
+								<p class="text-[13px] text-warning-fg">Reply was cut off</p>
+							{/if}
+							<TextBox label="Original reply" isTall>{originalReply}</TextBox>
+						</section>
+					{/if}
 				</div>
 
 				<section class={SECTION}>
 					<h3 class={HEADING}>Values</h3>
-					{#each findVariables(texts.originalTemplate) as name (name)}
+					{#each findVariables(original?.template ?? '') as name (name)}
 						<div class="flex flex-col gap-1.5">
 							<span class="font-mono text-xs wrap-anywhere text-fg-muted">{name}</span>
 							{#if !sentNames.includes(name)}
@@ -198,15 +197,17 @@
 							</div>
 						</PromptTexts>
 					</section>
-					<section class="flex min-w-0 flex-col gap-3">
-						<h3 class={HEADING}>Original prompt</h3>
-						<PromptTexts
-							prefix="Original: "
-							systemPrompt={texts.originalSystemPrompt}
-							template={texts.originalTemplate}
-							temperature={texts.originalTemperature}
-						/>
-					</section>
+					{#if original}
+						<section class="flex min-w-0 flex-col gap-3">
+							<h3 class={HEADING}>Original prompt</h3>
+							<PromptTexts
+								prefix="Original: "
+								systemPrompt={original.systemPrompt}
+								template={original.template}
+								temperature={original.temperature}
+							/>
+						</section>
+					{/if}
 				</div>
 			{/if}
 		</div>

@@ -222,7 +222,7 @@ export const datasets = pgTable(
 	]
 );
 
-// A copy of a message, its prompt and one reply. It has no link to the chat, which can be deleted.
+// The inputs can be edited. The original exchange is a copy of a chat's first turn, and never changes.
 export const testCases = pgTable(
 	'test_cases',
 	{
@@ -233,22 +233,23 @@ export const testCases = pgTable(
 		name: text('name').notNull(),
 		// Empty means there is none.
 		note: text('note').notNull(),
+		// Sent as typed, including any braces. At most one of this and the template is set.
+		plainText: text('plain_text'),
+		template: text('template'),
 		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
-		// Empty means none was sent.
-		systemPrompt: text('system_prompt').notNull(),
-		template: text('template').notNull(),
-		// What the chat asked for, which a model can ignore. Null means the model's own default.
-		temperature: doublePrecision('temperature'),
-		modelId: text('model_id').notNull(),
-		modelName: text('model_name').notNull(),
-		reply: jsonb('reply').notNull().$type<ContentBlock[]>(),
-		finishReason: text('finish_reason'),
+		// Null means that the test case was made by hand.
+		originalExchange: jsonb('original_exchange').$type<OriginalExchange>(),
 		createdAt: timestamp('created_at').defaultNow().notNull(),
 		updatedAt: timestamp('updated_at').defaultNow().notNull()
 	},
 	(t) => [
 		uniqueIndex('test_cases_dataset_id_lower_name_unique').on(t.datasetId, sql`lower(${t.name})`),
-		check('test_cases_has_values', sql`${t.variableValues} <> '{}'::jsonb`)
+		check('test_cases_one_message', sql`${t.plainText} IS NULL OR ${t.template} IS NULL`),
+		check('test_cases_message_not_blank', sql`${t.plainText} ~ '\\S' AND ${t.template} ~ '\\S'`),
+		check(
+			'test_cases_has_input',
+			sql`num_nonnulls(${t.plainText}, ${t.template}) > 0 OR ${t.variableValues} <> '{}'::jsonb`
+		)
 	]
 );
 
@@ -304,18 +305,13 @@ export const runResults = pgTable(
 		position: integer('position').notNull(),
 		name: text('name').notNull(),
 		note: text('note').notNull(),
-		template: text('template').notNull(),
+		// Null means that the user message was sent as typed.
+		template: text('template'),
 		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
 		// Exactly what is sent.
 		systemPrompt: text('system_prompt').notNull(),
 		userMessage: text('user_message').notNull(),
-		originalSystemPrompt: text('original_system_prompt').notNull(),
-		originalTemplate: text('original_template').notNull(),
-		originalTemperature: doublePrecision('original_temperature'),
-		originalReply: jsonb('original_reply').notNull().$type<ContentBlock[]>(),
-		originalModelId: text('original_model_id').notNull(),
-		originalModelName: text('original_model_name').notNull(),
-		originalFinishReason: text('original_finish_reason'),
+		originalExchange: jsonb('original_exchange').$type<OriginalExchange>(),
 		status: text('status').notNull().$type<ResultStatus>(),
 		errorCause: text('error_cause').$type<RunErrorCause>(),
 		errorMessage: text('error_message'),
@@ -440,3 +436,19 @@ export const userPreferencesRelations = relations(userPreferences, ({ one }) => 
 export type ContentBlock =
 	| { type: 'text'; text: string }
 	| { type: 'code'; text: string; language?: string };
+
+// Exactly one of plainText and template is set. The final text of a template isn't stored, because
+// fillVariables() gives the same text again. Before that function changes, store the final text here.
+export type OriginalExchange = {
+	// Empty means none was sent.
+	systemPrompt: string;
+	plainText: string | null;
+	template: string | null;
+	variableValues: Record<string, string>;
+	// What the chat asked for, which a model can ignore. Null means the model's own default.
+	temperature: number | null;
+	modelId: string;
+	modelName: string;
+	reply: ContentBlock[];
+	finishReason: string | null;
+};

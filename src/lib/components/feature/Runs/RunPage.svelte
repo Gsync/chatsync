@@ -118,8 +118,8 @@
 
 	// What this run sent, not the test case's original prompt and model.
 	function openInPlayground(result: RunResult, button: HTMLElement) {
-		if (!run) return;
 		const { systemPrompt, template, variableValues, name } = result;
+		if (!run || template === null) return;
 		const { temperature, modelId, modelName, datasetName } = run;
 		requestScenario(
 			{
