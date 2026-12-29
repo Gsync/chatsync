@@ -4,9 +4,14 @@ import {
 	createRunSetup,
 	explainMisfit,
 	findMissingStep,
+	findOptionChanges,
+	getAdditions,
 	refreshRunSetup,
 	selectTestCases,
+	setAddition,
 	setTicked,
+	toSentTestCases,
+	toVersion,
 	type RunOptions
 } from './runSetup';
 
@@ -17,9 +22,14 @@ function prompt(id: string, userMessage: string): Prompt {
 	return { id, projectId: 'p', ...texts, createdAt: DATE, updatedAt: DATE };
 }
 
-function testCase(id: string, variableNames: string[], createdAt = DATE): TestCaseSummary {
+function testCase(
+	id: string,
+	variableNames: string[],
+	createdAt = DATE,
+	updatedAt = DATE
+): TestCaseSummary {
 	const message = { messageKind: 'template' as const, templateNames: variableNames };
-	const dates = { createdAt, updatedAt: DATE };
+	const dates = { createdAt, updatedAt };
 	return { id, datasetId: 'd', name: id, note: '', variableNames, ...message, ...dates };
 }
 
@@ -122,4 +132,95 @@ it('names what changed, and ticks nothing that the user has not seen', () => {
 	expect([...next.changedIds]).toEqual(['a']);
 	expect([...next.newIds]).toEqual(['other']);
 	expect(chosen(next, after)).toEqual(['a', 'c']);
+});
+
+describe('the next run', () => {
+	const EDITED = new Date('2026-12-28T12:00:00Z');
+	const lastRun = {
+		...LAST_RUN,
+		promptId: 'job',
+		userMessage: '{{cv}} {{job}}',
+		testCaseIds: ['a']
+	};
+	const open = (testCases: TestCaseSummary[], last = lastRun) => {
+		const options = { ...OPTIONS, testCases, lastRun: last };
+		return { options, setup: createRunSetup(options) };
+	};
+	const A = testCase('a', ['cv', 'job']);
+
+	it('sends a completed test case, and keeps the other incomplete one ticked', () => {
+		const completed = testCase('b', ['cv', 'job'], DATE, EDITED);
+		const { options, setup } = open([A, completed, testCase('c', ['cv'])]);
+		expect([...setup.ticked].sort()).toEqual(['a', 'b', 'c']);
+		expect([...setup.editedIds]).toEqual(['b']);
+		expect(chosen(setup, options)).toEqual(['a', 'b']);
+	});
+
+	it('leaves out what the user left out, and then also what did not fit', () => {
+		const { setup } = open([A, testCase('b', ['cv', 'job']), testCase('c', ['cv'])]);
+		expect([...setup.ticked]).toEqual(['a']);
+	});
+
+	it('ticks a case with an added value again, but does not send it', () => {
+		const { options, setup } = open([testCase('a', ['cv'])]);
+		expect([...setup.ticked]).toEqual(['a']);
+		expect(chosen(setup, options)).toEqual([]);
+	});
+});
+
+describe('added values', () => {
+	const match = { testCaseId: 'b', name: 'job', addition: { source: 'cv' } };
+	const job = setAddition({ ...createRunSetup(OPTIONS), promptId: 'job' }, match);
+
+	it('make a test case fit, only for the prompt they were added for', () => {
+		expect(chosen(job)).toEqual(['a', 'b', 'c']);
+		const other = prompt('job2', '{{cv}} {{job}}');
+		const options = { ...OPTIONS, prompts: [...OPTIONS.prompts, other] };
+		expect(chosen({ ...job, promptId: 'job2' }, options)).toEqual(['a', 'c']);
+		expect(chosen({ ...job, promptId: 'job' }, options)).toEqual(['a', 'b', 'c']);
+	});
+
+	it('do not count while they are blank', () => {
+		const blank = setAddition(job, { ...match, addition: { text: ' ' } });
+		expect(chosen(blank)).toEqual(['a', 'c']);
+	});
+
+	it('are sent only with the test cases that need them', () => {
+		expect(toSentTestCases(job, OPTIONS)).toEqual([
+			toVersion(OPTIONS.testCases[0]),
+			{ ...toVersion(OPTIONS.testCases[1]), additions: { job: { source: 'cv' } } },
+			toVersion(OPTIONS.testCases[2])
+		]);
+	});
+
+	const changes = { prompt: null, changedIds: ['b'], deletedIds: [] };
+	const refresh = (names: string[]) => {
+		const testCases = OPTIONS.testCases.map((c) => (c.id === 'b' ? testCase('b', names) : c));
+		return refreshRunSetup(job, { before: OPTIONS, after: { ...OPTIONS, testCases }, changes });
+	};
+
+	it('stay after a refresh while the field is missing and the source exists', () => {
+		expect(getAdditions(refresh(['cv', 'more']), 'b')).toEqual({ job: { source: 'cv' } });
+	});
+
+	it.each([
+		['the test case now has the value', ['cv', 'job']],
+		['the source is gone', ['more']]
+	])('are dropped and named when %s', (_, names) => {
+		const next = refresh(names);
+		expect(getAdditions(next, 'b')).toEqual({});
+		expect(next.notice).toContain('The value you added for job in "b" was removed.');
+	});
+});
+
+it('finds every change since the dialog opened', () => {
+	const updatedAt = new Date('2026-12-28T12:00:00Z');
+	const [a, b] = OPTIONS.testCases;
+	const prompts = [{ ...JOB, updatedAt }];
+	const after = { ...OPTIONS, prompts, testCases: [a, { ...b, updatedAt }] };
+	expect(findOptionChanges(JOB, { before: OPTIONS, after })).toEqual({
+		prompt: 'changed',
+		changedIds: ['b'],
+		deletedIds: ['c']
+	});
 });

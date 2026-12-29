@@ -56,8 +56,9 @@
 			variableValues: texts.variableValues
 		}
 	);
-	// A new status means new texts, such as the reply of a result that has finished.
-	let loadKey = $derived(`${result.id} ${result.status}`);
+	// A new status means new texts, such as the reply of a result that has finished. The start time is
+	// set while the status stays the same.
+	let loadKey = $derived(`${result.id} ${result.status} ${result.startedAt}`);
 	let title = $state<HTMLElement>();
 
 	async function load() {
@@ -172,12 +173,7 @@
 
 				<div class={COLUMNS}>
 					<section class="flex min-w-0 flex-col gap-3">
-						<h3 class="flex items-baseline gap-2 {HEADING}">
-							{texts.startedAt ? 'Request sent' : 'Request'}
-							{#if !texts.startedAt}
-								<span class="font-normal text-fg-muted">Not sent</span>
-							{/if}
-						</h3>
+						<h3 class={HEADING}>{texts.startedAt ? 'Request sent' : 'Prepared request'}</h3>
 						<PromptTexts systemPrompt={texts.systemPrompt} temperature={run.temperature}>
 							<InputTexts prefix="" inputs={runInputs} unusedNote="Not used, so not sent" />
 							{#if texts.template !== null}

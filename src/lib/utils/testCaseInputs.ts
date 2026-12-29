@@ -3,6 +3,7 @@ import {
 	findVariables,
 	getValue,
 	isFilledTooLong,
+	MAX_FILLED_LENGTH,
 	sortNames,
 	type VariableValues
 } from './variables';
@@ -150,6 +151,9 @@ export function mergeValues(values: VariableValues, additions: Additions): Value
 		const text = 'source' in addition ? getValue(values, addition.source) : addition.text;
 		return [name, text] as const;
 	});
+	// Checked before reading the texts, because many matches can use the same long value.
+	const length = added.reduce((total, [, text]) => total + text.length, 0);
+	if (length > MAX_FILLED_LENGTH) return { ok: false, message: FILLED_TOO_LONG };
 	const blank = added.find(([, text]) => !text.trim());
 	if (blank) return { ok: false, message: `Missing value for ${blank[0]}` };
 	return { ok: true, values: { ...values, ...Object.fromEntries(added) } };

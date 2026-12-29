@@ -17,6 +17,8 @@ export type ReplyRequest = {
 	userMessage: string;
 	temperature: number | null;
 	signal: AbortSignal;
+	// Called just before the request. False means that nothing must be sent.
+	onSend: () => Promise<boolean>;
 };
 export type FinishedReply = {
 	reply: string;
@@ -34,9 +36,8 @@ export type ReplyOutcome =
 			status: 'error';
 			cause: RunErrorCause;
 			message: string;
-			totalLatencyMs: number;
-			// Set when the run failed before anything was sent to the provider.
-			isNotSent?: true;
+			// Null if nothing was sent to the provider.
+			totalLatencyMs: number | null;
 	  }
 	| { status: 'canceled' };
 
@@ -148,12 +149,14 @@ async function requestReply(request: ReplyRequest, timeLimit: AbortSignal): Prom
 	const created = await setUpModel(request, signal);
 	if (!created) {
 		const message = `The API key for ${providerName} couldn't be read. Save it again in Settings, then start a new run.`;
-		return { status: 'error', cause: 'key', message, totalLatencyMs: 0, isNotSent: true };
+		return { status: 'error', cause: 'key', message, totalLatencyMs: null };
 	}
 	if (!created.ok) {
 		const description = describeModelFailure(created.failure, { providerName, modelName });
-		return { status: 'error', ...description, totalLatencyMs: 0, isNotSent: true };
+		return { status: 'error', ...description, totalLatencyMs: null };
 	}
+	// Outside the try, so a database error ends the run instead of counting as a failed request.
+	if (!(await request.onSend())) return { status: 'canceled' };
 
 	const startTime = Date.now();
 	try {

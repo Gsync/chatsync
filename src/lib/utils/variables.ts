@@ -69,7 +69,7 @@ export function splitAtVariables(template: string): TemplatePart[] {
 
 // Repeating a variable can turn a small request into gigabytes. The models were sent the same text,
 // so a real message is far below this.
-const MAX_FILLED_LENGTH = 5_000_000;
+export const MAX_FILLED_LENGTH = 5_000_000;
 
 export function isFilledTooLong(filled: FilledTemplate): boolean {
 	return getFilledLength(filled) > MAX_FILLED_LENGTH;

@@ -68,6 +68,7 @@ function generate(modelId: string, options: Partial<Parameters<typeof generateRe
 		userMessage: 'Check Priya',
 		temperature: null,
 		signal: new AbortController().signal,
+		onSend: async () => true,
 		...options
 	});
 }
@@ -217,4 +218,18 @@ it('keeps no text when the user stops', async () => {
 		})
 	);
 	expect(await generate('ollama:a', { signal: user.signal })).toEqual({ status: 'canceled' });
+});
+
+it('sends nothing when the run was stopped while the model was set up', async () => {
+	stubFetch(sendAll([ollamaPart('Good', { done: true, done_reason: 'stop' })]));
+	expect(await generate('ollama:a', { onSend: async () => false })).toEqual({ status: 'canceled' });
+	expect(requests).toHaveLength(0);
+});
+
+it('records no sent time when the model could not be set up', async () => {
+	vi.stubGlobal('fetch', async () => new Response(null, { status: 500 }));
+	const onSend = vi.fn();
+	const outcome = await generate('ollama:a', { onSend });
+	expect(outcome).toMatchObject({ status: 'error', cause: 'unreachable' });
+	expect(onSend).not.toHaveBeenCalled();
 });

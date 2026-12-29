@@ -4,6 +4,7 @@ import { generateReply } from './reply';
 import {
 	createRun,
 	finishRun,
+	markSent,
 	saveOutcome,
 	startNextResult,
 	stopOwnRun,
@@ -41,7 +42,8 @@ async function sendRequests(run: StartedRun, signal: AbortSignal): Promise<RunEn
 			temperature,
 			systemPrompt,
 			userMessage,
-			signal
+			signal,
+			onSend: () => markSent({ runId: run.id, resultId })
 		});
 		// Stop has already ended the run, so this status is never saved.
 		if (outcome.status === 'canceled') return { status: 'stopped' };

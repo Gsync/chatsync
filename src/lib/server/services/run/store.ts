@@ -15,7 +15,9 @@ import type {
 } from '$lib/types/database';
 import {
 	buildRequest,
+	describeProblems,
 	findChanges,
+	resolveAdditions,
 	usesTestCase,
 	type RunChanges,
 	type RunErrorCause,
@@ -23,6 +25,7 @@ import {
 	type RunStatus
 } from '$lib/utils/run';
 import type { ActiveRun, LastRun, RunOptions } from '$lib/utils/runSetup';
+import type { Additions } from '$lib/utils/testCaseInputs';
 import type { ReplyOutcome } from './reply';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -82,33 +85,57 @@ function toRunRow({
 	};
 }
 
-function toResultRow({
+type ResultRow = Omit<typeof runResults.$inferInsert, 'runId'>;
+type PreparedResult = { ok: true; row: ResultRow } | { ok: false; message: string };
+
+function prepareResult({
 	prompt,
 	testCase,
+	additions,
 	position
 }: {
 	prompt: Prompt;
 	testCase: TestCase;
+	additions: Additions;
 	position: number;
-}): Omit<typeof runResults.$inferInsert, 'runId'> {
-	if (!usesTestCase(prompt)) {
-		const message = "This prompt doesn't use anything from the test cases.";
-		throw new Refused({ status: 'invalid', message });
-	}
-	const built = buildRequest(prompt, testCase);
-	if (!built.ok) throw new Refused({ status: 'invalid', message: built.message });
-	return {
+}): PreparedResult {
+	const resolved = resolveAdditions(prompt, testCase, additions);
+	if (!resolved.ok) return resolved;
+	const built = buildRequest(prompt, { ...testCase, variableValues: resolved.values });
+	if (!built.ok) return built;
+	const row: ResultRow = {
 		testCaseId: testCase.id,
 		position,
 		name: testCase.name,
 		note: testCase.note,
 		template: built.template,
-		variableValues: testCase.variableValues,
+		variableValues: resolved.values,
 		systemPrompt: built.systemPrompt,
 		userMessage: built.userMessage,
 		originalExchange: testCase.originalExchange,
 		status: 'waiting'
 	};
+	return { ok: true, row };
+}
+
+// Refuses the whole run and names every test case that has a problem.
+function prepareResults(prompt: Prompt, cases: TestCase[], request: RunRequest): ResultRow[] {
+	if (!usesTestCase(prompt)) {
+		const message = "This prompt doesn't use anything from the test cases.";
+		throw new Refused({ status: 'invalid', message });
+	}
+	const additionsById = new Map(request.testCases.map(({ id, additions }) => [id, additions]));
+	const prepared = cases.map((testCase, position) => {
+		const additions = additionsById.get(testCase.id) ?? {};
+		return prepareResult({ prompt, testCase, additions, position });
+	});
+	const problems = prepared.flatMap((result, index) =>
+		result.ok ? [] : [{ name: cases[index].name, message: result.message }]
+	);
+	if (problems.length > 0) {
+		throw new Refused({ status: 'invalid', message: describeProblems(problems) });
+	}
+	return prepared.flatMap((result) => (result.ok ? [result.row] : []));
 }
 
 async function copyIntoRun(tx: Transaction, input: StartInput): Promise<StartedRun> {
@@ -137,7 +164,7 @@ async function copyIntoRun(tx: Transaction, input: StartInput): Promise<StartedR
 	const changes = findChanges(request, { prompt, testCases: cases });
 	if (changes) throw new Refused({ status: 'changed', changes });
 
-	const rows = cases.map((testCase, position) => toResultRow({ prompt, testCase, position }));
+	const rows = prepareResults(prompt, cases, request);
 	const [run] = await tx
 		.insert(runs)
 		.values(toRunRow({ userId, request, dataset, prompt }))
@@ -208,21 +235,33 @@ export async function startNextResult(runId: string): Promise<NextResult | null>
 			.orderBy(asc(runResults.position))
 			.limit(1);
 		if (!next) return null;
+		await tx.update(runResults).set({ status: 'running' }).where(eq(runResults.id, next.id));
+		return next;
+	});
+}
+
+// Called just before the request. False means that the run has ended, so nothing must be sent.
+export async function markSent({
+	runId,
+	resultId
+}: {
+	runId: string;
+	resultId: string;
+}): Promise<boolean> {
+	return db.transaction(async (tx) => {
+		if (!(await lockActiveRun(tx, runId))) return false;
 		await tx
 			.update(runResults)
-			.set({ status: 'running', startedAt: new Date() })
-			.where(eq(runResults.id, next.id));
-		return next;
+			.set({ startedAt: new Date() })
+			.where(and(eq(runResults.id, resultId), eq(runResults.runId, runId)));
+		return true;
 	});
 }
 
 function toOutcomeRow(outcome: SavableOutcome): Partial<typeof runResults.$inferInsert> {
 	if (outcome.status === 'done') return outcome;
-	const { status, cause, message, totalLatencyMs, isNotSent } = outcome;
-	const row = { status, errorCause: cause, errorMessage: message, totalLatencyMs };
-	// The start time was set when the result was picked up. Without a request there is none, and no
-	// time to report.
-	return isNotSent ? { ...row, startedAt: null, totalLatencyMs: null } : row;
+	const { status, cause, message, totalLatencyMs } = outcome;
+	return { status, errorCause: cause, errorMessage: message, totalLatencyMs };
 }
 
 // False means that the run has ended, so nothing was saved.

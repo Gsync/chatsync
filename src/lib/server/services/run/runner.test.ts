@@ -5,6 +5,7 @@ import { cancelRunsOf, startRun, stopRun } from './runner';
 const store = vi.hoisted(() => ({
 	createRun: vi.fn(),
 	startNextResult: vi.fn(),
+	markSent: vi.fn(),
 	saveOutcome: vi.fn(),
 	finishRun: vi.fn(),
 	stopOwnRun: vi.fn()
@@ -113,6 +114,19 @@ it('cancels the request when the user stops the run', async () => {
 	expect(signals()[0].aborted).toBe(true);
 	expect(store.saveOutcome).not.toHaveBeenCalled();
 	expect(generateReply).toHaveBeenCalledOnce();
+});
+
+it('saves nothing when the run was stopped before the request was sent', async () => {
+	prepareRun('r1');
+	store.markSent.mockResolvedValue(false);
+	generateReply.mockImplementation(async ({ onSend }: ReplyRequest) =>
+		(await onSend()) ? DONE : { status: 'canceled' }
+	);
+	await start();
+
+	await vi.waitFor(() => expect(store.finishRun).toHaveBeenCalled());
+	expect(store.markSent).toHaveBeenCalledExactlyOnceWith({ runId: 'r1', resultId: 'r1-0' });
+	expect(store.saveOutcome).not.toHaveBeenCalled();
 });
 
 it('sends nothing more when the run ended before a reply was saved', async () => {

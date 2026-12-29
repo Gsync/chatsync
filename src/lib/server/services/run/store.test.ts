@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRun, getResult } from './store';
+import type { Additions } from '$lib/utils/testCaseInputs';
+import { createRun, getResult, markSent, startNextResult } from './store';
 
 const { answers, written, outcome } = vi.hoisted(() => ({
 	answers: [] as unknown[][],
@@ -95,15 +96,19 @@ function prepare({
 	answers.push(dataset, prompt, cases, run);
 }
 
-function start() {
+function start(additions: Record<string, Additions> = {}) {
 	const version = (id: string) => ({ id, updatedAt: SAVED_AT.toISOString() });
+	const sent = (id: string) => ({
+		...version(id),
+		...(additions[id] && { additions: additions[id] })
+	});
 	const request = {
 		datasetId: DATASET_ID,
 		prompt: version(PROMPT_ID),
 		modelId: 'deepseek:chat',
 		modelName: 'DeepSeek Chat',
 		temperature: 0.7,
-		testCases: [version(OLDER_ID), version(NEWER_ID)]
+		testCases: [sent(OLDER_ID), sent(NEWER_ID)]
 	};
 	return createRun({ userId: 'u1', request });
 }
@@ -205,6 +210,52 @@ describe('starting a run', () => {
 		});
 
 		expect(await start()).toMatchObject({ status: 'invalid' });
+		expect(written).toEqual([]);
+	});
+
+	it('saves added values under the names that were used', async () => {
+		prepare({ prompt: [{ ...PROMPT, userMessage: '{{cv}} for {{job}}' }] });
+		const cv = { source: 'resume' };
+		await start({
+			[NEWER_ID]: { cv, job: { text: 'PM' } },
+			[OLDER_ID]: { cv, job: { text: 'Nurse' } }
+		});
+
+		expect(written[1]).toMatchObject([
+			{
+				template: '{{cv}} for {{job}}',
+				variableValues: { resume: 'Resume 3', unused: 'x', cv: 'Resume 3', job: 'PM' },
+				userMessage: 'Resume 3 for PM'
+			},
+			{ userMessage: 'Resume 4 for Nurse' }
+		]);
+	});
+
+	it('names every test case that lacks a value', async () => {
+		prepare({ prompt: [{ ...PROMPT, userMessage: '{{job}}' }] });
+		const result = await start();
+		expect(result).toMatchObject({ status: 'invalid' });
+		expect(result).toHaveProperty('message', expect.stringMatching(/"Case 3".*"Case 4"/));
+		expect(written).toEqual([]);
+	});
+});
+
+describe('sending', () => {
+	const ids = { runId: 'r1', resultId: 'x' };
+
+	it('has no sent time when a result is only picked up', async () => {
+		answers.push([{ id: 'r1' }], [{ id: 'x', systemPrompt: '', userMessage: 'Hi' }]);
+		await startNextResult('r1');
+		expect(written).toEqual([{ status: 'running' }]);
+	});
+
+	it('records the time only while the run is active', async () => {
+		answers.push([{ id: 'r1' }]);
+		expect(await markSent(ids)).toBe(true);
+		expect(written).toEqual([{ startedAt: expect.any(Date) }]);
+
+		answers.length = written.length = 0;
+		expect(await markSent(ids)).toBe(false);
 		expect(written).toEqual([]);
 	});
 });

@@ -17,6 +17,7 @@
 		refreshRunSetup,
 		selectTestCases,
 		setTicked,
+		toSentTestCases,
 		toVersion,
 		type ActiveRun,
 		type RunOptions,
@@ -155,7 +156,7 @@
 	}
 
 	async function start() {
-		if (isStarting || !setup || missing || !prompt || !model || options?.activeRun) return;
+		if (isStarting || !options || !setup || missing || !prompt || !model || activeRun) return;
 		isStarting = true;
 		error = null;
 		setup = { ...setup, notice: [] };
@@ -165,7 +166,7 @@
 			modelId: model.id,
 			modelName: model.name,
 			temperature: setup.temperature,
-			testCases: selection.chosen.map(toVersion)
+			testCases: toSentTestCases(setup, options)
 		});
 		if (result.ok) {
 			const params = { projectId: project.id, runId: result.data.id };

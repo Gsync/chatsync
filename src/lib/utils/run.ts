@@ -1,7 +1,13 @@
 import type { TestCaseSummary } from '$lib/types/database';
 import { isTemperatureValid, TEMPERATURE_INVALID } from './chatSettings';
-import type { TestCaseInputs } from './testCaseInputs';
-import { findVariables, parseUserMessage } from './variables';
+import {
+	mergeValues,
+	parseAdditions,
+	type Additions,
+	type TestCaseInputs,
+	type ValuesResult
+} from './testCaseInputs';
+import { findMissingValues, findVariables, parseUserMessage } from './variables';
 
 export type RunStatus = 'running' | 'completed' | 'stopped' | 'failed' | 'interrupted';
 export type ResultStatus = 'waiting' | 'running' | 'done' | 'error' | 'not_run';
@@ -20,6 +26,9 @@ export type ReplyMark = 'cut' | 'blocked' | 'empty';
 
 export const RUN_MISSING = "This run doesn't exist.";
 export const MESSAGE_NEEDED = 'Add a message or choose a prompt with variables.';
+const MAX_ADDED_LENGTH = 200_000;
+export const ADDED_TEXT_TOO_LONG =
+	'Use 200,000 characters or fewer for all values typed for this run.';
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
 	running: 'Running',
 	completed: 'Completed',
@@ -91,6 +100,19 @@ export function fitsPrompt(prompt: PromptTexts, testCase: FitDetails): boolean {
 	return findMissingNames(prompt, testCase).length === 0;
 }
 
+// Adds only what the chosen message lacks, so a saved value is never replaced for one run.
+export function resolveAdditions(
+	prompt: PromptTexts,
+	testCase: TestCaseInputs,
+	additions: Additions
+): ValuesResult {
+	const template = prompt.userMessage || testCase.template || '';
+	const missing = new Set(findMissingValues({ template, values: testCase.variableValues }));
+	const unneeded = Object.keys(additions).find((name) => !missing.has(name));
+	if (unneeded) return { ok: false, message: `The value added for ${unneeded} isn't needed` };
+	return mergeValues(testCase.variableValues, additions);
+}
+
 // Used by the preview and by the server, so both have the same text.
 export function buildRequest(prompt: PromptTexts, testCase: TestCaseInputs): BuiltRequest {
 	const { systemPrompt } = prompt;
@@ -105,6 +127,18 @@ export function buildRequest(prompt: PromptTexts, testCase: TestCaseInputs): Bui
 	return { ok: true, systemPrompt, template, userMessage: message.content };
 }
 
+const MAX_NAMED = 5;
+
+export function describeProblems(problems: { name: string; message: string }[]): string {
+	const named = problems
+		.slice(0, MAX_NAMED)
+		.map(({ name, message }) => `"${name}": ${message.replace(/\.$/, '')}.`);
+	const rest = problems.length - named.length;
+	const others = rest === 1 ? '1 more test case' : `${rest} more test cases`;
+	const unnamed = rest > 0 ? [`${others} can't be run.`] : [];
+	return ['Nothing was sent.', ...named, ...unnamed].join(' ');
+}
+
 export function getReplyMark(reply: {
 	finishReason: string | null;
 	isEmpty: boolean;
@@ -115,13 +149,14 @@ export function getReplyMark(reply: {
 }
 
 export type VersionedId = { id: string; updatedAt: string };
+export type SentTestCase = VersionedId & { additions?: Additions };
 export type RunRequest = {
 	datasetId: string;
 	prompt: VersionedId;
 	modelId: string;
 	modelName: string;
 	temperature: number | null;
-	testCases: VersionedId[];
+	testCases: SentTestCase[];
 };
 export type RunRequestResult = { ok: true; request: RunRequest } | { ok: false; message: string };
 export type RunChanges = {
@@ -136,10 +171,27 @@ function parseVersionedId(value: unknown): VersionedId | null {
 	return Number.isNaN(Date.parse(updatedAt)) ? null : { id, updatedAt };
 }
 
+function parseSentTestCase(value: unknown): SentTestCase | null {
+	const version = parseVersionedId(value);
+	if (!version) return null;
+	const { additions: input } = value as { additions?: unknown };
+	if (input === undefined) return version;
+	const additions = parseAdditions(input);
+	return additions && { ...version, additions };
+}
+
+// Matches don't count, because only their names are sent.
+export function isAddedTextTooLong(testCases: SentTestCase[]): boolean {
+	const texts = testCases
+		.flatMap(({ additions = {} }) => Object.values(additions))
+		.map((addition) => ('text' in addition ? addition.text.length : 0));
+	return texts.reduce((total, length) => total + length, 0) > MAX_ADDED_LENGTH;
+}
+
 export function parseRunRequest(input: Record<string, unknown>): RunRequestResult {
 	const { datasetId, modelId, modelName, temperature = null } = input;
 	const prompt = parseVersionedId(input.prompt);
-	const testCases = Array.isArray(input.testCases) ? input.testCases.map(parseVersionedId) : [];
+	const testCases = Array.isArray(input.testCases) ? input.testCases.map(parseSentTestCase) : [];
 	const known = testCases.filter((testCase) => testCase !== null);
 
 	if (typeof datasetId !== 'string' || !prompt) return { ok: false, message: 'Choose a prompt.' };
@@ -156,6 +208,7 @@ export function parseRunRequest(input: Record<string, unknown>): RunRequestResul
 	if (uniqueCount === 0 || uniqueCount !== testCases.length) {
 		return { ok: false, message: 'Choose at least one test case.' };
 	}
+	if (isAddedTextTooLong(known)) return { ok: false, message: ADDED_TEXT_TOO_LONG };
 	const request = { datasetId, prompt, modelId, modelName, temperature, testCases: known };
 	return { ok: true, request };
 }

@@ -23,6 +23,8 @@
 
 {#if result.status === 'waiting'}
 	<p class={WAITING}>Waiting for its turn.</p>
+{:else if result.status === 'running' && !result.startedAt}
+	<p class={WAITING}>Getting the model ready.</p>
 {:else if result.status === 'running'}
 	<p class={WAITING}>The model is replying. The reply appears here when it is complete.</p>
 {:else if result.status === 'not_run' && result.startedAt}

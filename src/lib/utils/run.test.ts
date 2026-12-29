@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	ADDED_TEXT_TOO_LONG,
 	buildRequest,
+	describeProblems,
 	describeRunEnd,
 	findChanges,
 	findMissingNames,
@@ -9,6 +11,7 @@ import {
 	getReplyMark,
 	MESSAGE_NEEDED,
 	parseRunRequest,
+	resolveAdditions,
 	usesTestCase
 } from './run';
 
@@ -104,6 +107,27 @@ describe('building a request', () => {
 	});
 });
 
+describe('values added for one run', () => {
+	const testCase = { plainText: null, template: 'Look at {{cv}}', variableValues: { cv: 'Priya' } };
+	const prompt = { systemPrompt: '', userMessage: '{{resume}} for {{job}}' };
+
+	it('fills in a match and a typed value, and keeps the others', () => {
+		const additions = { resume: { source: 'cv' }, job: { text: 'PM' } };
+		expect(resolveAdditions(prompt, testCase, additions)).toEqual({
+			ok: true,
+			values: { cv: 'Priya', resume: 'Priya', job: 'PM' }
+		});
+	});
+
+	it.each([
+		['a value that is not missing', { cv: { text: 'Other' } }],
+		['a name that nothing uses', { other: { text: 'x' } }],
+		['a source that is gone', { resume: { source: 'old' } }]
+	])('refuses %s', (_, additions) => {
+		expect(resolveAdditions(prompt, testCase, additions).ok).toBe(false);
+	});
+});
+
 it.each([
 	['stop', false, null],
 	['length', false, 'cut'],
@@ -143,6 +167,29 @@ describe('a run request', () => {
 		expect(parseRunRequest({ ...body, ...change }).ok).toBe(false);
 	});
 
+	const withAdditions = (additions: unknown) => ({
+		testCases: [{ ...body.testCases[0], additions }, body.testCases[1]]
+	});
+
+	it('takes added values', () => {
+		const change = withAdditions({ resume: { source: 'cv' }, job: { text: 'PM' } });
+		expect(parseRunRequest({ ...body, ...change })).toEqual({
+			ok: true,
+			request: { ...body, ...change }
+		});
+	});
+
+	it('accepts 200,000 typed characters in all, but not one more', () => {
+		const parse = (length: number) =>
+			parseRunRequest({ ...body, ...withAdditions({ job: { text: '語'.repeat(length) } }) });
+		expect(parse(200_000).ok).toBe(true);
+		expect(parse(200_001)).toEqual({ ok: false, message: ADDED_TEXT_TOO_LONG });
+	});
+
+	it('refuses added values that it cannot read', () => {
+		expect(parseRunRequest({ ...body, ...withAdditions({ job: 'PM' }) }).ok).toBe(false);
+	});
+
 	it('finds what changed since the dialog loaded', () => {
 		const prompt = { id: 'p1', updatedAt: new Date(DATE) };
 		const testCases = body.testCases.map(({ id }) => ({ id, updatedAt: new Date(DATE) }));
@@ -155,6 +202,12 @@ describe('a run request', () => {
 			deletedIds: ['t2']
 		});
 	});
+});
+
+it('names up to five test cases with a problem', () => {
+	const problems = Array.from({ length: 7 }, (_, i) => ({ name: `Case ${i}`, message: 'No' }));
+	expect(describeProblems(problems.slice(0, 1))).toBe('Nothing was sent. "Case 0": No.');
+	expect(describeProblems(problems)).toMatch(/"Case 4": No\. 2 more test cases can't be run\.$/);
 });
 
 it.each([
