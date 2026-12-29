@@ -6,7 +6,13 @@ import {
 	isTextTooLong,
 	type ChatSettings
 } from './chatSettings';
-import { matchPrompt, type OpenedScenario, type Scenario, type ScenarioSource } from './scenario';
+import {
+	selectPrompt,
+	type OpenedScenario,
+	type OpenedTestCase,
+	type Scenario,
+	type ScenarioSource
+} from './scenario';
 import {
 	fillVariables,
 	findMissingValues,
@@ -35,7 +41,8 @@ export type ChatSetup = {
 	values: VariableValues;
 	// "Send as plain text" is on for this message.
 	isPlainText: boolean;
-	// The variables that had no value when the user last tried to send.
+	// The variables that had no value when the user last tried to send, or when a prompt or test case
+	// was filled in.
 	missing: string[];
 	// The test case the setup was filled in from, while the line above the message box names it.
 	source: ScenarioSource | null;
@@ -124,6 +131,43 @@ export function markMissing(setup: ChatSetup): ChatSetup {
 	return { ...setup, missing: findMissingValues({ template, values }) };
 }
 
+// Values without a field, which can be copied into an empty one.
+export function getUnusedNames(setup: ChatSetup): string[] {
+	const shown = getFieldNames(setup);
+	return Object.keys(setup.values).filter(
+		(name) => !shown.includes(name) && getValue(setup.values, name).trim() !== ''
+	);
+}
+
+export function copyValue(setup: ChatSetup, { from, to }: { from: string; to: string }): ChatSetup {
+	return setValue(setup, to, getValue(setup.values, from));
+}
+
+export function getChangedValues(setup: ChatSetup): Record<string, { text: string }> {
+	const testCase = setup.source?.testCase;
+	if (!testCase) return {};
+	const changed = getFieldNames(setup)
+		.map((name) => ({ name, text: getValue(setup.values, name) }))
+		.filter(({ name, text }) => text.trim() !== '' && text !== getValue(testCase.values, name));
+	return Object.fromEntries(changed.map(({ name, text }) => [name, { text }]));
+}
+
+// The user can have opened something else before the save finished. The saved values replace the
+// older ones, which then count as the user's own. After a send, filledIn is empty and stays so.
+export function takeSavedValues(setup: ChatSetup, testCase: OpenedTestCase): ChatSetup {
+	const { source } = setup;
+	if (source?.testCase?.id !== testCase.id) return setup;
+	const update = <T extends FilledTemplate>(filled: T): T => ({
+		...filled,
+		values: { ...filled.values, ...testCase.values }
+	});
+	const { scenario, filledIn } = source;
+	return {
+		...setup,
+		source: { ...source, testCase, scenario: update(scenario), filledIn: filledIn.map(update) }
+	};
+}
+
 // The template is trimmed, not the final text, so a value at the end keeps its spacing.
 export function composeMessage(setup: ChatSetup): OutgoingMessage {
 	const template = setup.message.trim();
@@ -146,7 +190,7 @@ export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 	const { source, filled } = setup;
 	// A test case's message stays unless the prompt has its own.
 	const keepsMessage = userMessage === '' && (source !== null || !isMessageUntouched(setup));
-	return {
+	const next: ChatSetup = {
 		...setup,
 		systemPrompt,
 		message: keepsMessage ? setup.message : userMessage,
@@ -155,19 +199,21 @@ export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 			systemPrompt,
 			userMessage: source && keepsMessage ? filled.userMessage : userMessage
 		},
-		isPlainText: false,
+		isPlainText: keepsMessage && setup.isPlainText,
 		missing: [],
 		source: source && { ...source, promptNote: null }
 	};
+	return source ? markMissing(next) : next;
 }
 
-export function openScenarioSetup({ scenario, label, prompts }: OpenedScenario): ChatSetup {
-	const { systemPrompt, template, values, temperature } = scenario;
-	const { selected, note } = matchPrompt(prompts, scenario);
-	return {
+export function openScenarioSetup(opened: OpenedScenario): ChatSetup {
+	const { scenario, label, testCase, reference } = opened;
+	const { systemPrompt, template, isPlainText, values, temperature } = scenario;
+	const { selected, note } = selectPrompt(opened);
+	const next: ChatSetup = {
 		...NEW_SETUP,
 		systemPrompt,
-		message: template,
+		isPlainText,
 		temperature,
 		selected,
 		filled: { systemPrompt, userMessage: template },
@@ -178,9 +224,12 @@ export function openScenarioSetup({ scenario, label, prompts }: OpenedScenario):
 			promptNote: note,
 			hasChosenModel: false,
 			hasSent: false,
-			filledIn: [{ template, values }]
+			filledIn: [{ template, values }],
+			testCase,
+			reference
 		}
 	};
+	return markMissing(withMessage(next, template));
 }
 
 export function openingLosesText(setup: ChatSetup, next: Scenario): boolean {
@@ -348,8 +397,10 @@ export function takeSavedPrompt(
 		!hasStarted && message !== '' && isFilledIn && (!source || prompt.userMessage !== '');
 	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
 	if (!takesMessage && !isMessageSaved) return next;
+	// A new template turns variables on. The user's own text keeps its mode.
+	const isPlainText = next.isPlainText && message === prompt.userMessage;
 	return {
-		...withMessage(next, prompt.userMessage),
+		...withMessage({ ...next, isPlainText }, prompt.userMessage),
 		filled: { ...next.filled, userMessage: prompt.userMessage }
 	};
 }

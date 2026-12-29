@@ -1,11 +1,14 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import Play from '@lucide/svelte/icons/play';
+	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { focusPlayground } from '$lib/components/feature/Chat/focusPlayground';
+	import RunDialog from '$lib/components/feature/Runs/RunDialog.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
@@ -22,11 +25,22 @@
 		removeTestCase
 	} from '$lib/state/datasets.svelte';
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
-	import type { Project, TestCase, TestCaseSummary } from '$lib/types/database';
+	import type { OriginalExchange, Project, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
-	import EditTestCaseDialog from './EditTestCaseDialog.svelte';
+	import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+	import { RUNS_KEEP_COPIES } from '$lib/utils/dataset';
+	import type { ReferenceReply } from '$lib/utils/scenario';
+	import { getBlocksText } from '$lib/utils/testCaseInputs';
+	import TestCaseDialog from './TestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
 
+	// For a test case made by hand, which has no original exchange.
+	const NEW_CHAT_SETTINGS = {
+		systemPrompt: DEFAULT_SYSTEM_PROMPT,
+		temperature: null,
+		modelId: null,
+		modelName: null
+	};
 	const HEADING =
 		'sticky top-0 z-10 bg-canvas px-3 pt-6 pb-2 font-normal shadow-[inset_0_-1px_0_var(--color-line-subtle)]';
 	// Above the name's button, which covers the row.
@@ -45,12 +59,15 @@
 	let openTestCase = $derived(testCases.find(({ id }) => id === openId));
 	let isCovering = $derived(openTestCase !== undefined && !isWide.current);
 	let rowButton: HTMLElement | undefined;
-	let editing = $state.raw<TestCaseSummary | null>(null);
+	// Without a test case, the dialog adds one.
+	let dialogTarget = $state.raw<{ testCase: TestCaseSummary | null } | null>(null);
+	let addButton: HTMLElement | undefined;
 	let deleting = $state.raw<TestCaseSummary | null>(null);
 	let deleteError = $state<string | null>(null);
 	let isDeleteRunning = $state(false);
+	let isRunDialogOpen = $state(false);
 	let mainElement = $state<HTMLElement>();
-	// Set when the button that opened a dialog is gone, because its test case is.
+	// Set when the button that opened a dialog is gone, such as the one of a deleted test case.
 	let returnFocusTo = $state<HTMLElement>();
 
 	let parent = $derived({
@@ -83,30 +100,56 @@
 		focusPlayground();
 	}
 
+	// With its own inputs, because the test case's can have changed since.
+	function toReference(original: OriginalExchange): ReferenceReply {
+		return {
+			title: 'Original reply',
+			modelName: original.modelName,
+			reply: getBlocksText(original.reply),
+			isCut: original.finishReason === 'length',
+			inputs: original
+		};
+	}
+
 	// The names come from the lists, so an edit made here shows in the Playground.
 	function openInPlayground(testCase: TestCase, button: HTMLElement) {
+		const { id, plainText, template, variableValues, originalExchange } = testCase;
 		if (!dataset || !openTestCase) return;
-		const { systemPrompt, template, variableValues, temperature, modelId, modelName } = testCase;
+		const { systemPrompt, temperature, modelId, modelName } = originalExchange ?? NEW_CHAT_SETTINGS;
 		requestScenario(
 			{
 				scenario: {
 					systemPrompt,
-					template,
+					template: template ?? plainText ?? '',
+					isPlainText: plainText !== null,
 					values: variableValues,
 					temperature,
 					modelId,
 					modelName
 				},
 				label: { name: openTestCase.name, datasetName: dataset.name },
-				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null
+				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null,
+				testCase: {
+					id,
+					datasetId,
+					updatedAt: new Date(testCase.updatedAt).toISOString(),
+					values: variableValues
+				},
+				reference: originalExchange ? toReference(originalExchange) : undefined
 			},
 			{ onStart: showPlayground, focusOnCancel: button }
 		);
 	}
 
+	// The empty page has a second button, which is gone after the first test case is added.
+	function askToAdd() {
+		returnFocusTo = addButton;
+		dialogTarget = { testCase: null };
+	}
+
 	function askToEdit(testCase: TestCaseSummary) {
 		returnFocusTo = undefined;
-		editing = testCase;
+		dialogTarget = { testCase };
 	}
 
 	function askToDelete(testCase: TestCaseSummary) {
@@ -227,7 +270,30 @@
 	class="flex h-full min-w-0 flex-1 flex-col bg-canvas focus:outline-none"
 >
 	{#if dataset}
-		<PageHeader projectName={project.name} title={dataset.name} {parent} />
+		<PageHeader projectName={project.name} title={dataset.name} {parent}>
+			{#if status === 'ready'}
+				<Button
+					variant="secondary"
+					class="flex h-11 items-center gap-2 md:h-10"
+					onclick={askToAdd}
+					{@attach (button: HTMLElement) => {
+						addButton = button;
+					}}
+				>
+					<Plus class="h-4 w-4" aria-hidden="true" />
+					Add Test Case
+				</Button>
+				{#if testCases.length > 0}
+					<Button
+						class="flex h-11 items-center gap-2 md:h-10"
+						onclick={() => (isRunDialogOpen = true)}
+					>
+						<Play class="h-4 w-4" aria-hidden="true" />
+						Run
+					</Button>
+				{/if}
+			{/if}
+		</PageHeader>
 	{:else if datasetsStatus === 'ready'}
 		<PageHeader projectName={project.name} title="Not found" {parent} />
 	{:else}
@@ -256,7 +322,10 @@
 			{:else if status === 'failed'}
 				{@render loadFailed("Couldn't load test cases.", () => loadTestCases(datasetId))}
 			{:else if testCases.length === 0}
-				<p class="pt-[20dvh] text-center text-sm text-fg-muted">No test cases in this dataset.</p>
+				<div class="flex flex-col items-center gap-3 pt-[20dvh] text-center text-sm">
+					<p class="text-fg-muted">No test cases in this dataset.</p>
+					<Button variant="secondary" class="h-11 md:h-9" onclick={askToAdd}>Add Test Case</Button>
+				</div>
 			{:else}
 				{@render table()}
 			{/if}
@@ -274,17 +343,23 @@
 	</div>
 </main>
 
-<EditTestCaseDialog
-	testCase={editing}
+{#if dataset}
+	<RunDialog {project} {dataset} open={isRunDialogOpen} onClose={() => (isRunDialogOpen = false)} />
+{/if}
+
+<TestCaseDialog
+	projectId={project.id}
+	{datasetId}
+	target={dialogTarget}
 	{returnFocusTo}
-	onClose={() => (editing = null)}
+	onClose={() => (dialogTarget = null)}
 	onMissing={() => (returnFocusTo = mainElement)}
 />
 
 <ConfirmDialog
 	open={deleting !== null}
 	title="Delete test case"
-	message={deleting ? `"${deleting.name}" will be permanently deleted.` : ''}
+	message={deleting ? `"${deleting.name}" will be permanently deleted. ${RUNS_KEEP_COPIES}` : ''}
 	error={deleteError}
 	busy={isDeleteRunning}
 	{returnFocusTo}

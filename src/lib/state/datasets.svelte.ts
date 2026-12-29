@@ -1,17 +1,28 @@
 import {
+	createDataset as sendNewDataset,
+	createTestCase as sendNewTestCase,
 	deleteDataset as sendDelete,
 	deleteTestCase as sendTestCaseDelete,
 	listDatasets,
 	listTestCases,
 	renameDataset as sendRename,
 	saveTestCase as sendTestCase,
+	saveTestCaseValues as sendTestCaseValues,
 	updateTestCase as sendTestCaseUpdate
 } from '$lib/services/datasets';
 import type { Dataset, DatasetSummary, SavedTestCase, TestCaseSummary } from '$lib/types/database';
 import type { ApiResult } from '$lib/utils/apiClient';
-import { getErrorField, type TestCaseDetails, type TestCaseRequest } from '$lib/utils/dataset';
+import {
+	getErrorField,
+	isOutOfDate,
+	type NewTestCase,
+	type TestCaseEdit,
+	type TestCaseRequest
+} from '$lib/utils/dataset';
+import type { Additions } from '$lib/utils/testCaseInputs';
 
 export type LoadStatus = 'loading' | 'ready' | 'failed';
+type TestCaseRef = Pick<TestCaseSummary, 'id' | 'datasetId'>;
 
 // The dataset changed last comes first.
 let datasets = $state.raw<DatasetSummary[]>([]);
@@ -113,6 +124,12 @@ export async function saveTestCase(input: {
 	return result;
 }
 
+export async function createDataset(projectId: string, name: string): Promise<ApiResult<Dataset>> {
+	const result = await sendNewDataset(projectId, name);
+	if (result.ok) moveToFront(result.data, 0);
+	return result;
+}
+
 export async function renameDataset(dataset: Dataset, name: string): Promise<ApiResult<Dataset>> {
 	const result = await sendRename(dataset.id, name);
 	if (result.ok) moveToFront(result.data, 0);
@@ -139,9 +156,13 @@ function setTestCaseCount(datasetId: string, testCaseCount: number): void {
 export async function loadTestCases(datasetId: string): Promise<void> {
 	const request = Symbol();
 	latestTestCasesRequest = request;
+	// As in loadDatasets(), a list that is already shown stays while it reloads.
+	const isReload = datasetId === openDatasetId && testCasesStatus === 'ready';
 	openDatasetId = datasetId;
-	testCases = [];
-	testCasesStatus = 'loading';
+	if (!isReload) {
+		testCases = [];
+		testCasesStatus = 'loading';
+	}
 
 	const result = await listTestCases(datasetId);
 	if (latestTestCasesRequest !== request) return;
@@ -152,7 +173,7 @@ export async function loadTestCases(datasetId: string): Promise<void> {
 		setTestCaseCount(datasetId, result.data.length);
 		return;
 	}
-	testCasesStatus = 'failed';
+	if (!isReload) testCasesStatus = 'failed';
 	// The dataset was deleted elsewhere.
 	if (result.error.status === 404) {
 		datasets = datasets.filter(({ id }) => id !== datasetId);
@@ -183,26 +204,59 @@ function dropTestCase(target: TestCaseSummary): void {
 
 // Nothing changed in this tab, so the dataset keeps its date and place. The edit dialog stays open,
 // so the user can try again after the test case has left the list.
-function dropMissingTestCase({ id, datasetId }: TestCaseSummary): void {
+function dropMissingTestCase({ id, datasetId }: TestCaseRef): void {
 	if (!testCases.some((testCase) => testCase.id === id)) return;
 	changeTestCases(datasetId, (list) => list.filter((testCase) => testCase.id !== id));
 	setTestCaseCount(datasetId, testCases.length);
 }
 
-export async function editTestCase(
-	target: TestCaseSummary,
-	values: TestCaseDetails
-): Promise<ApiResult<TestCaseSummary>> {
-	const result = await sendTestCaseUpdate(target.id, values);
+export async function addTestCase(input: {
+	projectId: string;
+	datasetId: string;
+	values: NewTestCase;
+}): Promise<ApiResult<SavedTestCase>> {
+	const { projectId, datasetId, values } = input;
+	const result = await sendNewTestCase(datasetId, values);
+	if (result.ok) {
+		const { testCase, dataset } = result.data;
+		changeTestCases(datasetId, (list) => [testCase, ...list]);
+		moveToFront(dataset, 1);
+	} else if (result.error.status === 404) {
+		dropMissingDataset(projectId, datasetId);
+	}
+	return result;
+}
+
+function applyEdit(target: TestCaseRef, result: ApiResult<TestCaseSummary>): void {
+	const { datasetId } = target;
 	if (result.ok) {
 		const saved = result.data;
-		changeTestCases(target.datasetId, (list) =>
+		changeTestCases(datasetId, (list) =>
 			list.map((testCase) => (testCase.id === saved.id ? saved : testCase))
 		);
-		touchDataset(target.datasetId, saved.updatedAt, 0);
-	} else if (result.error.status === 404) {
-		dropMissingTestCase(target);
+		touchDataset(datasetId, saved.updatedAt, 0);
+		return;
 	}
+	const { status, details } = result.error;
+	if (status === 404) dropMissingTestCase(target);
+	if (isOutOfDate(details) && datasetId === openDatasetId) loadTestCases(datasetId);
+}
+
+export async function editTestCase(
+	target: TestCaseSummary,
+	edit: TestCaseEdit
+): Promise<ApiResult<TestCaseSummary>> {
+	const result = await sendTestCaseUpdate(target.id, edit);
+	applyEdit(target, result);
+	return result;
+}
+
+export async function saveTestCaseValues(
+	target: TestCaseRef,
+	edit: { updatedAt: string; values: Additions }
+): Promise<ApiResult<TestCaseSummary>> {
+	const result = await sendTestCaseValues(target.id, edit);
+	applyEdit(target, result);
 	return result;
 }
 

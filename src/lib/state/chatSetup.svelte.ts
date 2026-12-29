@@ -1,4 +1,6 @@
+import { saveTestCaseValues } from '$lib/state/datasets.svelte';
 import type { Prompt } from '$lib/types/database';
+import type { ApiClientError } from '$lib/utils/apiClient';
 import { cleanText, type ChatSettings } from '$lib/utils/chatSettings';
 import {
 	canClear,
@@ -6,10 +8,13 @@ import {
 	clearSetup,
 	composeMessage,
 	continueSetup,
+	copyValue,
 	describeSetup,
 	findInvalidField,
 	forgetPrompt,
+	getChangedValues,
 	getFieldNames,
+	getUnusedNames,
 	isEdited,
 	isMarkedMissing,
 	losesSystemPrompt,
@@ -25,6 +30,7 @@ import {
 	setValue,
 	startSetup,
 	takeSavedPrompt,
+	takeSavedValues,
 	takeSentMessage,
 	withMessage,
 	type ChatSetup,
@@ -32,6 +38,7 @@ import {
 	type RepeatedMessage,
 	type SetupField
 } from '$lib/utils/chatSetup';
+import { toVersion } from '$lib/utils/runSetup';
 import type { OpenedScenario, Scenario, ScenarioSource } from '$lib/utils/scenario';
 import { getValue } from '$lib/utils/variables';
 import { MediaQuery } from 'svelte/reactivity';
@@ -104,6 +111,37 @@ export function getVariableValue(name: string): string {
 
 export function setVariableValue(name: string, value: string): void {
 	setup = setValue(setup, name, value);
+}
+
+export function getUnusedValueNames(): string[] {
+	return getUnusedNames(setup);
+}
+
+export function reuseValue(from: string, to: string): void {
+	setup = copyValue(setup, { from, to });
+}
+
+export function getChangedValueNames(): string[] {
+	return Object.keys(getChangedValues(setup));
+}
+
+// Only these values. The message and its mode change only in the test case's edit form.
+export async function saveChangedValues(): Promise<ApiClientError | null> {
+	const testCase = setup.source?.testCase;
+	if (!testCase) return null;
+	const changed = getChangedValues(setup);
+	const result = await saveTestCaseValues(testCase, {
+		updatedAt: testCase.updatedAt,
+		values: changed
+	});
+	if (!result.ok) return result.error;
+	const texts = Object.entries(changed).map(([name, { text }]) => [name, text]);
+	setup = takeSavedValues(setup, {
+		...testCase,
+		updatedAt: toVersion(result.data).updatedAt,
+		values: { ...testCase.values, ...Object.fromEntries(texts) }
+	});
+	return null;
 }
 
 export function isValueMissing(name: string): boolean {

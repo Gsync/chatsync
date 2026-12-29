@@ -16,6 +16,16 @@ export function findVariables(template: string): string[] {
 	return [...new Set([...template.matchAll(VARIABLE)].map(([, name]) => name))];
 }
 
+// Text that looks like a variable but is sent as typed, such as "{{resume text}}".
+export function findInvalidVariables(template: string): string[] {
+	const inBraces = template.match(/\{\{[^{}\n]+\}\}/g) ?? [];
+	return [...new Set(inBraces)].filter((text) => findVariables(text).length === 0);
+}
+
+export function sortNames(names: string[]): string[] {
+	return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 // A variable can be called "constructor", which every object already has.
 export function getValue(values: VariableValues, name: string): string {
 	return Object.hasOwn(values, name) ? values[name] : '';
@@ -59,7 +69,11 @@ export function splitAtVariables(template: string): TemplatePart[] {
 
 // Repeating a variable can turn a small request into gigabytes. The models were sent the same text,
 // so a real message is far below this.
-const MAX_FILLED_LENGTH = 5_000_000;
+export const MAX_FILLED_LENGTH = 5_000_000;
+
+export function isFilledTooLong(filled: FilledTemplate): boolean {
+	return getFilledLength(filled) > MAX_FILLED_LENGTH;
+}
 
 export type UserMessageResult =
 	| { ok: true; content: string; filled?: FilledTemplate }
@@ -99,8 +113,6 @@ export function parseUserMessage(body: {
 	if (missing.length > 0) return { ok: false, message: `Missing value for ${missing[0]}` };
 
 	const filled = keepUsedValues({ template, values });
-	if (getFilledLength(filled) > MAX_FILLED_LENGTH) {
-		return { ok: false, message: 'The message is too long' };
-	}
+	if (isFilledTooLong(filled)) return { ok: false, message: 'The message is too long' };
 	return { ok: true, content: fillVariables(filled), filled };
 }

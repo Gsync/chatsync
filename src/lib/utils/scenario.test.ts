@@ -4,6 +4,7 @@ import {
 	getSourceNotes,
 	matchPrompt,
 	placeOriginalModel,
+	selectPrompt,
 	type Scenario,
 	type ScenarioSource
 } from './scenario';
@@ -11,6 +12,7 @@ import {
 const SCENARIO: Scenario = {
 	systemPrompt: 'Review',
 	template: 'Check {{cv}}',
+	isPlainText: false,
 	values: { cv: 'Priya' },
 	temperature: 0.2,
 	modelId: 'd',
@@ -81,4 +83,41 @@ it.each([
 	['no prompt matches either', { ...SOURCE, promptNote: 'none' as const }, ['a'], 2]
 ])('has the right number of notes when %s', (_, source, availableIds, count) => {
 	expect(getSourceNotes(source, availableIds)).toHaveLength(count);
+});
+
+const LITERAL: Scenario = { ...SCENARIO, isPlainText: true };
+const PLAIN = prompt('plain', 'Review', 'Hello');
+
+it('never matches plain text to a prompt with variables', () => {
+	expect(matchPrompt([BOTH], LITERAL)).toEqual({ selected: null, note: 'none' });
+	expect(matchPrompt([PLAIN], { ...LITERAL, template: 'Hello' }).selected).toBe(PLAIN);
+});
+
+const USED = { id: 'both', systemPrompt: BOTH.systemPrompt, userMessage: BOTH.userMessage };
+const label = { name: 'Career gap', datasetName: 'Resumes' };
+
+it.each([
+	['is unchanged', [BOTH], 'both', null],
+	[
+		'was edited, and another has its text',
+		[
+			{ ...BOTH, userMessage: 'New' },
+			{ ...BOTH, id: 'copy' }
+		],
+		undefined,
+		'changed'
+	],
+	['was deleted', [], undefined, 'changed'],
+	['is not known yet', null, undefined, null]
+])("selects a run's prompt only by its ID when it %s", (_, prompts, id, note) => {
+	const match = selectPrompt({ scenario: SCENARIO, label, prompts, usedPrompt: USED });
+	expect(match.selected?.id).toBe(id);
+	expect(match.note).toBe(note);
+});
+
+it('selects nothing for a test case made by hand', () => {
+	const scenario = { ...SCENARIO, modelId: null, modelName: null };
+	const match = selectPrompt({ scenario, label, prompts: [BOTH] });
+	expect(match).toEqual({ selected: null, note: null });
+	expect(getSourceNotes({ ...SOURCE, scenario }, ['a'])).toEqual([]);
 });

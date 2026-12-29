@@ -1,10 +1,15 @@
 import { deleteTestCase, getTestCase, updateTestCase } from '$lib/server/services/dataset';
 import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
-import { parseTestCaseDetails, TEST_CASE_NAME_TAKEN } from '$lib/utils/dataset';
+import {
+	findUnknownField,
+	INPUT_FIELDS,
+	parseTestCaseEdit,
+	TEST_CASE_CHANGED,
+	TEST_CASE_MISSING,
+	TEST_CASE_NAME_TAKEN
+} from '$lib/utils/dataset';
 import type { RequestHandler } from './$types';
-
-const TEST_CASE_MISSING = 'This test case no longer exists.';
 
 export const GET: RequestHandler = async ({ params, request, locals }) => {
 	const requestId = getRequestId({ request });
@@ -26,7 +31,14 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const headers = { 'x-request-id': requestId };
 	try {
 		const body = await request.json().catch(() => null);
-		const parsed = parseTestCaseDetails(body ?? {});
+		const unknownField =
+			findUnknownField(body, ['updatedAt', 'name', 'note', 'inputs']) ??
+			findUnknownField(body?.inputs, INPUT_FIELDS);
+		if (unknownField) {
+			const message = `Unknown field: ${unknownField}`;
+			return apiFail('BAD_REQUEST', message, { status: 400, headers, requestId });
+		}
+		const parsed = parseTestCaseEdit(body ?? {});
 		if (!parsed.ok) {
 			const [[field, message]] = Object.entries(parsed.errors);
 			return apiFail('BAD_REQUEST', message, {
@@ -40,10 +52,18 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		const result = await updateTestCase({
 			id: params.id,
 			userId: locals.user!.id,
-			values: parsed.values
+			edit: parsed.edit
 		});
 		if (result.status === 'not_found') {
 			return apiFail('NOT_FOUND', TEST_CASE_MISSING, { status: 404, headers, requestId });
+		}
+		if (result.status === 'changed') {
+			return apiFail('CONFLICT', TEST_CASE_CHANGED, {
+				status: 409,
+				headers,
+				requestId,
+				details: { reason: 'changed' }
+			});
 		}
 		if (result.status === 'name_taken') {
 			return apiFail('CONFLICT', TEST_CASE_NAME_TAKEN, {

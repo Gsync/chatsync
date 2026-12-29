@@ -7,13 +7,22 @@
 	interface Props {
 		open: boolean;
 		title: string;
+		size?: 'sm' | 'lg';
 		form: { isSaving: () => boolean; hasUnsavedChanges: () => boolean } | undefined;
 		onClose: () => void;
 		returnFocusTo?: HTMLElement;
 		children: Snippet<[requestClose: () => void]>;
 	}
 
-	let { open, title, form, onClose, returnFocusTo, children: content }: Props = $props();
+	let {
+		open,
+		title,
+		size = 'sm',
+		form,
+		onClose,
+		returnFocusTo,
+		children: content
+	}: Props = $props();
 
 	let confirmingDiscard = $state(false);
 
@@ -36,7 +45,7 @@
 	}
 </script>
 
-<Modal {open} {title} size="sm" onClose={requestClose} {returnFocusTo}>
+<Modal {open} {title} {size} onClose={requestClose} {returnFocusTo}>
 	{@render content(requestClose)}
 </Modal>
 

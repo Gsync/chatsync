@@ -244,10 +244,13 @@ function assignModel(paneId: PaneId, modelId: string): void {
 function placeScenarioModels(): void {
 	const source = getSource();
 	if (!modelsLoaded || !source || source.hasChosenModel || source.hasSent) return;
+	const { modelId } = source.scenario;
+	// A test case made by hand has no model, so the panes keep theirs.
+	if (modelId === null) return;
 	const paneIds = getActivePaneIds();
 	const placed = placeOriginalModel({
 		panes: paneIds.map((paneId) => selectedModels[paneId]),
-		originalId: source.scenario.modelId,
+		originalId: modelId,
 		availableIds: availableModels.map(({ id }) => id)
 	});
 	paneIds.forEach((paneId, index) => {

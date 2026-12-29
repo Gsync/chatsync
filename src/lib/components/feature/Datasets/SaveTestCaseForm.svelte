@@ -234,16 +234,20 @@
 				{/if}
 			</div>
 
-			<div>
-				<p class="mb-1.5 text-[13px] text-fg-muted">Variables</p>
-				<div class="flex flex-wrap gap-1.5">
-					{#each source.variableNames as variable (variable)}
-						<code class="rounded bg-raised px-1.5 font-mono text-xs wrap-anywhere text-fg"
-							>{variable}</code
-						>
-					{/each}
+			{#if source.variableNames.length > 0}
+				<div>
+					<p class="mb-1.5 text-[13px] text-fg-muted">Variables</p>
+					<div class="flex flex-wrap gap-1.5">
+						{#each source.variableNames as variable (variable)}
+							<code class="rounded bg-raised px-1.5 font-mono text-xs wrap-anywhere text-fg"
+								>{variable}</code
+							>
+						{/each}
+					</div>
 				</div>
-			</div>
+			{:else}
+				<p class="text-[13px] text-fg-muted">Saved as plain text, exactly as it was sent.</p>
+			{/if}
 		</TestCaseFields>
 
 		<div>

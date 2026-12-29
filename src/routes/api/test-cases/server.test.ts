@@ -27,12 +27,7 @@ beforeEach(() => {
 
 it.each([
 	['message_not_found', 404, 'This message no longer exists.', undefined],
-	[
-		'not_allowed',
-		400,
-		"Only a chat's first message, with variables, can be saved as a test case.",
-		undefined
-	],
+	['not_allowed', 400, "Only a chat's first message can be saved as a test case.", undefined],
 	['no_reply', 400, 'This model has no saved reply to this message.', undefined],
 	['dataset_not_found', 404, DATASET_MISSING, 'dataset'],
 	['dataset_name_taken', 409, DATASET_NAME_TAKEN, 'dataset'],

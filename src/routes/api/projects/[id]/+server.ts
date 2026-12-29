@@ -1,5 +1,7 @@
 import { apiFail, apiOk, getRequestId } from '$lib/server/utils/api';
+import { summarizeError } from '$lib/server/services/evaluation/errorSummary';
 import { deleteProject, renameProject } from '$lib/server/services/project';
+import { cancelRunsOf } from '$lib/server/services/run/runner';
 import { parseProjectName } from '$lib/utils/project';
 import type { RequestHandler } from './$types';
 
@@ -30,7 +32,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		}
 		return apiOk(result.project, { headers, requestId });
 	} catch (error) {
-		console.error(`[${requestId}] Failed to rename project:`, error);
+		console.error(`[${requestId}] Failed to rename project: ${summarizeError(error)}`);
 		return apiFail('INTERNAL', 'Failed to rename project', { status: 500, headers, requestId });
 	}
 };
@@ -50,9 +52,10 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 				requestId
 			});
 		}
+		cancelRunsOf(params.id);
 		return apiOk({ nextProjectId: result.nextProjectId }, { headers, requestId });
 	} catch (error) {
-		console.error(`[${requestId}] Failed to delete project:`, error);
+		console.error(`[${requestId}] Failed to delete project: ${summarizeError(error)}`);
 		return apiFail('INTERNAL', 'Failed to delete project', { status: 500, headers, requestId });
 	}
 };

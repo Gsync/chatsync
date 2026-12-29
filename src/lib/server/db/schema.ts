@@ -8,10 +8,12 @@ import {
 	boolean,
 	check,
 	doublePrecision,
+	index,
 	unique,
 	uniqueIndex
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
+import type { ResultStatus, RunErrorCause, RunStatus } from '$lib/utils/run';
 
 export type RubricCriterion = {
 	name: string;
@@ -220,7 +222,7 @@ export const datasets = pgTable(
 	]
 );
 
-// A copy of a message, its prompt and one reply. It has no link to the chat, which can be deleted.
+// The inputs can be edited. The original exchange is a copy of a chat's first turn, and never changes.
 export const testCases = pgTable(
 	'test_cases',
 	{
@@ -231,23 +233,100 @@ export const testCases = pgTable(
 		name: text('name').notNull(),
 		// Empty means there is none.
 		note: text('note').notNull(),
+		// Sent as typed, including any braces. At most one of this and the template is set.
+		plainText: text('plain_text'),
+		template: text('template'),
 		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
-		// Empty means none was sent.
-		systemPrompt: text('system_prompt').notNull(),
-		template: text('template').notNull(),
-		// What the chat asked for, which a model can ignore. Null means the model's own default.
-		temperature: doublePrecision('temperature'),
-		modelId: text('model_id').notNull(),
-		modelName: text('model_name').notNull(),
-		reply: jsonb('reply').notNull().$type<ContentBlock[]>(),
-		finishReason: text('finish_reason'),
+		// Null means that the test case was made by hand.
+		originalExchange: jsonb('original_exchange').$type<OriginalExchange>(),
 		createdAt: timestamp('created_at').defaultNow().notNull(),
 		updatedAt: timestamp('updated_at').defaultNow().notNull()
 	},
 	(t) => [
 		uniqueIndex('test_cases_dataset_id_lower_name_unique').on(t.datasetId, sql`lower(${t.name})`),
-		check('test_cases_has_values', sql`${t.variableValues} <> '{}'::jsonb`)
+		check('test_cases_one_message', sql`${t.plainText} IS NULL OR ${t.template} IS NULL`),
+		check('test_cases_message_not_blank', sql`${t.plainText} ~ '\\S' AND ${t.template} ~ '\\S'`),
+		check(
+			'test_cases_has_input',
+			sql`num_nonnulls(${t.plainText}, ${t.template}) > 0 OR ${t.variableValues} <> '{}'::jsonb`
+		)
 	]
+);
+
+// Copies everything it uses, so later edits and deletes never change it.
+export const runs = pgTable(
+	'runs',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		projectId: uuid('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		// Only for the index below. Access is checked through the project.
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		// No foreign keys: these stay when the prompt or dataset is deleted.
+		promptId: uuid('prompt_id').notNull(),
+		datasetId: uuid('dataset_id').notNull(),
+		promptName: text('prompt_name').notNull(),
+		// Empty means none is sent.
+		systemPrompt: text('system_prompt').notNull(),
+		// Empty means that each test case's own message is used.
+		userMessage: text('user_message').notNull(),
+		datasetName: text('dataset_name').notNull(),
+		provider: text('provider').notNull(),
+		modelId: text('model_id').notNull(),
+		modelName: text('model_name').notNull(),
+		// Null means the model's own default.
+		temperature: doublePrecision('temperature'),
+		status: text('status').notNull().$type<RunStatus>(),
+		errorCause: text('error_cause').$type<RunErrorCause>(),
+		errorMessage: text('error_message'),
+		startedAt: timestamp('started_at').notNull(),
+		endedAt: timestamp('ended_at')
+	},
+	(t) => [
+		uniqueIndex('runs_one_active_per_user')
+			.on(t.userId)
+			.where(sql`${t.status} = 'running'`),
+		index('runs_project_id_started_at').on(t.projectId, t.startedAt)
+	]
+);
+
+export const runResults = pgTable(
+	'run_results',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		runId: uuid('run_id')
+			.notNull()
+			.references(() => runs.id, { onDelete: 'cascade' }),
+		// No foreign key: comparing two runs needs the ID after the test case is deleted.
+		testCaseId: uuid('test_case_id').notNull(),
+		position: integer('position').notNull(),
+		name: text('name').notNull(),
+		note: text('note').notNull(),
+		// Null means that the user message was sent as typed.
+		template: text('template'),
+		variableValues: jsonb('variable_values').notNull().$type<Record<string, string>>(),
+		// Exactly what is sent.
+		systemPrompt: text('system_prompt').notNull(),
+		userMessage: text('user_message').notNull(),
+		originalExchange: jsonb('original_exchange').$type<OriginalExchange>(),
+		status: text('status').notNull().$type<ResultStatus>(),
+		errorCause: text('error_cause').$type<RunErrorCause>(),
+		errorMessage: text('error_message'),
+		reply: text('reply'),
+		finishReason: text('finish_reason'),
+		reportedModelId: text('reported_model_id'),
+		isTemperatureIgnored: boolean('is_temperature_ignored').notNull().default(false),
+		// Set when the request is sent. A result that was not run but has one was cut short.
+		startedAt: timestamp('started_at'),
+		ttftMs: integer('ttft_ms'),
+		totalLatencyMs: integer('total_latency_ms'),
+		inputTokens: integer('input_tokens'),
+		outputTokens: integer('output_tokens')
+	},
+	(t) => [uniqueIndex('run_results_run_id_position_unique').on(t.runId, t.position)]
 );
 
 export const userPreferences = pgTable('user_preferences', {
@@ -357,3 +436,19 @@ export const userPreferencesRelations = relations(userPreferences, ({ one }) => 
 export type ContentBlock =
 	| { type: 'text'; text: string }
 	| { type: 'code'; text: string; language?: string };
+
+// Exactly one of plainText and template is set. The final text of a template isn't stored, because
+// fillVariables() gives the same text again. Before that function changes, store the final text here.
+export type OriginalExchange = {
+	// Empty means none was sent.
+	systemPrompt: string;
+	plainText: string | null;
+	template: string | null;
+	variableValues: Record<string, string>;
+	// What the chat asked for, which a model can ignore. Null means the model's own default.
+	temperature: number | null;
+	modelId: string;
+	modelName: string;
+	reply: ContentBlock[];
+	finishReason: string | null;
+};

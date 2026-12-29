@@ -18,7 +18,7 @@ const REFUSALS: Record<SaveRefusal, Refusal> = {
 	not_allowed: {
 		status: 400,
 		code: 'BAD_REQUEST',
-		message: "Only a chat's first message, with variables, can be saved as a test case."
+		message: "Only a chat's first message can be saved as a test case."
 	},
 	no_reply: {
 		status: 400,

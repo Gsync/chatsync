@@ -4,16 +4,20 @@ import type {
 	prompts,
 	datasets,
 	testCases,
+	runs,
+	runResults,
 	messages,
 	assistantResponses,
 	evaluations,
 	evaluationScores,
 	userPreferences,
 	ContentBlock,
+	OriginalExchange,
 	RubricCriterion,
 	CriterionScore,
 	RankingEntry
 } from '$lib/server/db/schema';
+import type { UsedPrompt } from '$lib/utils/scenario';
 
 // Inferred types from schema
 export type Project = typeof projects.$inferSelect;
@@ -28,8 +32,46 @@ export type TestCase = typeof testCases.$inferSelect;
 export type TestCaseSummary = Pick<
 	TestCase,
 	'id' | 'datasetId' | 'name' | 'note' | 'createdAt' | 'updatedAt'
-> & { variableNames: string[] };
+> & {
+	variableNames: string[];
+	messageKind: 'plain' | 'template' | 'none';
+	// The variables of its own template.
+	templateNames: string[];
+};
 export type SavedTestCase = { testCase: TestCaseSummary; dataset: Dataset };
+export type Run = typeof runs.$inferSelect;
+export type RunResult = typeof runResults.$inferSelect;
+export type ResultDetails = RunResult & { prompt: UsedPrompt };
+export type RunSummary = Pick<
+	Run,
+	| 'id'
+	| 'projectId'
+	| 'promptName'
+	| 'datasetName'
+	| 'provider'
+	| 'modelId'
+	| 'modelName'
+	| 'temperature'
+	| 'status'
+	| 'errorCause'
+	| 'startedAt'
+	| 'endedAt'
+> & { total: number; finished: number; errors: number };
+// Like the test case list, without texts.
+export type ResultSummary = Pick<
+	RunResult,
+	| 'id'
+	| 'name'
+	| 'status'
+	| 'errorCause'
+	| 'finishReason'
+	| 'startedAt'
+	| 'totalLatencyMs'
+	| 'inputTokens'
+	| 'outputTokens'
+> & { isEmpty: boolean };
+export type RunDetails = RunSummary &
+	Pick<Run, 'datasetId' | 'errorMessage'> & { results: ResultSummary[] };
 export type Message = typeof messages.$inferSelect;
 export type AssistantResponse = typeof assistantResponses.$inferSelect;
 export type Evaluation = typeof evaluations.$inferSelect;
@@ -44,7 +86,7 @@ export type NewEvaluation = typeof evaluations.$inferInsert;
 export type NewEvaluationScore = typeof evaluationScores.$inferInsert;
 
 // Re-export content and eval types
-export type { ContentBlock, RubricCriterion, CriterionScore, RankingEntry };
+export type { ContentBlock, OriginalExchange, RubricCriterion, CriterionScore, RankingEntry };
 
 // Evaluation with scores (full result for a run)
 export type EvaluationWithScores = Evaluation & {
