@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import NameForm from '$lib/components/feature/Sidebar/NameForm.svelte';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
@@ -11,6 +13,7 @@
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import {
+		createDataset,
 		getDatasets,
 		getDatasetsStatus,
 		loadDatasets,
@@ -31,6 +34,9 @@
 
 	let datasets = $derived(getDatasets());
 	let status = $derived(getDatasetsStatus());
+	let isCreateOpen = $state(false);
+	let createError = $state<string | null>(null);
+	let isCreateRunning = $state(false);
 	let renaming = $state.raw<DatasetSummary | null>(null);
 	let renameError = $state<string | null>(null);
 	let isRenameRunning = $state(false);
@@ -47,6 +53,15 @@
 		if (status !== 'loading') loadDatasets(project.id);
 	});
 
+	function askToCreate() {
+		createError = null;
+		isCreateOpen = true;
+	}
+
+	function closeCreate() {
+		if (!isCreateRunning) isCreateOpen = false;
+	}
+
 	function askToRename(dataset: DatasetSummary) {
 		renameError = null;
 		returnFocusTo = undefined;
@@ -61,6 +76,25 @@
 	function describe(failure: ApiClientError): string {
 		const isExpected = [400, 404, 409].some((status) => failure.status === status);
 		return isExpected ? failure.message : formatErrorForUi(failure);
+	}
+
+	async function create(name: string) {
+		if (isCreateRunning) return;
+		const parsed = parseDatasetName(name);
+		if (!parsed.ok) {
+			createError = parsed.message;
+			return;
+		}
+		isCreateRunning = true;
+		const result = await createDataset(project.id, parsed.name);
+		isCreateRunning = false;
+		if (!result.ok) {
+			createError = describe(result.error);
+			return;
+		}
+		isCreateOpen = false;
+		const { projectId, id: datasetId } = result.data;
+		await goto(resolve('/projects/[projectId]/datasets/[datasetId]', { projectId, datasetId }));
 	}
 
 	async function rename(name: string) {
@@ -108,7 +142,12 @@
 	tabindex="-1"
 	class="flex h-full min-w-0 flex-1 flex-col bg-canvas focus:outline-none"
 >
-	<PageHeader projectName={project.name} title="Datasets" />
+	<PageHeader projectName={project.name} title="Datasets">
+		<Button class="flex h-11 items-center gap-2 md:h-10" onclick={askToCreate}>
+			<Plus class="h-4 w-4" aria-hidden="true" />
+			Create Dataset
+		</Button>
+	</PageHeader>
 
 	<div class="min-h-0 flex-1 overflow-y-auto px-1 pb-4 md:px-4">
 		{#if status === 'failed'}
@@ -183,11 +222,27 @@
 		{:else}
 			<div class="flex flex-col items-center gap-1.5 pt-[20dvh] text-center text-sm">
 				<h2 class="font-semibold text-fg">No datasets</h2>
-				<p class="text-fg-muted">Save a test case from a Playground message that uses variables.</p>
+				<p class="text-fg-muted">
+					Create a dataset and add test cases, or save a message from the Playground.
+				</p>
+				<Button variant="secondary" class="mt-3 h-11 md:h-9" onclick={askToCreate}>
+					Create Dataset
+				</Button>
 			</div>
 		{/if}
 	</div>
 </main>
+
+<Modal open={isCreateOpen} title="Create dataset" size="sm" onClose={closeCreate}>
+	<NameForm
+		initialName=""
+		submitLabel="Create"
+		error={createError}
+		saving={isCreateRunning}
+		onSubmit={create}
+		onCancel={closeCreate}
+	/>
+</Modal>
 
 <Modal
 	open={renaming !== null}

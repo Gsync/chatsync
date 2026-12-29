@@ -19,6 +19,9 @@ const api = vi.hoisted(() => ({
 	deleteDataset: vi.fn(),
 	listTestCases: vi.fn(),
 	saveTestCase: vi.fn(),
+	createDataset: vi.fn(),
+	createTestCase: vi.fn(),
+	saveTestCaseValues: vi.fn(),
 	updateTestCase: vi.fn(),
 	deleteTestCase: vi.fn()
 }));
@@ -130,7 +133,7 @@ it('moves the dataset to the front after an edit or a delete of a test case', as
 	await loadTestCases('b');
 
 	api.updateTestCase.mockResolvedValue(ok({ ...first, name: 'Edited' }));
-	await editTestCase(first, { name: 'Edited', note: '' });
+	await editTestCase(first, { name: 'Edited', note: '', updatedAt: DATE.toISOString() });
 	expect(counts()).toEqual([
 		['b', 2],
 		['a', 1]
@@ -170,4 +173,18 @@ it('counts a delete of something already deleted elsewhere as done', async () =>
 	api.deleteTestCase.mockResolvedValue(failed(404));
 	expect((await removeTestCase(target)).ok).toBe(true);
 	expect(testCaseIds()).toEqual(['t2']);
+});
+
+it('loads the list again after a refused edit, without hiding it', async () => {
+	const first = testCase('t1', 'b');
+	api.listTestCases.mockResolvedValue(ok([first]));
+	await loadTestCases('b');
+	const reload = Promise.withResolvers<unknown>();
+	api.listTestCases.mockReturnValueOnce(reload.promise);
+	api.updateTestCase.mockResolvedValue(failed(409, { reason: 'changed' }));
+
+	await editTestCase(first, { name: 'Mine', note: '', updatedAt: DATE.toISOString() });
+	expect(testCaseIds()).toEqual(['t1']);
+	reload.resolve(ok([first, testCase('t2', 'b')]));
+	await vi.waitFor(() => expect(testCaseIds()).toEqual(['t1', 't2']));
 });

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
+	import PromptTexts from '$lib/components/feature/Runs/PromptTexts.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { getTestCase } from '$lib/services/datasets';
 	import type { TestCase, TestCaseSummary } from '$lib/types/database';
-	import { getBlocksText } from '$lib/utils/testCaseInputs';
+	import { getBlocksText, haveInputsChanged } from '$lib/utils/testCaseInputs';
 	import InputTexts from './InputTexts.svelte';
 	import TextBox from './TextBox.svelte';
 
@@ -19,23 +20,32 @@
 	let { testCase, isCovering, onClose, onOpenInPlayground }: Props = $props();
 
 	const SECTION = 'flex flex-col gap-3 border-t border-line-subtle pt-5';
-	const LABEL = 'text-[13px] text-fg-muted';
 
 	// Only the inputs, prompt and reply are read from this. The name and note come from the list, so an
 	// edit shows at once.
 	let full = $state.raw<TestCase | null>(null);
 	let hasFailed = $state(false);
+	let latestRequest: symbol | null = null;
 	let original = $derived(full?.originalExchange);
 	let reply = $derived(original ? getBlocksText(original.reply) : '');
 
+	// An edit gives the test case a new date. The old texts stay until the new ones arrive, which keeps
+	// the scroll position.
+	let loadKey = $derived(`${testCase.id} ${testCase.updatedAt}`);
+
 	async function load() {
+		const request = Symbol();
+		latestRequest = request;
 		hasFailed = false;
 		const result = await getTestCase(testCase.id);
-		if (result.ok) full = result.data;
-		else hasFailed = true;
+		if (latestRequest !== request) return;
+		full = result.ok ? result.data : null;
+		hasFailed = !result.ok;
 	}
 
-	onMount(load);
+	$effect(() => {
+		if (loadKey) untrack(load);
+	});
 
 	// A panel that covers the table takes the keyboard with it.
 	function focusIfCovering(button: HTMLButtonElement) {
@@ -89,21 +99,19 @@
 
 			{#if original}
 				<section class={SECTION}>
-					<h3 class="font-semibold text-fg">Original prompt</h3>
-					<div class="flex flex-col gap-1.5">
-						<span class={LABEL}>System prompt</span>
-						{#if original.systemPrompt}
-							<TextBox label="System prompt">{original.systemPrompt}</TextBox>
-						{:else}
-							<p class="text-fg-muted">No system prompt was sent.</p>
+					<h3 class="flex flex-wrap items-baseline gap-x-2 font-semibold text-fg">
+						Original exchange
+						{#if haveInputsChanged(full, original)}
+							<span class="font-normal text-warning-fg">Inputs have changed since this reply</span>
 						{/if}
-					</div>
-					<p class="flex justify-between gap-4">
-						<span class={LABEL}>Requested temperature</span>
-						<span class={original.temperature === null ? 'text-fg-muted' : 'text-fg'}>
-							{original.temperature ?? 'Not set'}
-						</span>
-					</p>
+					</h3>
+					<PromptTexts
+						prefix="Original: "
+						systemPrompt={original.systemPrompt}
+						temperature={original.temperature}
+					>
+						<InputTexts prefix="Original: " inputs={original} />
+					</PromptTexts>
 				</section>
 
 				<section class={SECTION}>

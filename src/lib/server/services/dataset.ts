@@ -17,14 +17,15 @@ import type {
 	TestCaseSummary
 } from '$lib/types/database';
 import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
+import type { DatasetChoice, NewTestCase, TestCaseEdit, TestCaseRequest } from '$lib/utils/dataset';
 import {
-	sortNames,
-	type DatasetChoice,
-	type TestCaseDetails,
-	type TestCaseRequest
-} from '$lib/utils/dataset';
-import { getBlocksText, type TestCaseInputs } from '$lib/utils/testCaseInputs';
-import { findVariables } from '$lib/utils/variables';
+	checkInputs,
+	getBlocksText,
+	mergeValues,
+	type Additions,
+	type TestCaseInputs
+} from '$lib/utils/testCaseInputs';
+import { findVariables, sortNames } from '$lib/utils/variables';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -38,6 +39,14 @@ export type SaveRefusal =
 export type SaveTestCaseResult =
 	| { status: 'saved'; saved: SavedTestCase }
 	| { status: SaveRefusal };
+export type CreateDatasetResult =
+	| { status: 'created'; dataset: Dataset }
+	| { status: 'not_found' }
+	| { status: 'name_taken' };
+export type CreateTestCaseResult =
+	| { status: 'saved'; saved: SavedTestCase }
+	| { status: 'not_found' }
+	| { status: 'name_taken' };
 export type RenameDatasetResult =
 	| { status: 'renamed'; dataset: Dataset }
 	| { status: 'not_found' }
@@ -45,7 +54,13 @@ export type RenameDatasetResult =
 export type UpdateTestCaseResult =
 	| { status: 'saved'; testCase: TestCaseSummary }
 	| { status: 'not_found' }
+	| { status: 'changed' }
 	| { status: 'name_taken' };
+export type SaveValuesResult =
+	| { status: 'saved'; testCase: TestCaseSummary }
+	| { status: 'not_found' }
+	| { status: 'changed' }
+	| { status: 'invalid'; message: string };
 
 // Thrown inside a transaction to undo it.
 class Refused extends Error {
@@ -58,6 +73,12 @@ class Refused extends Error {
 
 // Thrown to undo the dataset's new date when the test case is gone.
 class TestCaseGone extends Error {}
+
+// Thrown to undo the dataset's new date when the user saw an older version.
+class TestCaseChanged extends Error {}
+
+// Thrown to undo the dataset's new date when the new values can't be saved.
+class InvalidValues extends Error {}
 
 // The names are read in the database, so a list never loads the values.
 const SUMMARY = {
@@ -107,6 +128,22 @@ export async function listDatasets(
 		.where(eq(datasets.projectId, projectId))
 		.groupBy(datasets.id)
 		.orderBy(desc(datasets.updatedAt));
+}
+
+export async function createDataset(input: {
+	projectId: string;
+	userId: string;
+	name: string;
+}): Promise<CreateDatasetResult> {
+	const { projectId, userId, name } = input;
+	if (!(await getProject(projectId, userId))) return { status: 'not_found' };
+	const now = new Date();
+	const [dataset] = await db
+		.insert(datasets)
+		.values({ projectId, name, createdAt: now, updatedAt: now })
+		.onConflictDoNothing()
+		.returning();
+	return dataset ? { status: 'created', dataset } : { status: 'name_taken' };
 }
 
 export async function renameDataset(input: {
@@ -279,6 +316,43 @@ export async function saveTestCase(input: {
 	}
 }
 
+export async function createTestCase(input: {
+	userId: string;
+	datasetId: string;
+	values: NewTestCase;
+}): Promise<CreateTestCaseResult> {
+	const { userId, datasetId, values } = input;
+	if (!UUID.test(datasetId)) return { status: 'not_found' };
+	const { name, note, inputs } = values;
+	const now = new Date();
+	try {
+		return await db.transaction(async (tx) => {
+			const [dataset] = await tx
+				.update(datasets)
+				.set({ updatedAt: now })
+				.where(isOwnDataset(datasetId, userId))
+				.returning();
+			if (!dataset) return { status: 'not_found' };
+			const [testCase] = await tx
+				.insert(testCases)
+				.values({
+					datasetId,
+					name,
+					note,
+					...inputs,
+					originalExchange: null,
+					createdAt: now,
+					updatedAt: now
+				})
+				.returning(SUMMARY);
+			return { status: 'saved', saved: { testCase: toSummary(testCase), dataset } };
+		});
+	} catch (error) {
+		if (isUniqueViolation(error)) return { status: 'name_taken' };
+		throw error;
+	}
+}
+
 export async function listTestCases(
 	datasetId: string,
 	userId: string
@@ -347,24 +421,80 @@ async function changeTestCase<T>(
 	}
 }
 
+// The dataset's row is locked by now, so nothing can change between this check and the update.
+async function readVersion(
+	tx: Transaction,
+	{ id, updatedAt }: { id: string; updatedAt: string }
+): Promise<TestCaseInputs> {
+	const [current] = await tx
+		.select({
+			plainText: testCases.plainText,
+			template: testCases.template,
+			variableValues: testCases.variableValues,
+			updatedAt: testCases.updatedAt
+		})
+		.from(testCases)
+		.where(eq(testCases.id, id));
+	if (!current) throw new TestCaseGone();
+	if (current.updatedAt.getTime() !== Date.parse(updatedAt)) throw new TestCaseChanged();
+	return current;
+}
+
 export async function updateTestCase(input: {
 	id: string;
 	userId: string;
-	values: TestCaseDetails;
+	edit: TestCaseEdit;
 }): Promise<UpdateTestCaseResult> {
-	const { id, values } = input;
+	const { id, edit } = input;
+	const { updatedAt, name, note, inputs } = edit;
 	try {
 		const testCase = await changeTestCase(input, async (tx, now) => {
+			await readVersion(tx, { id, updatedAt });
 			const [updated] = await tx
 				.update(testCases)
-				.set({ ...values, updatedAt: now })
+				.set({ name, note, ...inputs, updatedAt: now })
 				.where(eq(testCases.id, id))
 				.returning(SUMMARY);
 			return updated;
 		});
 		return testCase ? { status: 'saved', testCase: toSummary(testCase) } : { status: 'not_found' };
 	} catch (error) {
+		if (error instanceof TestCaseChanged) return { status: 'changed' };
 		if (isUniqueViolation(error)) return { status: 'name_taken' };
+		throw error;
+	}
+}
+
+function addValues(current: TestCaseInputs, additions: Additions): TestCaseInputs {
+	const merged = mergeValues(current.variableValues, additions);
+	if (!merged.ok) throw new InvalidValues(merged.message);
+	const checked = checkInputs({ ...current, variableValues: merged.values });
+	if (!checked.ok) throw new InvalidValues(checked.message);
+	return checked.inputs;
+}
+
+// Never writes the message, so a prompt's text can't replace it.
+export async function saveTestCaseValues(input: {
+	id: string;
+	userId: string;
+	updatedAt: string;
+	values: Additions;
+}): Promise<SaveValuesResult> {
+	const { id, updatedAt, values } = input;
+	try {
+		const testCase = await changeTestCase(input, async (tx, now) => {
+			const { variableValues } = addValues(await readVersion(tx, { id, updatedAt }), values);
+			const [updated] = await tx
+				.update(testCases)
+				.set({ variableValues, updatedAt: now })
+				.where(eq(testCases.id, id))
+				.returning(SUMMARY);
+			return updated;
+		});
+		return testCase ? { status: 'saved', testCase: toSummary(testCase) } : { status: 'not_found' };
+	} catch (error) {
+		if (error instanceof TestCaseChanged) return { status: 'changed' };
+		if (error instanceof InvalidValues) return { status: 'invalid', message: error.message };
 		throw error;
 	}
 }

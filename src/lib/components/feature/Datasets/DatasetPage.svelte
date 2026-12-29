@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Play from '@lucide/svelte/icons/play';
+	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -28,7 +29,7 @@
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
 	import { RUNS_KEEP_COPIES } from '$lib/utils/dataset';
-	import EditTestCaseDialog from './EditTestCaseDialog.svelte';
+	import TestCaseDialog from './TestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
 
 	// For a test case made by hand, which has no original exchange.
@@ -56,13 +57,15 @@
 	let openTestCase = $derived(testCases.find(({ id }) => id === openId));
 	let isCovering = $derived(openTestCase !== undefined && !isWide.current);
 	let rowButton: HTMLElement | undefined;
-	let editing = $state.raw<TestCaseSummary | null>(null);
+	// Without a test case, the dialog adds one.
+	let dialogTarget = $state.raw<{ testCase: TestCaseSummary | null } | null>(null);
+	let addButton: HTMLElement | undefined;
 	let deleting = $state.raw<TestCaseSummary | null>(null);
 	let deleteError = $state<string | null>(null);
 	let isDeleteRunning = $state(false);
 	let isRunDialogOpen = $state(false);
 	let mainElement = $state<HTMLElement>();
-	// Set when the button that opened a dialog is gone, because its test case is.
+	// Set when the button that opened a dialog is gone, such as the one of a deleted test case.
 	let returnFocusTo = $state<HTMLElement>();
 
 	let parent = $derived({
@@ -118,9 +121,15 @@
 		);
 	}
 
+	// The empty page has a second button, which is gone after the first test case is added.
+	function askToAdd() {
+		returnFocusTo = addButton;
+		dialogTarget = { testCase: null };
+	}
+
 	function askToEdit(testCase: TestCaseSummary) {
 		returnFocusTo = undefined;
-		editing = testCase;
+		dialogTarget = { testCase };
 	}
 
 	function askToDelete(testCase: TestCaseSummary) {
@@ -242,14 +251,27 @@
 >
 	{#if dataset}
 		<PageHeader projectName={project.name} title={dataset.name} {parent}>
-			{#if status === 'ready' && testCases.length > 0}
+			{#if status === 'ready'}
 				<Button
+					variant="secondary"
 					class="flex h-11 items-center gap-2 md:h-10"
-					onclick={() => (isRunDialogOpen = true)}
+					onclick={askToAdd}
+					{@attach (button: HTMLElement) => {
+						addButton = button;
+					}}
 				>
-					<Play class="h-4 w-4" aria-hidden="true" />
-					Run
+					<Plus class="h-4 w-4" aria-hidden="true" />
+					Add Test Case
 				</Button>
+				{#if testCases.length > 0}
+					<Button
+						class="flex h-11 items-center gap-2 md:h-10"
+						onclick={() => (isRunDialogOpen = true)}
+					>
+						<Play class="h-4 w-4" aria-hidden="true" />
+						Run
+					</Button>
+				{/if}
 			{/if}
 		</PageHeader>
 	{:else if datasetsStatus === 'ready'}
@@ -280,7 +302,10 @@
 			{:else if status === 'failed'}
 				{@render loadFailed("Couldn't load test cases.", () => loadTestCases(datasetId))}
 			{:else if testCases.length === 0}
-				<p class="pt-[20dvh] text-center text-sm text-fg-muted">No test cases in this dataset.</p>
+				<div class="flex flex-col items-center gap-3 pt-[20dvh] text-center text-sm">
+					<p class="text-fg-muted">No test cases in this dataset.</p>
+					<Button variant="secondary" class="h-11 md:h-9" onclick={askToAdd}>Add Test Case</Button>
+				</div>
 			{:else}
 				{@render table()}
 			{/if}
@@ -302,10 +327,12 @@
 	<RunDialog {project} {dataset} open={isRunDialogOpen} onClose={() => (isRunDialogOpen = false)} />
 {/if}
 
-<EditTestCaseDialog
-	testCase={editing}
+<TestCaseDialog
+	projectId={project.id}
+	{datasetId}
+	target={dialogTarget}
 	{returnFocusTo}
-	onClose={() => (editing = null)}
+	onClose={() => (dialogTarget = null)}
 	onMissing={() => (returnFocusTo = mainElement)}
 />
 

@@ -1,13 +1,21 @@
 import type { DatasetSummary, TestCaseSummary } from '$lib/types/database';
 import { cleanText, isTextTooLong, TEXT_TOO_LONG } from './chatSettings';
 import { parseName, type NameResult } from './project';
+import { parseInputs, type InputsResult, type TestCaseInputs } from './testCaseInputs';
+import { sortNames } from './variables';
 
 export const DATASET_NAME_TAKEN = 'This project already has a dataset with this name.';
 export const TEST_CASE_NAME_TAKEN = 'This dataset already has a test case with this name.';
 export const DATASET_MISSING = 'This dataset no longer exists.';
+export const TEST_CASE_MISSING = 'This test case no longer exists.';
+export const TEST_CASE_CHANGED =
+	'This test case was changed since you opened it, so nothing was saved.';
 
 export type TestCaseDetails = { name: string; note: string };
-export type TestCaseField = 'name' | 'note' | 'dataset';
+export type NewTestCase = TestCaseDetails & { inputs: TestCaseInputs };
+// The version that the user saw. Without inputs, they stay as they are.
+export type TestCaseEdit = TestCaseDetails & { updatedAt: string; inputs?: TestCaseInputs };
+export type TestCaseField = 'name' | 'note' | 'dataset' | 'message' | 'values';
 export type TestCaseErrors = Partial<Record<TestCaseField, string>>;
 export type DatasetChoice = { id: string } | { name: string };
 export type TestCaseRequest = TestCaseDetails & {
@@ -30,6 +38,12 @@ export type TestCaseDetailsResult =
 	| { ok: false; errors: TestCaseErrors };
 export type TestCaseRequestResult =
 	| { ok: true; request: TestCaseRequest }
+	| { ok: false; errors: TestCaseErrors };
+export type NewTestCaseResult =
+	| { ok: true; values: NewTestCase }
+	| { ok: false; errors: TestCaseErrors };
+export type TestCaseEditResult =
+	| { ok: true; edit: TestCaseEdit }
 	| { ok: false; errors: TestCaseErrors };
 type DatasetChoiceResult = { ok: true; choice: DatasetChoice } | { ok: false; message: string };
 
@@ -80,15 +94,54 @@ export function parseTestCaseRequest(input: Input<TestCaseRequest>): TestCaseReq
 	return { ok: false, errors };
 }
 
-const FIELDS: TestCaseField[] = ['name', 'note', 'dataset'];
+function parseInputFields(value: unknown): InputsResult {
+	return parseInputs((value ?? {}) as Record<string, unknown>);
+}
+
+function collectErrors(
+	details: TestCaseDetailsResult,
+	inputs: InputsResult | undefined
+): TestCaseErrors {
+	const errors: TestCaseErrors = details.ok ? {} : { ...details.errors };
+	if (inputs && !inputs.ok) errors[inputs.field] = inputs.message;
+	return errors;
+}
+
+export function parseNewTestCase(input: Input<NewTestCase>): NewTestCaseResult {
+	const details = parseTestCaseDetails(input);
+	const inputs = parseInputFields(input.inputs);
+	if (details.ok && inputs.ok) {
+		return { ok: true, values: { ...details.values, inputs: inputs.inputs } };
+	}
+	return { ok: false, errors: collectErrors(details, inputs) };
+}
+
+export function parseTestCaseEdit(input: Input<TestCaseEdit>): TestCaseEditResult {
+	const details = parseTestCaseDetails(input);
+	const inputs = input.inputs === undefined ? undefined : parseInputFields(input.inputs);
+	if (details.ok && (!inputs || inputs.ok)) {
+		const edit = { ...details.values, updatedAt: toText(input.updatedAt) };
+		return { ok: true, edit: inputs ? { ...edit, inputs: inputs.inputs } : edit };
+	}
+	return { ok: false, errors: collectErrors(details, inputs) };
+}
+
+export const INPUT_FIELDS = ['plainText', 'template', 'variableValues'];
+
+export function findUnknownField(body: unknown, allowed: string[]): string | null {
+	return Object.keys(body ?? {}).find((key) => !allowed.includes(key)) ?? null;
+}
+
+const FIELDS: TestCaseField[] = ['name', 'note', 'dataset', 'message', 'values'];
 
 export function getErrorField(details: unknown): TestCaseField | null {
 	const { field } = (details ?? {}) as { field?: unknown };
 	return FIELDS.find((known) => known === field) ?? null;
 }
 
-export function sortNames(names: string[]): string[] {
-	return [...names].sort((a, b) => a.localeCompare(b));
+// Another tab saved the test case after this one loaded it.
+export function isOutOfDate(details: unknown): boolean {
+	return ((details ?? {}) as { reason?: unknown }).reason === 'changed';
 }
 
 // The list is newest first, so the first set to reach the highest count wins a tie.

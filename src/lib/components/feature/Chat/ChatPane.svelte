@@ -25,8 +25,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { getVariableNames } from '$lib/state/chatSetup.svelte';
-	import { sortNames, type TestCaseSource } from '$lib/utils/dataset';
-	import { findVariables, variableFieldId } from '$lib/utils/variables';
+	import type { TestCaseSource } from '$lib/utils/dataset';
+	import { findVariables, sortNames, variableFieldId } from '$lib/utils/variables';
 	import MessageBubble from './MessageBubble.svelte';
 	import ModelSelector from './ModelSelector.svelte';
 	import ScoreBadge from './ScoreBadge.svelte';

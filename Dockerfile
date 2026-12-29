@@ -24,6 +24,8 @@ RUN chmod +x docker-entrypoint.sh
 
 ENV NODE_ENV=production
 ENV PORT=3738
+# The default of 512 KB is too small for a test case with long values.
+ENV BODY_SIZE_LIMIT=2M
 EXPOSE 3738
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
