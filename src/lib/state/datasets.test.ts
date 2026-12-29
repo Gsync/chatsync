@@ -32,7 +32,8 @@ function dataset(name: string, testCaseCount = 1, projectId = 'p1'): DatasetSumm
 
 function testCase(id: string, datasetId: string): TestCaseSummary {
 	const texts = { name: id, note: '', variableNames: ['resume'] };
-	return { id, datasetId, ...texts, createdAt: DATE, updatedAt: DATE };
+	const message = { messageKind: 'template' as const, templateNames: ['resume'] };
+	return { id, datasetId, ...texts, ...message, createdAt: DATE, updatedAt: DATE };
 }
 
 const ok = (data?: unknown) => ({ ok: true, data });

@@ -6,7 +6,7 @@ import {
 	isTextTooLong,
 	type ChatSettings
 } from './chatSettings';
-import { matchPrompt, type OpenedScenario, type Scenario, type ScenarioSource } from './scenario';
+import { selectPrompt, type OpenedScenario, type Scenario, type ScenarioSource } from './scenario';
 import {
 	fillVariables,
 	findMissingValues,
@@ -155,19 +155,20 @@ export function pickPrompt(setup: ChatSetup, prompt: Prompt | null): ChatSetup {
 			systemPrompt,
 			userMessage: source && keepsMessage ? filled.userMessage : userMessage
 		},
-		isPlainText: false,
+		isPlainText: keepsMessage && setup.isPlainText,
 		missing: [],
 		source: source && { ...source, promptNote: null }
 	};
 }
 
-export function openScenarioSetup({ scenario, label, prompts }: OpenedScenario): ChatSetup {
-	const { systemPrompt, template, values, temperature } = scenario;
-	const { selected, note } = matchPrompt(prompts, scenario);
-	return {
+export function openScenarioSetup(opened: OpenedScenario): ChatSetup {
+	const { scenario, label } = opened;
+	const { systemPrompt, template, isPlainText, values, temperature } = scenario;
+	const { selected, note } = selectPrompt(opened);
+	const next: ChatSetup = {
 		...NEW_SETUP,
 		systemPrompt,
-		message: template,
+		isPlainText,
 		temperature,
 		selected,
 		filled: { systemPrompt, userMessage: template },
@@ -181,6 +182,7 @@ export function openScenarioSetup({ scenario, label, prompts }: OpenedScenario):
 			filledIn: [{ template, values }]
 		}
 	};
+	return withMessage(next, template);
 }
 
 export function openingLosesText(setup: ChatSetup, next: Scenario): boolean {
@@ -348,8 +350,10 @@ export function takeSavedPrompt(
 		!hasStarted && message !== '' && isFilledIn && (!source || prompt.userMessage !== '');
 	const isMessageSaved = !keepsEdits && message === prompt.userMessage;
 	if (!takesMessage && !isMessageSaved) return next;
+	// A new template turns variables on. The user's own text keeps its mode.
+	const isPlainText = next.isPlainText && message === prompt.userMessage;
 	return {
-		...withMessage(next, prompt.userMessage),
+		...withMessage({ ...next, isPlainText }, prompt.userMessage),
 		filled: { ...next.filled, userMessage: prompt.userMessage }
 	};
 }

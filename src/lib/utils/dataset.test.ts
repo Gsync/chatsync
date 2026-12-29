@@ -17,6 +17,7 @@ describe('variables hint', () => {
 			['resume'],
 			'Other test cases in this dataset use resumeText.'
 		],
+		['the others are plain text', [[], []], ['resume'], null],
 		[
 			'there are several sets',
 			[['cv'], ['resumeText'], ['resumeText']],

@@ -22,6 +22,7 @@
 	let { message, turnIndex, isUnsaved, canSave, onTryOther, onSave }: Props = $props();
 
 	let filled = $derived(message.metadata?.filled);
+	let isFirst = $derived(turnIndex === 0);
 	let isOpen = $derived(isShowingValues(turnIndex));
 	let canTryOther = $derived(canTryOtherValues());
 </script>
@@ -36,7 +37,7 @@
 							>{part.text}</code
 						>{:else}{part.text}{/if}{/each}{:else}{extractTextFromMessage(message)}{/if}
 		</div>
-		{#if filled || isUnsaved}
+		{#if filled || isUnsaved || isFirst}
 			<div class="mt-1 flex flex-wrap items-center justify-end gap-0.5">
 				{#if isUnsaved}
 					<p class="text-xs text-fg-subtle {filled ? 'px-2' : ''}">Not saved</p>
@@ -51,7 +52,7 @@
 					>
 						{isOpen ? 'Hide values' : 'Show values'}
 					</Button>
-					{#if turnIndex === 0}
+					{#if isFirst}
 						<Button
 							variant="ghost"
 							size="sm"
@@ -62,19 +63,19 @@
 						>
 							Try other values
 						</Button>
-						{#if !isUnsaved}
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={onSave}
-								disabled={!canSave}
-								title={canSave ? undefined : 'Available when the message is saved'}
-								class="h-8 md:h-6"
-							>
-								Save as Test Case
-							</Button>
-						{/if}
 					{/if}
+				{/if}
+				{#if isFirst && !isUnsaved}
+					<Button
+						variant="ghost"
+						size="sm"
+						onclick={onSave}
+						disabled={!canSave}
+						title={canSave ? undefined : 'Available when the message is saved'}
+						class="h-8 md:h-6"
+					>
+						Save as Test Case
+					</Button>
 				{/if}
 			</div>
 		{/if}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Prompt, TestCaseSummary } from '$lib/types/database';
 import {
 	createRunSetup,
+	explainMisfit,
 	findMissingStep,
 	refreshRunSetup,
 	selectTestCases,
@@ -17,7 +18,9 @@ function prompt(id: string, userMessage: string): Prompt {
 }
 
 function testCase(id: string, variableNames: string[], createdAt = DATE): TestCaseSummary {
-	return { id, datasetId: 'd', name: id, note: '', variableNames, createdAt, updatedAt: DATE };
+	const message = { messageKind: 'template' as const, templateNames: variableNames };
+	const dates = { createdAt, updatedAt: DATE };
+	return { id, datasetId: 'd', name: id, note: '', variableNames, ...message, ...dates };
 }
 
 const CV = prompt('cv', '{{cv}}');
@@ -92,6 +95,13 @@ it('says when no test case fits', () => {
 	const setup = { ...createRunSetup(options), promptId: 'job', modelId: 'm' };
 	expect(findMissingStep(setup, { options, modelIds: ['m'] })).toBe(
 		'No test case fits this prompt.'
+	);
+});
+
+it("names what is missing when only the test cases' own messages are used", () => {
+	const incomplete = { ...testCase('a', []), templateNames: ['cv'] };
+	expect(explainMisfit(prompt('system', ''), [incomplete])).toBe(
+		'No test case has a value for every variable in its own message. Missing: {{cv}}.'
 	);
 });
 

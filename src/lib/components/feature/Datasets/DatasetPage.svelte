@@ -26,10 +26,18 @@
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
 	import type { Project, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
+	import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
 	import { RUNS_KEEP_COPIES } from '$lib/utils/dataset';
 	import EditTestCaseDialog from './EditTestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
 
+	// For a test case made by hand, which has no original exchange.
+	const NEW_CHAT_SETTINGS = {
+		systemPrompt: DEFAULT_SYSTEM_PROMPT,
+		temperature: null,
+		modelId: null,
+		modelName: null
+	};
 	const HEADING =
 		'sticky top-0 z-10 bg-canvas px-3 pt-6 pb-2 font-normal shadow-[inset_0_-1px_0_var(--color-line-subtle)]';
 	// Above the name's button, which covers the row.
@@ -89,14 +97,15 @@
 
 	// The names come from the lists, so an edit made here shows in the Playground.
 	function openInPlayground(testCase: TestCase, button: HTMLElement) {
-		const { template, variableValues, originalExchange } = testCase;
-		if (!dataset || !openTestCase || template === null || !originalExchange) return;
-		const { systemPrompt, temperature, modelId, modelName } = originalExchange;
+		const { plainText, template, variableValues, originalExchange } = testCase;
+		if (!dataset || !openTestCase) return;
+		const { systemPrompt, temperature, modelId, modelName } = originalExchange ?? NEW_CHAT_SETTINGS;
 		requestScenario(
 			{
 				scenario: {
 					systemPrompt,
-					template,
+					template: template ?? plainText ?? '',
+					isPlainText: plainText !== null,
 					values: variableValues,
 					temperature,
 					modelId,

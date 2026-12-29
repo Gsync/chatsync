@@ -50,11 +50,20 @@ const DATASET_ID = '22222222-2222-4222-8222-222222222222';
 const VALUES = { resume: 'Ten years' };
 const TEMPLATE = 'Review {{resume}}';
 const CONTENT = [{ type: 'text', text: 'Looks good' }];
+const MESSAGE_CONTENT = [{ type: 'text', text: 'Review Ten years' }];
 const DATASET = { id: DATASET_ID, projectId: 'p1', name: 'Resumes' };
 const TEST_CASE = { id: 't1', datasetId: DATASET_ID, variableNames: ['resume'] };
 
-function source(changes: { template?: null; systemPrompt?: string | null; reply?: null } = {}) {
-	const { template = TEMPLATE, systemPrompt = 'Be brief.' } = changes;
+type SourceChanges = {
+	template?: null;
+	content?: typeof MESSAGE_CONTENT;
+	systemPrompt?: string | null;
+	reply?: null;
+};
+
+function source(changes: SourceChanges = {}) {
+	const { template = TEMPLATE, content = MESSAGE_CONTENT, systemPrompt = 'Be brief.' } = changes;
+	const variableValues = template === null ? null : VALUES;
 	const reply = {
 		modelId: 'ollama:first',
 		modelName: 'First',
@@ -62,7 +71,7 @@ function source(changes: { template?: null; systemPrompt?: string | null; reply?
 		finishReason: 'length'
 	};
 	return {
-		message: { id: MESSAGE_ID, conversationId: 'c1', template, variableValues: VALUES },
+		message: { id: MESSAGE_ID, conversationId: 'c1', content, template, variableValues },
 		chat: { projectId: 'p1', systemPrompt, temperature: 0.3 },
 		reply: changes.reply === null ? null : reply
 	};
@@ -140,11 +149,19 @@ describe('saving a test case', () => {
 		expect(written).toEqual([]);
 	});
 
-	it.each([
-		['without a template', () => prepare(source({ template: null }))],
-		["that isn't the chat's first", () => prepare(source(), { firstId: 'earlier' })]
-	])('refuses a message %s', async (_, arrange) => {
-		arrange();
+	it('copies a message without variables exactly, with its braces', async () => {
+		const text = 'Explain {{name}}';
+		prepare(source({ template: null, content: [{ type: 'text', text }] }));
+		await save();
+
+		const inputs = { plainText: text, template: null, variableValues: {} };
+		expect(insertedTestCases()).toEqual([
+			expect.objectContaining({ ...inputs, originalExchange: expect.objectContaining(inputs) })
+		]);
+	});
+
+	it("refuses a message that isn't the chat's first", async () => {
+		prepare(source(), { firstId: 'earlier' });
 
 		expect(await save()).toEqual({ status: 'not_allowed' });
 		expect(written).toEqual([]);

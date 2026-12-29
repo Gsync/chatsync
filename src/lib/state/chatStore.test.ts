@@ -1076,6 +1076,7 @@ describe('opening a test case', () => {
 	const scenario: Scenario = {
 		systemPrompt: 'Old text',
 		template: TEMPLATE,
+		isPlainText: false,
 		values: VALUES,
 		temperature: 0.2,
 		modelId: THIRD.id,

@@ -11,6 +11,7 @@ import { getProject, isInProjectOf, isUniqueViolation, UUID } from '$lib/server/
 import type {
 	Dataset,
 	DatasetSummary,
+	Message,
 	SavedTestCase,
 	TestCase,
 	TestCaseSummary
@@ -22,6 +23,8 @@ import {
 	type TestCaseDetails,
 	type TestCaseRequest
 } from '$lib/utils/dataset';
+import { getBlocksText, type TestCaseInputs } from '$lib/utils/testCaseInputs';
+import { findVariables } from '$lib/utils/variables';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -64,11 +67,21 @@ const SUMMARY = {
 	note: testCases.note,
 	createdAt: testCases.createdAt,
 	updatedAt: testCases.updatedAt,
-	variableNames: sql<string[]>`array(select jsonb_object_keys(${testCases.variableValues}))`
+	variableNames: sql<string[]>`array(select jsonb_object_keys(${testCases.variableValues}))`,
+	template: testCases.template,
+	hasPlainText: sql<boolean>`${testCases.plainText} is not null`
 };
 
-function toSummary(row: TestCaseSummary): TestCaseSummary {
-	return { ...row, variableNames: sortNames(row.variableNames) };
+type SummaryRow = Omit<TestCaseSummary, 'messageKind' | 'templateNames'> & {
+	template: string | null;
+	hasPlainText: boolean;
+};
+
+// Takes the names from the template and leaves its text out.
+function toSummary({ template, hasPlainText, ...row }: SummaryRow): TestCaseSummary {
+	const messageKind = hasPlainText ? 'plain' : template === null ? 'none' : 'template';
+	const variableNames = sortNames(row.variableNames);
+	return { ...row, variableNames, messageKind, templateNames: findVariables(template ?? '') };
 }
 
 function isOwnDataset(id: string, userId: string): SQL | undefined {
@@ -135,6 +148,7 @@ async function findSource(
 			message: {
 				id: messages.id,
 				conversationId: messages.conversationId,
+				content: messages.content,
 				template: messages.template,
 				variableValues: messages.variableValues
 			},
@@ -198,18 +212,28 @@ async function openDataset(
 	return dataset;
 }
 
+// A message without a template was sent as typed, so its braces are text.
+function toInputs({
+	content,
+	template,
+	variableValues
+}: Pick<Message, 'content' | 'template' | 'variableValues'>): TestCaseInputs {
+	if (template === null) {
+		return { plainText: getBlocksText(content), template: null, variableValues: {} };
+	}
+	return { plainText: null, template, variableValues: variableValues ?? {} };
+}
+
 async function copyMessage(
 	tx: Transaction,
 	{ userId, request }: { userId: string; request: TestCaseRequest }
 ): Promise<SavedTestCase> {
 	const { messageId, modelId, name, note } = request;
 	const { message, chat, reply } = await findSource(tx, { userId, messageId, modelId });
-	const { template, variableValues } = message;
-	if (template === null || !variableValues) throw new Refused('not_allowed');
 	if (!(await isFirstMessage(tx, message))) throw new Refused('not_allowed');
 	if (!reply) throw new Refused('no_reply');
 
-	const inputs = { plainText: null, template, variableValues };
+	const inputs = toInputs(message);
 	const now = new Date();
 	// The message's project, so a dataset of another project counts as missing.
 	const dataset = await openDataset(tx, {

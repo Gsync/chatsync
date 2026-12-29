@@ -4,7 +4,15 @@ import { datasets, projects, prompts, runResults, runs, testCases } from '$lib/s
 import { listTestCases } from '$lib/server/services/dataset';
 import { getProject, isInProjectOf, UUID } from '$lib/server/services/project';
 import { listPrompts } from '$lib/server/services/prompt';
-import type { Prompt, Run, RunDetails, RunResult, RunSummary, TestCase } from '$lib/types/database';
+import type {
+	Prompt,
+	ResultDetails,
+	Run,
+	RunDetails,
+	RunResult,
+	RunSummary,
+	TestCase
+} from '$lib/types/database';
 import {
 	buildRequest,
 	findChanges,
@@ -313,15 +321,22 @@ export async function getResult(input: {
 	runId: string;
 	resultId: string;
 	userId: string;
-}): Promise<RunResult | null> {
+}): Promise<ResultDetails | null> {
 	const { runId, resultId, userId } = input;
 	if (!UUID.test(runId) || !UUID.test(resultId)) return null;
-	const ownRun = db.select({ id: runs.id }).from(runs).where(isOwnRun(runId, userId));
-	const [result] = await db
-		.select()
+	const [found] = await db
+		.select({
+			result: runResults,
+			prompt: {
+				id: runs.promptId,
+				systemPrompt: runs.systemPrompt,
+				userMessage: runs.userMessage
+			}
+		})
 		.from(runResults)
-		.where(and(eq(runResults.id, resultId), inArray(runResults.runId, ownRun)));
-	return result ?? null;
+		.innerJoin(runs, eq(runs.id, runResults.runId))
+		.where(and(eq(runResults.id, resultId), isOwnRun(runId, userId)));
+	return found ? { ...found.result, prompt: found.prompt } : null;
 }
 
 export async function deleteRun(

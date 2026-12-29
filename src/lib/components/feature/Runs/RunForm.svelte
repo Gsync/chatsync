@@ -103,7 +103,7 @@
 	function change(part: Partial<RunSetup>) {
 		if (!setup) return;
 		setup = { ...setup, ...part };
-		if (previewed && !(prompt && fitsPrompt(prompt, previewed.variableNames))) previewId = null;
+		if (previewed && !(prompt && fitsPrompt(prompt, previewed))) previewId = null;
 	}
 
 	function tickTestCases(ids: string[], isTicked: boolean) {

@@ -1,25 +1,33 @@
 import type { Prompt } from '$lib/types/database';
 import { cleanText } from './chatSettings';
-import type { FilledTemplate, VariableValues } from './variables';
+import { findVariables, type FilledTemplate, type VariableValues } from './variables';
 
 // Everything the Playground is filled in with. An empty system prompt means none was sent.
 export type Scenario = {
 	systemPrompt: string;
+	// The text of the message box. Empty if the test case has only values.
 	template: string;
+	// The text is sent as typed, even if it has variables. Required, so no caller can forget it.
+	isPlainText: boolean;
 	values: VariableValues;
 	temperature: number | null;
-	modelId: string;
-	modelName: string;
+	// Null means that the test case was made by hand.
+	modelId: string | null;
+	modelName: string | null;
 };
 export type ScenarioLabel = { name: string; datasetName: string };
+export type UsedPrompt = Pick<Prompt, 'id' | 'systemPrompt' | 'userMessage'>;
 // Null prompts means that they haven't loaded.
 export type OpenedScenario = {
 	scenario: Scenario;
 	label: ScenarioLabel;
 	prompts: Prompt[] | null;
+	// Only a run knows which prompt it used. Its texts are the run's own copies.
+	usedPrompt?: UsedPrompt;
 };
 
-type PromptNote = 'none' | 'several';
+type PromptNote = 'none' | 'several' | 'changed';
+type PromptMatch = { selected: Prompt | null; note: PromptNote | null };
 
 // What the line above the message box shows, and which text counts as untouched.
 export type ScenarioSource = {
@@ -36,19 +44,41 @@ export type SourceNote = { text: string; isWarning: boolean };
 
 const PROMPT_NOTES: Record<PromptNote, string> = {
 	none: 'No saved prompt matches this original text. To update one, pick it before editing.',
-	several: 'Several saved prompts match. Pick one before editing if you want to update it.'
+	several: 'Several saved prompts match. Pick one before editing if you want to update it.',
+	changed:
+		'The prompt of this run was changed or deleted since. To update one, pick it before editing.'
 };
 
 export function matchPrompt(
 	prompts: Prompt[] | null,
-	{ systemPrompt, template }: Scenario
-): { selected: Prompt | null; note: PromptNote | null } {
+	{ systemPrompt, template, isPlainText }: Scenario
+): PromptMatch {
 	if (!prompts) return { selected: null, note: null };
 	const sameSystem = prompts.filter((prompt) => prompt.systemPrompt === cleanText(systemPrompt));
-	const sameBoth = sameSystem.filter(({ userMessage }) => userMessage.trim() === template.trim());
+	const sameBoth = sameSystem.filter(
+		({ userMessage }) =>
+			userMessage.trim() === template.trim() &&
+			(!isPlainText || findVariables(userMessage).length === 0)
+	);
 	const matches = sameBoth.length > 0 ? sameBoth : sameSystem.filter((p) => !p.userMessage);
 	if (matches.length === 1) return { selected: matches[0], note: null };
 	return { selected: null, note: matches.length === 0 ? 'none' : 'several' };
+}
+
+// Never looks for another prompt with the same text.
+function matchUsedPrompt(prompts: Prompt[], used: UsedPrompt): PromptMatch {
+	const current = prompts.find(({ id }) => id === used.id);
+	const isSame =
+		current?.systemPrompt === used.systemPrompt && current?.userMessage === used.userMessage;
+	return current && isSame
+		? { selected: current, note: null }
+		: { selected: null, note: 'changed' };
+}
+
+export function selectPrompt({ scenario, prompts, usedPrompt }: OpenedScenario): PromptMatch {
+	const isManual = !usedPrompt && scenario.modelId === null;
+	if (!prompts || isManual) return { selected: null, note: null };
+	return usedPrompt ? matchUsedPrompt(prompts, usedPrompt) : matchPrompt(prompts, scenario);
 }
 
 // The first pane keeps a repeated model. A later one gets a model no other pane has, if there is one.
@@ -75,11 +105,12 @@ export function getSourceNotes(
 	{ scenario, promptNote, hasChosenModel }: ScenarioSource,
 	availableIds: string[] | null
 ): SourceNote[] {
+	const { modelId, modelName } = scenario;
 	const isMissing =
-		availableIds !== null && !hasChosenModel && !availableIds.includes(scenario.modelId);
+		availableIds !== null && modelId !== null && !hasChosenModel && !availableIds.includes(modelId);
 	const notes: SourceNote[] = [];
 	if (isMissing) {
-		const text = `The original model, ${scenario.modelName}, isn't available.`;
+		const text = `The original model, ${modelName}, isn't available.`;
 		notes.push({ text, isWarning: true });
 	}
 	if (promptNote) notes.push({ text: PROMPT_NOTES[promptNote], isWarning: false });

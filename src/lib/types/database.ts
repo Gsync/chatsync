@@ -17,6 +17,7 @@ import type {
 	CriterionScore,
 	RankingEntry
 } from '$lib/server/db/schema';
+import type { UsedPrompt } from '$lib/utils/scenario';
 
 // Inferred types from schema
 export type Project = typeof projects.$inferSelect;
@@ -31,10 +32,16 @@ export type TestCase = typeof testCases.$inferSelect;
 export type TestCaseSummary = Pick<
 	TestCase,
 	'id' | 'datasetId' | 'name' | 'note' | 'createdAt' | 'updatedAt'
-> & { variableNames: string[] };
+> & {
+	variableNames: string[];
+	messageKind: 'plain' | 'template' | 'none';
+	// The variables of its own template.
+	templateNames: string[];
+};
 export type SavedTestCase = { testCase: TestCaseSummary; dataset: Dataset };
 export type Run = typeof runs.$inferSelect;
 export type RunResult = typeof runResults.$inferSelect;
+export type ResultDetails = RunResult & { prompt: UsedPrompt };
 export type RunSummary = Pick<
 	Run,
 	| 'id'

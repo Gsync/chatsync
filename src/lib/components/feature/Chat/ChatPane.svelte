@@ -91,12 +91,12 @@
 	function startTestCase(message: UIMessage<MessageMetadata>) {
 		const messageId = getFirstSavedMessageId();
 		const template = message.metadata?.filled?.template;
-		if (!messageId || !paneModelId || !lockedModelName || !template) return;
+		if (!messageId || !paneModelId || !lockedModelName) return;
 		onSaveTestCase({
 			messageId,
 			modelId: paneModelId,
 			modelName: lockedModelName,
-			variableNames: sortNames(findVariables(template))
+			variableNames: sortNames(findVariables(template ?? ''))
 		});
 	}
 

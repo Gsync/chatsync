@@ -99,8 +99,11 @@ export function getVariablesHint(testCases: TestCaseSummary[], names: string[]):
 		const key = keyOf(variableNames);
 		counts.set(key, (counts.get(key) ?? 0) + 1);
 	}
-	if (counts.size === 0 || counts.has(keyOf(names))) return null;
-	const [common] = [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
+	if (counts.has(keyOf(names))) return null;
+	// Test cases without variables have no names to show.
+	const named = [...counts].filter(([key]) => key !== '');
+	if (named.length === 0) return null;
+	const [common] = named.reduce((best, entry) => (entry[1] > best[1] ? entry : best));
 	return `${counts.size > 1 ? 'Some' : 'Other'} test cases in this dataset use ${common}.`;
 }
 

@@ -1,4 +1,4 @@
-import type { RunDetails, RunResult, RunSummary } from '$lib/types/database';
+import type { ResultDetails, RunDetails, RunSummary } from '$lib/types/database';
 import { safeRequestJson, type ApiResult } from '$lib/utils/apiClient';
 import type { RunRequest } from '$lib/utils/run';
 import type { RunOptions } from '$lib/utils/runSetup';
@@ -27,8 +27,8 @@ export function deleteRun(id: string): Promise<ApiResult<void>> {
 	return safeRequestJson<void>(`/api/runs/${id}`, { method: 'DELETE' });
 }
 
-export function getResult(runId: string, resultId: string): Promise<ApiResult<RunResult>> {
-	return safeRequestJson<RunResult>(`/api/runs/${runId}/results/${resultId}`);
+export function getResult(runId: string, resultId: string): Promise<ApiResult<ResultDetails>> {
+	return safeRequestJson<ResultDetails>(`/api/runs/${runId}/results/${resultId}`);
 }
 
 export function getRunOptions(datasetId: string): Promise<ApiResult<RunOptions>> {

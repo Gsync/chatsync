@@ -1,3 +1,4 @@
+import type { TestCaseSummary } from '$lib/types/database';
 import { isTemperatureValid, TEMPERATURE_INVALID } from './chatSettings';
 import type { TestCaseInputs } from './testCaseInputs';
 import { findVariables, parseUserMessage } from './variables';
@@ -53,6 +54,8 @@ export const CAUSE_LABELS: Record<RunErrorCause, string> = {
 };
 
 type PromptTexts = { systemPrompt: string; userMessage: string };
+// What a list knows about a test case. Its texts aren't loaded.
+type FitDetails = Pick<TestCaseSummary, 'variableNames' | 'messageKind' | 'templateNames'>;
 export type BuiltRequest =
 	// Without a template, the message is sent as typed.
 	| { ok: true; systemPrompt: string; template: string | null; userMessage: string }
@@ -68,13 +71,24 @@ export function usesTestCase({ userMessage }: PromptTexts): boolean {
 	return userMessage === '' || findVariables(userMessage).length > 0;
 }
 
-export function findMissingNames({ userMessage }: PromptTexts, names: string[]): string[] {
-	return findVariables(userMessage).filter((name) => !names.includes(name));
+// If the prompt has its own message, the test case's message isn't used, so its variables don't count.
+export function findNeededNames({ userMessage }: PromptTexts, testCase: FitDetails): string[] {
+	return userMessage ? findVariables(userMessage) : testCase.templateNames;
+}
+
+export function findMissingNames(prompt: PromptTexts, testCase: FitDetails): string[] {
+	const { variableNames } = testCase;
+	return findNeededNames(prompt, testCase).filter((name) => !variableNames.includes(name));
+}
+
+export function needsMessage({ userMessage }: PromptTexts, { messageKind }: FitDetails): boolean {
+	return userMessage === '' && messageKind === 'none';
 }
 
 // Names are enough, because a test case is never saved with a blank value.
-export function fitsPrompt(prompt: PromptTexts, names: string[]): boolean {
-	return usesTestCase(prompt) && findMissingNames(prompt, names).length === 0;
+export function fitsPrompt(prompt: PromptTexts, testCase: FitDetails): boolean {
+	if (!usesTestCase(prompt) || needsMessage(prompt, testCase)) return false;
+	return findMissingNames(prompt, testCase).length === 0;
 }
 
 // Used by the preview and by the server, so both have the same text.

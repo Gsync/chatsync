@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRun } from './store';
+import { createRun, getResult } from './store';
 
 const { answers, written, outcome } = vi.hoisted(() => ({
 	answers: [] as unknown[][],
@@ -207,4 +207,11 @@ describe('starting a run', () => {
 		expect(await start()).toMatchObject({ status: 'invalid' });
 		expect(written).toEqual([]);
 	});
+});
+
+it("returns a result with its run's prompt", async () => {
+	const prompt = { id: PROMPT_ID, systemPrompt: 'Be brief.', userMessage: '' };
+	answers.push([{ result: { id: 'x' }, prompt }]);
+	const ids = { runId: DATASET_ID, resultId: OLDER_ID, userId: 'u1' };
+	expect(await getResult(ids)).toEqual({ id: 'x', prompt });
 });

@@ -1,6 +1,15 @@
 import type { Prompt, TestCaseSummary } from '$lib/types/database';
 import { isTemperatureValid } from './chatSettings';
-import { fitsPrompt, usesTestCase, type RunChanges, type VersionedId } from './run';
+import {
+	findMissingNames,
+	findNeededNames,
+	fitsPrompt,
+	MESSAGE_NEEDED,
+	needsMessage,
+	usesTestCase,
+	type RunChanges,
+	type VersionedId
+} from './run';
 import { findInvalidVariables, findVariables } from './variables';
 
 export type LastRun = {
@@ -63,7 +72,7 @@ export function createRunSetup({ testCases, lastRun }: RunOptions): RunSetup {
 	const newIds = new Set(toIds(testCases.filter(isAdded)));
 	const older = testCases.filter((testCase) => !isAdded(testCase));
 	const lastPrompt = { systemPrompt: '', userMessage };
-	const unfit = toIds(older.filter((item) => !fitsPrompt(lastPrompt, item.variableNames)));
+	const unfit = toIds(older.filter((item) => !fitsPrompt(lastPrompt, item)));
 	// If the last run left out any that fit, the user wanted only some of them.
 	const usedAllThatFit = older.every(({ id }) => testCaseIds.includes(id) || unfit.includes(id));
 	return {
@@ -87,20 +96,29 @@ export function selectTestCases(
 ): { fitting: TestCaseSummary[]; chosen: TestCaseSummary[] } {
 	const prompt = findPrompt(setup, options);
 	if (!prompt) return { fitting: [], chosen: [] };
-	const fitting = options.testCases.filter((item) => fitsPrompt(prompt, item.variableNames));
+	const fitting = options.testCases.filter((item) => fitsPrompt(prompt, item));
 	return { fitting, chosen: fitting.filter(({ id }) => setup.ticked.has(id)) };
 }
 
 const listVariables = (names: string[]): string =>
 	[...new Set(names)].map((name) => `{{${name}}}`).join(', ');
 
+// For a prompt without a user message.
+function explainOwnMessages(prompt: Prompt, testCases: TestCaseSummary[]): string {
+	if (testCases.every((testCase) => needsMessage(prompt, testCase))) return MESSAGE_NEEDED;
+	const missing = listVariables(testCases.flatMap((item) => findMissingNames(prompt, item)));
+	return `No test case has a value for every variable in its own message. Missing: ${missing}.`;
+}
+
 // Says how to fix a prompt that fits no test case. Null means that at least one fits.
 export function explainMisfit(prompt: Prompt, testCases: TestCaseSummary[]): string | null {
 	const available = listVariables(testCases.flatMap(({ variableNames }) => variableNames));
 	if (usesTestCase(prompt)) {
-		if (testCases.some(({ variableNames }) => fitsPrompt(prompt, variableNames))) return null;
+		if (testCases.some((testCase) => fitsPrompt(prompt, testCase))) return null;
+		if (!prompt.userMessage) return explainOwnMessages(prompt, testCases);
 		const needed = listVariables(findVariables(prompt.userMessage));
-		return `No test case has every variable that this prompt needs: ${needed}. The test cases have ${available}.`;
+		const reason = `No test case has every variable that this prompt needs: ${needed}.`;
+		return available ? `${reason} The test cases have ${available}.` : reason;
 	}
 	const unused = "This prompt doesn't use anything from the test cases.";
 	const [invalid] = findInvalidVariables(prompt.userMessage);
@@ -109,18 +127,20 @@ export function explainMisfit(prompt: Prompt, testCases: TestCaseSummary[]): str
 	}
 	const misplaced = listVariables(findVariables(prompt.systemPrompt));
 	if (misplaced) return `${unused} Move ${misplaced} from the system prompt to the user message.`;
+	if (!available) return unused;
 	return `${unused} Add a variable that they have to its user message: ${available}.`;
 }
 
-// A prompt without a user message uses each test case's own, so it leaves nothing out.
+function findUnusedNames(prompt: Prompt, testCase: TestCaseSummary): string[] {
+	const needed = findNeededNames(prompt, testCase);
+	return testCase.variableNames.filter((name) => !needed.includes(name));
+}
+
 export function describeUnusedVariables(
-	{ userMessage }: Prompt,
+	prompt: Prompt,
 	testCases: TestCaseSummary[]
 ): string | null {
-	if (userMessage === '') return null;
-	const used = findVariables(userMessage);
-	const names = testCases.flatMap(({ variableNames }) => variableNames);
-	const unused = listVariables(names.filter((name) => !used.includes(name)));
+	const unused = listVariables(testCases.flatMap((item) => findUnusedNames(prompt, item)));
 	return unused ? `Not used by this prompt, so not sent: ${unused}.` : null;
 }
 

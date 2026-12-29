@@ -52,9 +52,9 @@
 	</div>
 	<ul class="px-1 pt-1 pb-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-2">
 		{#each testCases as testCase (testCase.id)}
-			{@const { id, name, variableNames } = testCase}
-			{@const isFit = fitsPrompt(prompt, variableNames)}
-			{@const missing = findMissingNames(prompt, variableNames)}
+			{@const { id, name } = testCase}
+			{@const isFit = fitsPrompt(prompt, testCase)}
+			{@const missing = findMissingNames(prompt, testCase)}
 			<li class="flex items-center gap-2 rounded-lg pr-3 hover:bg-raised">
 				<label
 					class="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 pl-3 md:min-h-10 {isFit

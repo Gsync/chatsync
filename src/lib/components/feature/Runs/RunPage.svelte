@@ -4,13 +4,14 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { focusPlayground } from '$lib/components/feature/Chat/focusPlayground';
 	import PageHeader from '$lib/components/feature/Sidebar/PageHeader.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import { requestScenario } from '$lib/state/chatStore.svelte';
-	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
+	import { getPrompts, getPromptsStatus, loadPrompts } from '$lib/state/prompts.svelte';
 	import {
 		getOpenRun,
 		getOpenRunStatus,
@@ -19,7 +20,7 @@
 		stopOpenRun,
 		watchRun
 	} from '$lib/state/runs.svelte';
-	import type { Project, RunResult } from '$lib/types/database';
+	import type { Project, ResultDetails } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import {
 		describeRunAnnouncement,
@@ -52,6 +53,7 @@
 	let wasRunning = false;
 	let announcement = $state('');
 	let isStopping = false;
+	let isOpening = false;
 	let mainElement = $state<HTMLElement>();
 
 	let parent = $derived({
@@ -116,23 +118,36 @@
 		focusPlayground();
 	}
 
+	// The list can be older than an edit in another tab. False if the user has moved on meanwhile.
+	async function refreshPrompts(resultId: string): Promise<boolean> {
+		const { pathname } = page.url;
+		await loadPrompts(project.id);
+		return page.url.pathname === pathname && openId === resultId;
+	}
+
 	// What this run sent, not the test case's original prompt and model.
-	function openInPlayground(result: RunResult, button: HTMLElement) {
-		const { systemPrompt, template, variableValues, name } = result;
-		if (!run || template === null) return;
+	async function openInPlayground(result: ResultDetails, button: HTMLElement) {
+		if (isOpening) return;
+		isOpening = true;
+		const isStillOpen = await refreshPrompts(result.id);
+		isOpening = false;
+		if (!run || !isStillOpen) return;
+		const { systemPrompt, template, userMessage, variableValues, name, prompt } = result;
 		const { temperature, modelId, modelName, datasetName } = run;
 		requestScenario(
 			{
 				scenario: {
 					systemPrompt,
-					template,
+					template: template ?? userMessage,
+					isPlainText: template === null,
 					values: variableValues,
 					temperature,
 					modelId,
 					modelName
 				},
 				label: { name, datasetName },
-				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null
+				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null,
+				usedPrompt: prompt
 			},
 			{ onStart: showPlayground, focusOnCancel: button }
 		);

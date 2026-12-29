@@ -6,7 +6,7 @@
 	import { getTestCase } from '$lib/services/datasets';
 	import type { TestCase, TestCaseSummary } from '$lib/types/database';
 	import { getBlocksText } from '$lib/utils/testCaseInputs';
-	import { findVariables, getValue, splitAtVariables } from '$lib/utils/variables';
+	import InputTexts from './InputTexts.svelte';
 	import TextBox from './TextBox.svelte';
 
 	interface Props {
@@ -21,7 +21,7 @@
 	const SECTION = 'flex flex-col gap-3 border-t border-line-subtle pt-5';
 	const LABEL = 'text-[13px] text-fg-muted';
 
-	// Only the values, prompt and reply are read from this. The name and note come from the list, so an
+	// Only the inputs, prompt and reply are read from this. The name and note come from the list, so an
 	// edit shows at once.
 	let full = $state.raw<TestCase | null>(null);
 	let hasFailed = $state(false);
@@ -83,13 +83,8 @@
 			</section>
 
 			<section class={SECTION}>
-				<h3 class="font-semibold text-fg">Values</h3>
-				{#each findVariables(full.template ?? '') as name (name)}
-					<div class="flex flex-col gap-1.5">
-						<span class="font-mono text-xs wrap-anywhere text-fg-muted">{name}</span>
-						<TextBox label={name}>{getValue(full.variableValues, name)}</TextBox>
-					</div>
-				{/each}
+				<h3 class="font-semibold text-fg">Current inputs</h3>
+				<InputTexts prefix="" inputs={full} />
 			</section>
 
 			{#if original}
@@ -102,15 +97,6 @@
 						{:else}
 							<p class="text-fg-muted">No system prompt was sent.</p>
 						{/if}
-					</div>
-					<div class="flex flex-col gap-1.5">
-						<span class={LABEL}>User message</span>
-						<TextBox label="User message"
-							>{#each splitAtVariables(original.template ?? '') as part, index (index)}{#if part.isVariable}<code
-										class="rounded bg-raised box-decoration-clone px-1 py-px text-[0.93em]"
-										>{part.text}</code
-									>{:else}{part.text}{/if}{/each}</TextBox
-						>
 					</div>
 					<p class="flex justify-between gap-4">
 						<span class={LABEL}>Requested temperature</span>

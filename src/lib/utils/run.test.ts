@@ -21,15 +21,30 @@ const TEST_CASE = {
 	variableValues: { cv: 'Priya {{job}}', extra: 'x' }
 };
 
+const details = (variableNames: string[], template: string[] | null = ['cv']) => ({
+	variableNames,
+	templateNames: template ?? [],
+	messageKind: template ? ('template' as const) : ('none' as const)
+});
+
 describe('fit', () => {
 	it.each([
-		['has every value', BOTH, ['cv', 'job', 'extra'], [], true],
-		['lacks one', BOTH, ['cv'], ['job'], false],
-		['gives its own message', SYSTEM_ONLY, ['cv'], [], true],
-		['is not used by the prompt', FIXED, ['cv', 'team'], [], false]
-	])('when the test case %s', (_, prompt, names, missing, fits) => {
-		expect(findMissingNames(prompt, names)).toEqual(missing);
-		expect(fitsPrompt(prompt, names)).toBe(fits);
+		['has every value', BOTH, details(['cv', 'job', 'extra']), [], true],
+		['lacks one', BOTH, details(['cv']), ['job'], false],
+		['gives its own message', SYSTEM_ONLY, details(['cv']), [], true],
+		['has an incomplete message of its own', SYSTEM_ONLY, details([]), ['cv'], false],
+		[
+			'has an incomplete message that the prompt replaces',
+			BOTH,
+			details(['cv', 'job'], ['old']),
+			[],
+			true
+		],
+		['has no message, and the prompt has none', SYSTEM_ONLY, details(['cv'], null), [], false],
+		['is not used by the prompt', FIXED, details(['cv', 'team']), [], false]
+	])('when the test case %s', (_, prompt, testCase, missing, fits) => {
+		expect(findMissingNames(prompt, testCase)).toEqual(missing);
+		expect(fitsPrompt(prompt, testCase)).toBe(fits);
 	});
 
 	it('ignores variables in the system prompt', () => {

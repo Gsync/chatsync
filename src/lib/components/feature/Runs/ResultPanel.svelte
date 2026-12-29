@@ -3,13 +3,13 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import X from '@lucide/svelte/icons/x';
 	import { tick, untrack } from 'svelte';
+	import InputTexts from '$lib/components/feature/Datasets/InputTexts.svelte';
 	import TextBox from '$lib/components/feature/Datasets/TextBox.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { getResult } from '$lib/services/runs';
-	import type { ResultSummary, RunDetails, RunResult } from '$lib/types/database';
+	import type { ResultDetails, ResultSummary, RunDetails } from '$lib/types/database';
 	import { getBlocksText } from '$lib/utils/testCaseInputs';
-	import { findVariables, getValue } from '$lib/utils/variables';
 	import NewReply from './NewReply.svelte';
 	import PromptTexts from './PromptTexts.svelte';
 
@@ -20,7 +20,7 @@
 		previous: ResultSummary | undefined;
 		next: ResultSummary | undefined;
 		isCovering: boolean;
-		onOpenInPlayground: (result: RunResult, button: HTMLElement) => void;
+		onOpenInPlayground: (result: ResultDetails, button: HTMLElement) => void;
 		onStep: (id: string) => void;
 		onClose: () => void;
 	}
@@ -38,18 +38,24 @@
 	}: Props = $props();
 
 	const HEADING = 'font-semibold text-fg';
-	const SECTION = 'flex flex-col gap-3 border-t border-line-subtle pt-5';
 	const COLUMNS =
 		'grid grid-cols-1 gap-5 border-t border-line-subtle pt-5 min-[68.75rem]:grid-cols-2';
 
-	let loaded = $state.raw<RunResult | null>(null);
+	let loaded = $state.raw<ResultDetails | null>(null);
 	let hasFailed = $state(false);
 	let latestRequest: symbol | null = null;
 	// The old texts stay while the same result loads again, which keeps the scroll position.
 	let texts = $derived(loaded?.id === result.id ? loaded : null);
 	let original = $derived(texts?.originalExchange);
 	let originalReply = $derived(original ? getBlocksText(original.reply) : '');
-	let sentNames = $derived(findVariables(texts?.template ?? ''));
+	// Without a template, the message was sent as typed and used no value.
+	let runInputs = $derived(
+		texts && {
+			plainText: texts.template === null ? texts.userMessage : null,
+			template: texts.template,
+			variableValues: texts.variableValues
+		}
+	);
 	// A new status means new texts, such as the reply of a result that has finished.
 	let loadKey = $derived(`${result.id} ${result.status}`);
 	let title = $state<HTMLElement>();
@@ -125,7 +131,7 @@
 				<p role="status" class="text-fg-muted">Loading result...</p>
 			{/if}
 
-			{#if texts}
+			{#if texts && runInputs}
 				<section class="flex flex-col gap-3">
 					<h3 class={HEADING}>Note</h3>
 					{#if texts.note}
@@ -164,20 +170,6 @@
 					{/if}
 				</div>
 
-				<section class={SECTION}>
-					<h3 class={HEADING}>Values</h3>
-					{#each findVariables(original?.template ?? '') as name (name)}
-						<div class="flex flex-col gap-1.5">
-							<span class="font-mono text-xs wrap-anywhere text-fg-muted">{name}</span>
-							{#if !sentNames.includes(name)}
-								<span class="text-[13px] text-warning-fg">Not used by this prompt, so not sent</span
-								>
-							{/if}
-							<TextBox label={name}>{getValue(texts.variableValues, name)}</TextBox>
-						</div>
-					{/each}
-				</section>
-
 				<div class={COLUMNS}>
 					<section class="flex min-w-0 flex-col gap-3">
 						<h3 class="flex items-baseline gap-2 {HEADING}">
@@ -186,26 +178,26 @@
 								<span class="font-normal text-fg-muted">Not sent</span>
 							{/if}
 						</h3>
-						<PromptTexts
-							systemPrompt={texts.systemPrompt}
-							template={texts.template}
-							temperature={run.temperature}
-						>
-							<div class="flex flex-col gap-1.5">
-								<span class="text-[13px] text-fg-muted">User message</span>
-								<TextBox label="User message">{texts.userMessage}</TextBox>
-							</div>
+						<PromptTexts systemPrompt={texts.systemPrompt} temperature={run.temperature}>
+							<InputTexts prefix="" inputs={runInputs} unusedNote="Not used, so not sent" />
+							{#if texts.template !== null}
+								<div class="flex flex-col gap-1.5">
+									<span class="text-[13px] text-fg-muted">Final user message</span>
+									<TextBox label="Final user message">{texts.userMessage}</TextBox>
+								</div>
+							{/if}
 						</PromptTexts>
 					</section>
 					{#if original}
 						<section class="flex min-w-0 flex-col gap-3">
-							<h3 class={HEADING}>Original prompt</h3>
+							<h3 class={HEADING}>Original exchange</h3>
 							<PromptTexts
 								prefix="Original: "
 								systemPrompt={original.systemPrompt}
-								template={original.template}
 								temperature={original.temperature}
-							/>
+							>
+								<InputTexts prefix="Original: " inputs={original} />
+							</PromptTexts>
 						</section>
 					{/if}
 				</div>

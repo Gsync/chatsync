@@ -297,7 +297,7 @@ describe('variables', () => {
 
 	it.each([
 		['the message has no variable', withMessage(plain, 'Hi'), false],
-		['a prompt is picked', pickPrompt(plain, SYSTEM_ONLY), false],
+		['a prompt without a message is picked', pickPrompt(plain, SYSTEM_ONLY), true],
 		['the message is edited', withMessage(plain, 'Hello {{a}}'), true],
 		['a new chat keeps the message', startSetup(plain), true],
 		['another chat keeps the message', openChatSetup(plain, settings), true]
@@ -343,6 +343,7 @@ describe('opening a test case', () => {
 	const scenario: Scenario = {
 		systemPrompt: 'Old text',
 		template: 'Hi {{a}}',
+		isPlainText: false,
 		values: { a: 'Ana' },
 		temperature: 0.2,
 		modelId: 'm',
@@ -441,6 +442,24 @@ describe('opening a test case', () => {
 			expect(picked.source?.promptNote).toBeNull();
 			expect(openingLosesText(picked, next)).toBe(false);
 		}
+	});
+
+	it('keeps plain text until a prompt brings its own message', () => {
+		const literal = openScenarioSetup({
+			scenario: { ...scenario, values: {}, isPlainText: true },
+			label,
+			prompts: []
+		});
+		expect(composeMessage(literal)).toEqual({ text: 'Hi {{a}}' });
+		expect(pickPrompt(literal, SYSTEM_ONLY).isPlainText).toBe(true);
+		expect(pickPrompt(literal, BOTH).isPlainText).toBe(false);
+	});
+
+	it('turns variables on when the picked prompt is saved with a message', () => {
+		const literal = { ...pickPrompt(opened, SYSTEM_ONLY), isPlainText: true };
+		const saved = { ...SYSTEM_ONLY, userMessage: 'Check {{a}}' };
+		const next = takeSavedPrompt(literal, saved, { hasStarted: false, keepsEdits: false });
+		expect(next).toMatchObject({ message: 'Check {{a}}', isPlainText: false });
 	});
 
 	it('asks before a prompt replaces its message with a different one', () => {
