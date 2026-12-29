@@ -28,6 +28,7 @@
 		RUN_MISSING,
 		type RunStatus
 	} from '$lib/utils/run';
+	import type { ReferenceReply } from '$lib/utils/scenario';
 	import ResultPanel from './ResultPanel.svelte';
 	import ResultsTable from './ResultsTable.svelte';
 	import RunFacts from './RunFacts.svelte';
@@ -125,6 +126,18 @@
 		return page.url.pathname === pathname && openId === resultId;
 	}
 
+	function toReference(result: ResultDetails, modelName: string): ReferenceReply | undefined {
+		if (result.status !== 'done') return undefined;
+		const { template, userMessage, variableValues, reply, finishReason } = result;
+		return {
+			title: 'Reply in this run',
+			modelName,
+			reply: reply ?? '',
+			isCut: finishReason === 'length',
+			inputs: { plainText: template === null ? userMessage : null, template, variableValues }
+		};
+	}
+
 	// What this run sent, not the test case's original prompt and model.
 	async function openInPlayground(result: ResultDetails, button: HTMLElement) {
 		if (isOpening) return;
@@ -147,7 +160,8 @@
 				},
 				label: { name, datasetName },
 				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null,
-				usedPrompt: prompt
+				usedPrompt: prompt,
+				reference: toReference(result, modelName)
 			},
 			{ onStart: showPlayground, focusOnCancel: button }
 		);

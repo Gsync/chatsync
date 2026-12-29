@@ -7,10 +7,13 @@ import {
 	clearSetup,
 	composeMessage,
 	continueSetup,
+	copyValue,
 	describeSetup,
 	findInvalidField,
 	forgetPrompt,
+	getChangedValues,
 	getFieldNames,
+	getUnusedNames,
 	isDefaultSetup,
 	isEdited,
 	isMarkedMissing,
@@ -26,6 +29,7 @@ import {
 	setValue,
 	startSetup,
 	takeSavedPrompt,
+	takeSavedValues,
 	takeSentMessage,
 	withMessage,
 	type ChatSetup
@@ -477,5 +481,58 @@ describe('opening a test case', () => {
 		expect(canClear(opened)).toBe(true);
 		expect(clearingLosesText(opened)).toBe(false);
 		expect(clearSetup(opened)).toEqual(NEW_SETUP);
+	});
+
+	const saved = {
+		id: 't1',
+		datasetId: 'd1',
+		updatedAt: '2026-12-01T10:00:00.000Z',
+		values: { a: 'Ana' }
+	};
+	const fromCase = openScenarioSetup({ scenario, label, prompts: [], testCase: saved });
+	const PROMPT_B = { ...BOTH, userMessage: 'Bye {{b}}' };
+
+	it('marks missing fields as soon as a prompt is picked, only for a test case', () => {
+		expect(isMarkedMissing(pickPrompt(fromCase, PROMPT_B), 'b')).toBe(true);
+		expect(isMarkedMissing(pickPrompt(NEW_SETUP, PROMPT_B), 'b')).toBe(false);
+	});
+
+	it('offers unused values, and copies one without changing its source', () => {
+		const picked = pickPrompt(fromCase, PROMPT_B);
+		expect(getUnusedNames(picked)).toEqual(['a']);
+		const copied = copyValue(picked, { from: 'a', to: 'b' });
+		expect(copied.values).toEqual({ a: 'Ana', b: 'Ana' });
+		expect(getUnusedNames(fromCase)).toEqual([]);
+	});
+
+	it('knows which visible values differ from the test case', () => {
+		expect(getChangedValues(fromCase)).toEqual({});
+		expect(getChangedValues(setValue(fromCase, 'a', 'Eve'))).toEqual({ a: { text: 'Eve' } });
+		expect(getChangedValues(setValue(fromCase, 'a', ' '))).toEqual({});
+		expect(getChangedValues(setValue(fromCase, 'hidden', 'x'))).toEqual({});
+		expect(getChangedValues(setValue(opened, 'a', 'Eve'))).toEqual({});
+	});
+
+	it("counts saved values as the test case's own", () => {
+		const changed = setValue(fromCase, 'a', 'Eve');
+		const next = takeSavedValues(changed, { ...saved, updatedAt: 'later', values: { a: 'Eve' } });
+		expect(getChangedValues(next)).toEqual({});
+		expect(next.source?.testCase?.updatedAt).toBe('later');
+		expect(clearingLosesText(next)).toBe(false);
+	});
+
+	it('ignores a save that finishes after another test case was opened', () => {
+		const other = { ...saved, id: 't2', values: { a: 'Eve' } };
+		expect(takeSavedValues(fromCase, other)).toBe(fromCase);
+	});
+
+	it('keeps the values of a test case without a message', () => {
+		const valuesOnly = openScenarioSetup({
+			scenario: { ...scenario, template: '', modelId: null, modelName: null },
+			label,
+			prompts: [BOTH]
+		});
+		expect(valuesOnly).toMatchObject({ message: '', selected: null, values: { a: 'Ana' } });
+		expect(getUnusedNames(valuesOnly)).toEqual(['a']);
 	});
 });

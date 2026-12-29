@@ -1,5 +1,6 @@
 import type { Prompt } from '$lib/types/database';
 import { cleanText } from './chatSettings';
+import type { TestCaseInputs } from './testCaseInputs';
 import { findVariables, type FilledTemplate, type VariableValues } from './variables';
 
 // Everything the Playground is filled in with. An empty system prompt means none was sent.
@@ -17,6 +18,21 @@ export type Scenario = {
 };
 export type ScenarioLabel = { name: string; datasetName: string };
 export type UsedPrompt = Pick<Prompt, 'id' | 'systemPrompt' | 'userMessage'>;
+export type OpenedTestCase = {
+	id: string;
+	datasetId: string;
+	updatedAt: string;
+	// As saved now, to tell which values the user changed.
+	values: VariableValues;
+};
+// Shown for context only. It is never sent.
+export type ReferenceReply = {
+	title: 'Original reply' | 'Reply in this run';
+	modelName: string;
+	reply: string;
+	isCut: boolean;
+	inputs: TestCaseInputs;
+};
 // Null prompts means that they haven't loaded.
 export type OpenedScenario = {
 	scenario: Scenario;
@@ -24,6 +40,9 @@ export type OpenedScenario = {
 	prompts: Prompt[] | null;
 	// Only a run knows which prompt it used. Its texts are the run's own copies.
 	usedPrompt?: UsedPrompt;
+	// Only for a test case, because a run is a record that can't be changed.
+	testCase?: OpenedTestCase;
+	reference?: ReferenceReply;
 };
 
 type PromptNote = 'none' | 'several' | 'changed';
@@ -39,6 +58,8 @@ export type ScenarioSource = {
 	// The messages and values filled in for the user since the last send. Text that still matches is
 	// untouched.
 	filledIn: FilledTemplate[];
+	testCase?: OpenedTestCase;
+	reference?: ReferenceReply;
 };
 export type SourceNote = { text: string; isWarning: boolean };
 

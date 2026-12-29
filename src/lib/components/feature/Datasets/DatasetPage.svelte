@@ -25,10 +25,12 @@
 		removeTestCase
 	} from '$lib/state/datasets.svelte';
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
-	import type { Project, TestCase, TestCaseSummary } from '$lib/types/database';
+	import type { OriginalExchange, Project, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import { DEFAULT_SYSTEM_PROMPT } from '$lib/utils/chatSettings';
 	import { RUNS_KEEP_COPIES } from '$lib/utils/dataset';
+	import type { ReferenceReply } from '$lib/utils/scenario';
+	import { getBlocksText } from '$lib/utils/testCaseInputs';
 	import TestCaseDialog from './TestCaseDialog.svelte';
 	import TestCasePanel from './TestCasePanel.svelte';
 
@@ -98,9 +100,20 @@
 		focusPlayground();
 	}
 
+	// With its own inputs, because the test case's can have changed since.
+	function toReference(original: OriginalExchange): ReferenceReply {
+		return {
+			title: 'Original reply',
+			modelName: original.modelName,
+			reply: getBlocksText(original.reply),
+			isCut: original.finishReason === 'length',
+			inputs: original
+		};
+	}
+
 	// The names come from the lists, so an edit made here shows in the Playground.
 	function openInPlayground(testCase: TestCase, button: HTMLElement) {
-		const { plainText, template, variableValues, originalExchange } = testCase;
+		const { id, plainText, template, variableValues, originalExchange } = testCase;
 		if (!dataset || !openTestCase) return;
 		const { systemPrompt, temperature, modelId, modelName } = originalExchange ?? NEW_CHAT_SETTINGS;
 		requestScenario(
@@ -115,7 +128,14 @@
 					modelName
 				},
 				label: { name: openTestCase.name, datasetName: dataset.name },
-				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null
+				prompts: getPromptsStatus() === 'ready' ? getPrompts() : null,
+				testCase: {
+					id,
+					datasetId,
+					updatedAt: new Date(testCase.updatedAt).toISOString(),
+					values: variableValues
+				},
+				reference: originalExchange ? toReference(originalExchange) : undefined
 			},
 			{ onStart: showPlayground, focusOnCancel: button }
 		);

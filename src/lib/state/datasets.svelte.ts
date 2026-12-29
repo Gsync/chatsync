@@ -22,6 +22,7 @@ import {
 import type { Additions } from '$lib/utils/testCaseInputs';
 
 export type LoadStatus = 'loading' | 'ready' | 'failed';
+type TestCaseRef = Pick<TestCaseSummary, 'id' | 'datasetId'>;
 
 // The dataset changed last comes first.
 let datasets = $state.raw<DatasetSummary[]>([]);
@@ -203,7 +204,7 @@ function dropTestCase(target: TestCaseSummary): void {
 
 // Nothing changed in this tab, so the dataset keeps its date and place. The edit dialog stays open,
 // so the user can try again after the test case has left the list.
-function dropMissingTestCase({ id, datasetId }: TestCaseSummary): void {
+function dropMissingTestCase({ id, datasetId }: TestCaseRef): void {
 	if (!testCases.some((testCase) => testCase.id === id)) return;
 	changeTestCases(datasetId, (list) => list.filter((testCase) => testCase.id !== id));
 	setTestCaseCount(datasetId, testCases.length);
@@ -226,7 +227,7 @@ export async function addTestCase(input: {
 	return result;
 }
 
-function applyEdit(target: TestCaseSummary, result: ApiResult<TestCaseSummary>): void {
+function applyEdit(target: TestCaseRef, result: ApiResult<TestCaseSummary>): void {
 	const { datasetId } = target;
 	if (result.ok) {
 		const saved = result.data;
@@ -251,7 +252,7 @@ export async function editTestCase(
 }
 
 export async function saveTestCaseValues(
-	target: TestCaseSummary,
+	target: TestCaseRef,
 	edit: { updatedAt: string; values: Additions }
 ): Promise<ApiResult<TestCaseSummary>> {
 	const result = await sendTestCaseValues(target.id, edit);

@@ -3,16 +3,19 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import {
+		getUnusedValueNames,
 		getVariableNames,
 		getVariableValue,
 		isPlainText,
 		isValueMissing,
+		reuseValue,
 		setPlainText,
 		setVariableValue
 	} from '$lib/state/chatSetup.svelte';
 	import { variableFieldId } from '$lib/utils/variables';
 
 	let names = $derived(getVariableNames());
+	let unusedNames = $derived(getUnusedValueNames());
 	let switchButton: HTMLElement | undefined;
 
 	// Each button replaces the other, so the keyboard would lose its place.
@@ -20,6 +23,12 @@
 		setPlainText(isPlain);
 		await tick();
 		switchButton?.focus();
+	}
+
+	// The buttons go once the field has a value, so the keyboard would lose its place.
+	function reuse(from: string, to: string) {
+		reuseValue(from, to);
+		document.getElementById(variableFieldId(to))?.focus();
 	}
 </script>
 
@@ -66,6 +75,21 @@
 					/>
 					{#if isMissing}
 						<p id="{id}-error" class="text-[13px] text-danger-fg">Enter a value for {name}.</p>
+					{/if}
+					{#if unusedNames.length > 0 && !getVariableValue(name).trim()}
+						<div class="flex flex-wrap gap-1.5">
+							{#each unusedNames as unusedName (unusedName)}
+								<Button
+									variant="secondary"
+									size="sm"
+									onclick={() => reuse(unusedName, name)}
+									aria-label="Use {unusedName} for {name}"
+									class="min-h-8 text-left wrap-anywhere md:min-h-6"
+								>
+									Use <span class="font-mono">{unusedName}</span>
+								</Button>
+							{/each}
+						</div>
 					{/if}
 				</div>
 			{/each}
