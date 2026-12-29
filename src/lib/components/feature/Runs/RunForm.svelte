@@ -4,25 +4,35 @@
 	import { resolve } from '$app/paths';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import { showToast } from '$lib/components/ui/toast';
 	import { getRun, getRunOptions, startRun } from '$lib/services/runs';
 	import { getAvailableModels, getModelsLoaded } from '$lib/state/chatStore.svelte';
-	import type { Dataset, Project } from '$lib/types/database';
+	import { saveTestCaseValues } from '$lib/state/datasets.svelte';
+	import type { Dataset, Project, TestCaseSummary } from '$lib/types/database';
 	import { PROVIDER_DISPLAY_NAMES } from '$lib/types/models';
 	import { formatErrorForUi, type ApiClientError, type ApiResult } from '$lib/utils/apiClient';
-	import { fitsPrompt, type RunChanges } from '$lib/utils/run';
+	import { isOutOfDate } from '$lib/utils/dataset';
+	import type { RunChanges } from '$lib/utils/run';
 	import {
 		createRunSetup,
 		findMissingStep,
+		findOptionChanges,
 		findPrompt,
+		getAdditions,
+		keepFilled,
 		refreshRunSetup,
 		selectTestCases,
+		setAddition,
 		setTicked,
+		takeSavedTestCase,
 		toSentTestCases,
 		toVersion,
+		withAdditions,
 		type ActiveRun,
 		type RunOptions,
 		type RunSetup
 	} from '$lib/utils/runSetup';
+	import type { Addition } from '$lib/utils/testCaseInputs';
 	import RequestPreview from './RequestPreview.svelte';
 	import RunSettings from './RunSettings.svelte';
 	import TestCaseChoice from './TestCaseChoice.svelte';
@@ -46,6 +56,9 @@
 	let hasLoadFailed = $state(false);
 	let previewId = $state<string | null>(null);
 	let isStarting = $state(false);
+	let isSaving = $state(false);
+	// The notice can also only list values that a save removed.
+	let wasRefused = $state(false);
 	let error = $state<string | null>(null);
 
 	let models = $derived(getAvailableModels());
@@ -59,6 +72,11 @@
 			? findMissingStep(setup, { options, modelIds: models.map(({ id }) => id) })
 			: null
 	);
+	let completedCases = $derived.by(() => {
+		if (!options || !setup) return [];
+		const current = setup;
+		return options.testCases.map((item) => withAdditions(item, getAdditions(current, item.id)));
+	});
 	let previewed = $derived(options?.testCases.find(({ id }) => id === previewId));
 	// Until then, nothing asks the user to choose.
 	let canChoose = $derived(
@@ -102,13 +120,15 @@
 	});
 
 	function change(part: Partial<RunSetup>) {
-		if (!setup) return;
-		setup = { ...setup, ...part };
-		if (previewed && !(prompt && fitsPrompt(prompt, previewed))) previewId = null;
+		if (setup) setup = { ...setup, ...part };
 	}
 
 	function tickTestCases(ids: string[], isTicked: boolean) {
 		if (setup) setup = setTicked(setup, ids, isTicked);
+	}
+
+	function changeAddition(testCaseId: string, name: string, addition: Addition | null) {
+		if (setup) setup = setAddition(setup, { testCaseId, name, addition });
 	}
 
 	async function closePreview() {
@@ -131,16 +151,20 @@
 		return isExpected ? failure.message : formatErrorForUi(failure);
 	}
 
-	async function takeChanges(changes: RunChanges) {
+	// A refused save doesn't say what else changed, so then the changes are found here.
+	async function takeChanges(known?: RunChanges) {
 		previewId = null;
 		const result = await loadOptions();
 		if (!result.ok) {
 			error = describe(result.error);
 			return;
 		}
-		if (!options || !setup) return;
-		setup = refreshRunSetup(setup, { before: options, after: result.data, changes });
+		if (!options || !setup || !prompt) return;
+		const versions = { before: options, after: result.data };
+		const changes = known ?? findOptionChanges(prompt, versions);
+		setup = refreshRunSetup(setup, { ...versions, changes });
 		options = result.data;
+		wasRefused = true;
 	}
 
 	function takeActiveRun(active: ActiveRun | null) {
@@ -155,8 +179,41 @@
 		else error = describe(failure);
 	}
 
+	// The user can choose another prompt before the save finishes.
+	function takeSaved(saved: TestCaseSummary, promptId: string) {
+		showToast('Test case updated', 'success');
+		if (!options || !setup) return;
+		const next = takeSavedTestCase({ ...setup, promptId }, { options, saved });
+		setup = { ...next.setup, promptId: setup.promptId };
+		options = next.options;
+		wasRefused = false;
+	}
+
+	async function takeSaveFailure(failure: ApiClientError) {
+		if (failure.status !== 404 && !isOutOfDate(failure.details)) {
+			error = describe(failure);
+			return;
+		}
+		if (previewed) await closePreview();
+		await takeChanges();
+	}
+
+	async function saveValues(testCase: TestCaseSummary) {
+		if (isSaving || isStarting || !setup) return;
+		isSaving = true;
+		error = null;
+		const { promptId } = setup;
+		const { updatedAt } = toVersion(testCase);
+		const values = keepFilled(getAdditions(setup, testCase.id));
+		const result = await saveTestCaseValues(testCase, { updatedAt, values });
+		if (result.ok) takeSaved(result.data, promptId);
+		else await takeSaveFailure(result.error);
+		isSaving = false;
+	}
+
 	async function start() {
-		if (isStarting || !options || !setup || missing || !prompt || !model || activeRun) return;
+		if (isStarting || isSaving || !options || !setup || missing || !prompt || !model || activeRun)
+			return;
 		isStarting = true;
 		error = null;
 		setup = { ...setup, notice: [] };
@@ -199,8 +256,10 @@
 {:else if setup && setup.notice.length > 0}
 	<Banner tone="warning">
 		<div role="alert" class="min-w-0 wrap-anywhere">
-			Nothing was sent, because something changed while this dialog was open. It now uses the
-			current version.
+			{#if wasRefused}
+				Nothing was sent or saved, because something changed while this dialog was open. It now uses
+				the current version.
+			{/if}
 			<ul class="list-disc pl-5">
 				{#each setup.notice as line, index (index)}
 					<li>{line}</li>
@@ -227,7 +286,7 @@
 				projectId={project.id}
 				prompts={options.prompts}
 				{prompt}
-				testCases={options.testCases}
+				testCases={completedCases}
 				chosen={selection.chosen}
 				{setup}
 				onChange={change}
@@ -235,11 +294,17 @@
 		</div>
 		<div class="md:flex md:min-w-0 md:flex-1 md:flex-col">
 			{#if previewed && prompt}
-				{#key previewed.id}
+				{@const testCase = previewed}
+				<!-- Keyed by version too, so a saved test case loads again. -->
+				{#key `${testCase.id} ${toVersion(testCase).updatedAt}`}
 					<RequestPreview
 						{prompt}
-						testCaseId={previewed.id}
-						name={previewed.name}
+						{testCase}
+						additions={getAdditions(setup, testCase.id)}
+						{isSaving}
+						canSave={!isSaving && !isStarting}
+						onAdd={(name, addition) => changeAddition(testCase.id, name, addition)}
+						onSave={() => saveValues(testCase)}
 						onBack={closePreview}
 					/>
 				{/key}
@@ -248,7 +313,7 @@
 					testCases={options.testCases}
 					{prompt}
 					{setup}
-					{...selection}
+					chosen={selection.chosen}
 					onTick={tickTestCases}
 					onPreview={(id) => (previewId = id)}
 				/>
@@ -281,7 +346,7 @@
 	<Button
 		class="h-11 flex-1 md:h-10 md:flex-none"
 		onclick={start}
-		disabled={!canChoose || missing !== null || Boolean(activeRun) || isStarting}
+		disabled={!canChoose || missing !== null || Boolean(activeRun) || isStarting || isSaving}
 	>
 		Start run
 	</Button>

@@ -126,7 +126,7 @@ function hasContent(addition: Addition): boolean {
 	return 'source' in addition || addition.text.trim() !== '';
 }
 
-function keepFilled(additions: Additions): Additions {
+export function keepFilled(additions: Additions): Additions {
 	return Object.fromEntries(Object.entries(additions).filter(([, item]) => hasContent(item)));
 }
 
@@ -190,16 +190,25 @@ export function explainMisfit(prompt: Prompt, testCases: TestCaseSummary[]): str
 	return `${unused} Add a variable that they have to its user message: ${available}.`;
 }
 
-function findUnusedNames(prompt: Prompt, testCase: TestCaseSummary): string[] {
-	const needed = findNeededNames(prompt, testCase);
-	return testCase.variableNames.filter((name) => !needed.includes(name));
+// A matched value is sent under another name, so it counts as used.
+export function findUnusedNames(
+	prompt: Prompt,
+	testCase: TestCaseSummary,
+	additions: Additions = {}
+): string[] {
+	const sources = Object.values(additions).map((item) => ('source' in item ? item.source : null));
+	const used = [...findNeededNames(prompt, testCase), ...sources];
+	return testCase.variableNames.filter((name) => !used.includes(name));
 }
 
 export function describeUnusedVariables(
 	prompt: Prompt,
-	testCases: TestCaseSummary[]
+	testCases: TestCaseSummary[],
+	setup: RunSetup
 ): string | null {
-	const unused = listVariables(testCases.flatMap((item) => findUnusedNames(prompt, item)));
+	const unused = listVariables(
+		testCases.flatMap((item) => findUnusedNames(prompt, item, getAdditions(setup, item.id)))
+	);
 	return unused ? `Not used by this prompt, so not sent: ${unused}.` : null;
 }
 

@@ -40,7 +40,7 @@
 	let model = $derived(models.find(({ id }) => id === setup.modelId));
 	let providers = $derived([...new Set(models.map(({ provider }) => provider))]);
 	let misfit = $derived(prompt && explainMisfit(prompt, testCases));
-	let unused = $derived(prompt && describeUnusedVariables(prompt, chosen));
+	let unused = $derived(prompt && describeUnusedVariables(prompt, chosen, setup));
 	// Without any variable, the reason above names it already.
 	let invalid = $derived(
 		prompt && usesTestCase(prompt) ? findInvalidVariables(prompt.userMessage) : []
