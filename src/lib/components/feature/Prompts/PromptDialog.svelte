@@ -19,6 +19,10 @@
 	let form = $state<PromptForm>();
 	let confirmingDiscard = $state(false);
 
+	export function hasUnsavedWork(): boolean {
+		return Boolean(form?.isSaving() || form?.hasUnsavedChanges());
+	}
+
 	function requestClose() {
 		if (form?.isSaving()) return;
 		if (form?.hasUnsavedChanges()) confirmingDiscard = true;
@@ -28,7 +32,7 @@
 	// The browser's Back button. A save is left to finish, so it can't end up in another project.
 	beforeNavigate((navigation) => {
 		if (!draft || navigation.willUnload) return;
-		if (form?.isSaving() || form?.hasUnsavedChanges()) navigation.cancel();
+		if (hasUnsavedWork()) navigation.cancel();
 		requestClose();
 	});
 

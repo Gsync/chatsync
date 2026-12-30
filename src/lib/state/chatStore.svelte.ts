@@ -40,6 +40,7 @@ import { DEFAULT_SYSTEM_PROMPT, type ChatSettings } from '$lib/utils/chatSetting
 import type { OutgoingMessage, RepeatedMessage } from '$lib/utils/chatSetup';
 import type { ChatTexts } from '$lib/utils/evaluationLimit';
 import {
+	fillEmptyPanes,
 	getSourceNotes,
 	placeOriginalModel,
 	type OpenedScenario,
@@ -118,7 +119,7 @@ export function setThirdPaneActive(active: boolean): void {
 	if (active) {
 		// clearChat() leaves pane 3 its model, which another pane can have taken since.
 		if ([selectedModels[1], selectedModels[2]].includes(selectedModels[3])) selectedModels[3] = '';
-		initializePane(3, availableModels);
+		initializePanes();
 	} else {
 		chatInstances[3]?.stop();
 		selectedModels[3] = '';
@@ -126,6 +127,8 @@ export function setThirdPaneActive(active: boolean): void {
 		paneErrors[3] = null;
 		lockedPanes[3] = false;
 		lockedModelNames[3] = '';
+		// An empty pane can take the model of pane 3.
+		initializePanes();
 	}
 }
 
@@ -214,18 +217,11 @@ function replaceUnlistedModels(): void {
 		}
 	}
 
-	initializePane(1);
-	initializePane(2);
-	if (thirdPaneActive) {
-		initializePane(3);
-	}
+	initializePanes();
 }
 
 export function getSelectedModel(paneId: PaneId): ModelOption | null {
-	if (availableModels.length === 0) return null;
-	const modelId = selectedModels[paneId] ?? availableModels[0]?.id;
-	const model = availableModels.find((m) => m.id === modelId);
-	return model ?? (lockedPanes[paneId] ? null : availableModels[0]);
+	return availableModels.find((m) => m.id === selectedModels[paneId]) ?? null;
 }
 
 export function setSelectedModel(paneId: PaneId, modelId: string): void {
@@ -301,29 +297,25 @@ export function getModelError(paneId: PaneId): string | null {
 	return null;
 }
 
-export function hasAnyModelError(): boolean {
-	for (const paneId of getActivePaneIds()) {
-		if (getModelError(paneId) !== null) return true;
-	}
-	return false;
+// A locked pane keeps its model even when it is no longer listed.
+export function arePanesReady(): boolean {
+	return getActivePaneIds().every(
+		(paneId) =>
+			(lockedPanes[paneId] || getSelectedModel(paneId) !== null) && getModelError(paneId) === null
+	);
 }
 
-export function initializePane(paneId: PaneId, models: ModelOption[] = availableModels): void {
-	if (!selectedModels[paneId] || selectedModels[paneId] === '') {
-		// For pane 3, pick a model not already selected in panes 1 and 2
-		if (paneId === 3) {
-			const usedIds = new SvelteSet([selectedModels[1], selectedModels[2]]);
-			const available = models.find((m) => !usedIds.has(m.id));
-			selectedModels[paneId] = available?.id ?? '';
-		} else {
-			const defaultModel = models[paneId - 1]?.id ?? models[0]?.id ?? '';
-			selectedModels[paneId] = defaultModel;
-		}
-	}
-	// Only create a fresh Chat if there isn't one already (avoid overwriting hydrated instances)
-	if (!chatInstances[paneId]) {
-		createChatInstance(paneId);
-	}
+function initializePanes(): void {
+	const paneIds = getActivePaneIds();
+	const filled = fillEmptyPanes(
+		paneIds.map((paneId) => selectedModels[paneId]),
+		availableModels.map(({ id }) => id)
+	);
+	paneIds.forEach((paneId, index) => {
+		selectedModels[paneId] = filled[index];
+		// An existing one can hold the messages of a loaded chat.
+		if (!chatInstances[paneId]) createChatInstance(paneId);
+	});
 }
 
 function createChatInstance(paneId: PaneId): void {
@@ -435,7 +427,7 @@ type TurnToSave = {
 export async function sendMessage(): Promise<void> {
 	const message = getOutgoingMessage();
 	if (!message.text || getIsTurnInProgress() || getIsAnyLoading()) return;
-	if (!getActivePaneIds().some((paneId) => selectedModels[paneId])) return;
+	if (!arePanesReady()) return;
 	clearErrors();
 
 	clearSentMessage();
@@ -476,8 +468,6 @@ async function streamTurn({ text, filled }: OutgoingMessage): Promise<PaneTurn[]
 
 	for (const paneId of getActivePaneIds()) {
 		const modelId = selectedModels[paneId];
-		if (!modelId) continue;
-
 		const messages = getMessages(paneId);
 		const startIndex = messages.length;
 		const chat = createChat({
@@ -628,11 +618,8 @@ export function startNewChatWithSameSetup(): void {
 }
 
 function clearChatKeepingPanes(): void {
-	const hadThirdPane = thirdPaneActive;
 	currentView = Symbol();
-	clearChat();
-	// clearChat() goes back to two panes, but pane 3 still has its model.
-	thirdPaneActive = hadThirdPane;
+	clearChat({ keepsThirdPane: true });
 }
 
 // onStart runs once the test case is filled in, after the user has agreed to lose any text.
@@ -705,7 +692,7 @@ export function requestNewChatWithSameSetup(focusAfter?: HTMLElement): void {
 	onStart();
 }
 
-function clearChat(): void {
+function clearChat({ keepsThirdPane = false } = {}): void {
 	stopAllStreaming();
 	currentConversationId = null;
 	turnMessageIds = [];
@@ -717,8 +704,8 @@ function clearChat(): void {
 		lockedPanes[paneId] = false;
 		lockedModelNames[paneId] = '';
 	}
+	if (!keepsThirdPane) thirdPaneActive = false;
 	replaceUnlistedModels();
-	thirdPaneActive = false;
 	clearEvaluations();
 }
 

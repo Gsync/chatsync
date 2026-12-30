@@ -2,16 +2,18 @@
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import PromptDialog from '$lib/components/feature/Prompts/PromptDialog.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import { getRun, getRunOptions, startRun } from '$lib/services/runs';
 	import { getAvailableModels, getModelsLoaded } from '$lib/state/chatStore.svelte';
 	import { saveTestCaseValues } from '$lib/state/datasets.svelte';
-	import type { Dataset, Project, TestCaseSummary } from '$lib/types/database';
+	import type { Dataset, Project, Prompt, TestCaseSummary } from '$lib/types/database';
 	import { PROVIDER_DISPLAY_NAMES } from '$lib/types/models';
 	import { formatErrorForUi, type ApiClientError, type ApiResult } from '$lib/utils/apiClient';
 	import { isOutOfDate } from '$lib/utils/dataset';
+	import { EMPTY_PROMPT, type PromptDraft } from '$lib/utils/prompt';
 	import type { RunChanges } from '$lib/utils/run';
 	import {
 		createRunSetup,
@@ -60,6 +62,8 @@
 	// The notice can also only list values that a save removed.
 	let wasRefused = $state(false);
 	let error = $state<string | null>(null);
+	let promptDraft = $state.raw<PromptDraft | null>(null);
+	let promptDialog = $state<ReturnType<typeof PromptDialog>>();
 
 	let models = $derived(getAvailableModels());
 	let prompt = $derived(options && setup ? findPrompt(setup, options) : null);
@@ -121,6 +125,30 @@
 
 	function change(part: Partial<RunSetup>) {
 		if (setup) setup = { ...setup, ...part };
+	}
+
+	export function hasUnsavedPrompt(): boolean {
+		return promptDialog?.hasUnsavedWork() ?? false;
+	}
+
+	function createPrompt() {
+		promptDraft = {
+			title: 'New prompt',
+			projectId: project.id,
+			target: null,
+			values: EMPTY_PROMPT,
+			isCopied: false
+		};
+	}
+
+	async function takeCreatedPrompt(created: Prompt) {
+		if (!options) return;
+		options = { ...options, prompts: [...options.prompts, created] };
+		change({ promptId: created.id });
+		await tick();
+		// The button that opened the dialog is gone. Waits a frame, because the closing dialog moves the
+		// focus too.
+		requestAnimationFrame(() => document.getElementById('run-prompt')?.focus());
 	}
 
 	function tickTestCases(ids: string[], isTicked: boolean) {
@@ -290,6 +318,7 @@
 				chosen={selection.chosen}
 				{setup}
 				onChange={change}
+				onCreatePrompt={createPrompt}
 			/>
 		</div>
 		<div class="md:flex md:min-w-0 md:flex-1 md:flex-col">
@@ -351,3 +380,10 @@
 		Start run
 	</Button>
 </div>
+
+<PromptDialog
+	bind:this={promptDialog}
+	draft={promptDraft}
+	onSaved={takeCreatedPrompt}
+	onClose={() => (promptDraft = null)}
+/>

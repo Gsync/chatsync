@@ -21,7 +21,7 @@
 		getIsAnyLoading,
 		getIsTurnInProgress,
 		stopAllStreaming,
-		hasAnyModelError
+		arePanesReady
 	} from '$lib/state/chatStore.svelte';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
@@ -33,10 +33,9 @@
 
 	let inputValue = $derived(getInputValue());
 	let isLoading = $derived(getIsAnyLoading());
-	let modelError = $derived(hasAnyModelError());
 	let isTurnInProgress = $derived(getIsTurnInProgress());
 	let canSend = $derived(
-		inputValue.trim().length > 0 && !isLoading && !isTurnInProgress && !modelError
+		inputValue.trim().length > 0 && !isLoading && !isTurnInProgress && arePanesReady()
 	);
 
 	let canClear = $derived(!hasChatStarted() && canClearSetup());

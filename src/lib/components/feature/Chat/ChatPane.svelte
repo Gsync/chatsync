@@ -39,6 +39,8 @@
 
 	let { paneId, onSaveTestCase }: Props = $props();
 
+	const LINK = 'font-medium text-accent-fg hover:underline';
+
 	let messages = $derived.by(() => getMessages(paneId));
 	let userMessageIds = $derived(messages.filter((m) => m.role === 'user').map((m) => m.id));
 	let isLoading = $derived.by(() => getIsLoading(paneId));
@@ -120,6 +122,28 @@
 	});
 </script>
 
+{#snippet noModel(projectId: string)}
+	<div class="flex flex-col items-center gap-2 text-center text-sm text-pretty text-fg-muted">
+		{#if availableModels.length === 0}
+			<p>Chat needs at least two models.</p>
+		{:else if availableModels.length === 1 && paneId !== 3}
+			<p>Chat needs at least two models, and only one is available.</p>
+			<a href={resolve('/projects/[projectId]/settings', { projectId })} class={LINK}>
+				Add another model in Settings
+			</a>
+			<a href={resolve('/projects/[projectId]/datasets', { projectId })} class={LINK}>
+				Run a dataset with {availableModels[0].name}
+			</a>
+		{:else}
+			<p>
+				No other model is left for this pane. Choose <b>Remove model</b>, or add another model in
+				<a href={resolve('/projects/[projectId]/settings', { projectId })} class={LINK}>Settings</a
+				>.
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
 <div class="relative flex h-full flex-col bg-canvas">
 	<div class={isLocked && lockedModelName ? 'shrink-0' : 'absolute top-0 left-0 z-10'}>
 		{#if isLocked && lockedModelName}
@@ -173,6 +197,8 @@
 				<p class="text-center text-sm text-danger-fg">
 					{paneError}
 				</p>
+			{:else if modelsLoaded && !model && !isLocked}
+				{@render noModel(page.params.projectId!)}
 			{:else}
 				<p class="text-center text-sm text-fg-muted">
 					Start typing to compare responses{model ? ` from ${model.name}` : ''}
