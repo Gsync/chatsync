@@ -9,7 +9,7 @@
 	import type { Prompt, TestCase, TestCaseSummary } from '$lib/types/database';
 	import { formatErrorForUi } from '$lib/utils/apiClient';
 	import { buildRequest, resolveAdditions, usesTestCase, type BuiltRequest } from '$lib/utils/run';
-	import { explainMisfit, findUnusedNames, keepFilled } from '$lib/utils/runSetup';
+	import { explainMisfit, findUnusedNames, keepFilled, toVersion } from '$lib/utils/runSetup';
 	import type { Addition, Additions } from '$lib/utils/testCaseInputs';
 	import { findMissingValues } from '$lib/utils/variables';
 	import MissingValues from './MissingValues.svelte';
@@ -25,9 +25,12 @@
 		onAdd: (name: string, addition: Addition | null) => void;
 		onSave: () => void;
 		onBack: () => void;
+		// The test case was changed since the dialog loaded it. Returns an error message, or null.
+		onOutdated: () => Promise<string | null>;
 	}
 
-	let { prompt, testCase, additions, isSaving, canSave, onAdd, onSave, onBack }: Props = $props();
+	let { prompt, testCase, additions, isSaving, canSave, onAdd, onSave, onBack, onOutdated }: Props =
+		$props();
 
 	const LABEL = 'text-[13px] text-fg-muted';
 
@@ -60,8 +63,13 @@
 	async function load() {
 		failure = null;
 		const result = await getTestCase(testCase.id);
-		if (result.ok) loaded = result.data;
-		else failure = formatErrorForUi(result.error);
+		if (!result.ok) {
+			failure = formatErrorForUi(result.error);
+			return;
+		}
+		if (toVersion(result.data).updatedAt === toVersion(testCase).updatedAt) loaded = result.data;
+		// The new version opens a new preview, so this one stays empty.
+		else failure = await onOutdated();
 	}
 
 	onMount(() => {

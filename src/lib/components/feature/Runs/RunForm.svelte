@@ -2,16 +2,18 @@
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import PromptDialog from '$lib/components/feature/Prompts/PromptDialog.svelte';
 	import Banner from '$lib/components/ui/Banner.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import { getRun, getRunOptions, startRun } from '$lib/services/runs';
 	import { getAvailableModels, getModelsLoaded } from '$lib/state/chatStore.svelte';
 	import { saveTestCaseValues } from '$lib/state/datasets.svelte';
-	import type { Dataset, Project, TestCaseSummary } from '$lib/types/database';
+	import type { Dataset, Project, Prompt, TestCaseSummary } from '$lib/types/database';
 	import { PROVIDER_DISPLAY_NAMES } from '$lib/types/models';
 	import { formatErrorForUi, type ApiClientError, type ApiResult } from '$lib/utils/apiClient';
 	import { isOutOfDate } from '$lib/utils/dataset';
+	import { EMPTY_PROMPT, type PromptDraft } from '$lib/utils/prompt';
 	import type { RunChanges } from '$lib/utils/run';
 	import {
 		createRunSetup,
@@ -60,6 +62,8 @@
 	// The notice can also only list values that a save removed.
 	let wasRefused = $state(false);
 	let error = $state<string | null>(null);
+	let promptDraft = $state.raw<PromptDraft | null>(null);
+	let promptDialog = $state<ReturnType<typeof PromptDialog>>();
 
 	let models = $derived(getAvailableModels());
 	let prompt = $derived(options && setup ? findPrompt(setup, options) : null);
@@ -123,6 +127,30 @@
 		if (setup) setup = { ...setup, ...part };
 	}
 
+	export function hasUnsavedPrompt(): boolean {
+		return promptDialog?.hasUnsavedWork() ?? false;
+	}
+
+	function createPrompt() {
+		promptDraft = {
+			title: 'New prompt',
+			projectId: project.id,
+			target: null,
+			values: EMPTY_PROMPT,
+			isCopied: false
+		};
+	}
+
+	async function takeCreatedPrompt(created: Prompt) {
+		if (!options) return;
+		options = { ...options, prompts: [...options.prompts, created] };
+		change({ promptId: created.id });
+		await tick();
+		// The button that opened the dialog is gone. Waits a frame, because the closing dialog moves the
+		// focus too.
+		requestAnimationFrame(() => document.getElementById('run-prompt')?.focus());
+	}
+
 	function tickTestCases(ids: string[], isTicked: boolean) {
 		if (setup) setup = setTicked(setup, ids, isTicked);
 	}
@@ -151,20 +179,25 @@
 		return isExpected ? failure.message : formatErrorForUi(failure);
 	}
 
-	// A refused save doesn't say what else changed, so then the changes are found here.
-	async function takeChanges(known?: RunChanges) {
-		previewId = null;
+	// Only a refused start says what changed. Otherwise the changes are found here. Returns an error
+	// message, or null.
+	async function refreshOptions(known?: RunChanges): Promise<string | null> {
 		const result = await loadOptions();
-		if (!result.ok) {
-			error = describe(result.error);
-			return;
-		}
-		if (!options || !setup || !prompt) return;
+		if (!result.ok) return describe(result.error);
+		if (!options || !setup || !prompt) return null;
 		const versions = { before: options, after: result.data };
 		const changes = known ?? findOptionChanges(prompt, versions);
 		setup = refreshRunSetup(setup, { ...versions, changes });
 		options = result.data;
-		wasRefused = true;
+		wasRefused = false;
+		return null;
+	}
+
+	async function takeChanges(known?: RunChanges) {
+		previewId = null;
+		const failure = await refreshOptions(known);
+		if (failure) error = failure;
+		else wasRefused = true;
 	}
 
 	function takeActiveRun(active: ActiveRun | null) {
@@ -290,6 +323,7 @@
 				chosen={selection.chosen}
 				{setup}
 				onChange={change}
+				onCreatePrompt={createPrompt}
 			/>
 		</div>
 		<div class="md:flex md:min-w-0 md:flex-1 md:flex-col">
@@ -306,6 +340,7 @@
 						onAdd={(name, addition) => changeAddition(testCase.id, name, addition)}
 						onSave={() => saveValues(testCase)}
 						onBack={closePreview}
+						onOutdated={refreshOptions}
 					/>
 				{/key}
 			{:else}
@@ -351,3 +386,10 @@
 		Start run
 	</Button>
 </div>
+
+<PromptDialog
+	bind:this={promptDialog}
+	draft={promptDraft}
+	onSaved={takeCreatedPrompt}
+	onClose={() => (promptDraft = null)}
+/>

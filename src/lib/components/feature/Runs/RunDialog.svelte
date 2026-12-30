@@ -15,8 +15,11 @@
 
 	let form = $state<ReturnType<typeof RunForm>>();
 
-	// Settings must not open on top of this dialog.
-	beforeNavigate(() => onClose());
+	// Settings must not open on top of this dialog. With unsaved work, the prompt dialog cancels the
+	// navigation, and closing this one would lose that work.
+	beforeNavigate(() => {
+		if (!form?.hasUnsavedPrompt()) onClose();
+	});
 </script>
 
 <Modal

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Button from '$lib/components/ui/Button.svelte';
 	import Input from '$lib/components/ui/Input.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
 	import {
@@ -27,9 +28,11 @@
 		chosen: TestCaseSummary[];
 		setup: RunSetup;
 		onChange: (part: Partial<RunSetup>) => void;
+		onCreatePrompt: () => void;
 	}
 
-	let { projectId, prompts, prompt, testCases, chosen, setup, onChange }: Props = $props();
+	let { projectId, prompts, prompt, testCases, chosen, setup, onChange, onCreatePrompt }: Props =
+		$props();
 
 	const FIELD = 'flex flex-col gap-1.5';
 	const LABEL = 'text-[13px] text-fg-muted';
@@ -51,12 +54,8 @@
 <div class={FIELD}>
 	<label for="run-prompt" class={LABEL}>Prompt</label>
 	{#if prompts.length === 0}
-		<p class="text-fg">
-			This project has no saved prompts.
-			<a href={resolve('/projects/[projectId]/prompts', { projectId })} class={LINK}>
-				Go to Prompts
-			</a>
-		</p>
+		<p class="text-fg">This project has no saved prompts.</p>
+		<Button variant="secondary" class={CONTROL} onclick={onCreatePrompt}>Create prompt</Button>
 	{:else}
 		<Select
 			id="run-prompt"

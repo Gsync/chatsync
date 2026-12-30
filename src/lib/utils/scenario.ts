@@ -102,6 +102,14 @@ export function selectPrompt({ scenario, prompts, usedPrompt }: OpenedScenario):
 	return usedPrompt ? matchUsedPrompt(prompts, usedPrompt) : matchPrompt(prompts, scenario);
 }
 
+// A pane stays empty when the other panes have every model. A model the user chose twice is kept.
+export function fillEmptyPanes(panes: string[], availableIds: string[]): string[] {
+	return panes.reduce<string[]>((filled, id) => {
+		const free = availableIds.find((other) => !filled.includes(other) && !panes.includes(other));
+		return [...filled, id || (free ?? '')];
+	}, []);
+}
+
 // The first pane keeps a repeated model. A later one gets a model no other pane has, if there is one.
 function replaceRepeats(panes: string[], availableIds: string[]): string[] {
 	return panes.reduce<string[]>((kept, id) => {
