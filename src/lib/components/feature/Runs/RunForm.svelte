@@ -179,20 +179,25 @@
 		return isExpected ? failure.message : formatErrorForUi(failure);
 	}
 
-	// A refused save doesn't say what else changed, so then the changes are found here.
-	async function takeChanges(known?: RunChanges) {
-		previewId = null;
+	// Only a refused start says what changed. Otherwise the changes are found here. Returns an error
+	// message, or null.
+	async function refreshOptions(known?: RunChanges): Promise<string | null> {
 		const result = await loadOptions();
-		if (!result.ok) {
-			error = describe(result.error);
-			return;
-		}
-		if (!options || !setup || !prompt) return;
+		if (!result.ok) return describe(result.error);
+		if (!options || !setup || !prompt) return null;
 		const versions = { before: options, after: result.data };
 		const changes = known ?? findOptionChanges(prompt, versions);
 		setup = refreshRunSetup(setup, { ...versions, changes });
 		options = result.data;
-		wasRefused = true;
+		wasRefused = false;
+		return null;
+	}
+
+	async function takeChanges(known?: RunChanges) {
+		previewId = null;
+		const failure = await refreshOptions(known);
+		if (failure) error = failure;
+		else wasRefused = true;
 	}
 
 	function takeActiveRun(active: ActiveRun | null) {
@@ -335,6 +340,7 @@
 						onAdd={(name, addition) => changeAddition(testCase.id, name, addition)}
 						onSave={() => saveValues(testCase)}
 						onBack={closePreview}
+						onOutdated={refreshOptions}
 					/>
 				{/key}
 			{:else}

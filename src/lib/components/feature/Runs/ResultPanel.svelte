@@ -59,16 +59,22 @@
 	// A new status means new texts, such as the reply of a result that has finished. The start time is
 	// set while the status stays the same.
 	let loadKey = $derived(`${result.id} ${result.status} ${result.startedAt}`);
+	let loadedKey = $state('');
 	let title = $state<HTMLElement>();
 
 	async function load() {
 		const request = Symbol();
 		latestRequest = request;
 		hasFailed = false;
+		const key = loadKey;
 		const response = await getResult(runId, result.id);
 		if (latestRequest !== request) return;
-		if (response.ok) loaded = response.data;
-		else hasFailed = true;
+		if (!response.ok) {
+			hasFailed = true;
+			return;
+		}
+		loaded = response.data;
+		loadedKey = key;
 	}
 
 	$effect(() => {
@@ -206,6 +212,7 @@
 		<footer class="flex shrink-0 justify-end border-t border-line-subtle px-4 py-3 md:px-6">
 			<Button
 				onclick={(event) => onOpenInPlayground(shown, event.currentTarget)}
+				disabled={loadedKey !== loadKey}
 				class="h-11 w-full md:h-9 md:w-auto"
 			>
 				Open in Playground

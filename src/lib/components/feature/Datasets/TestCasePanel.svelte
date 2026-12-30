@@ -32,15 +32,18 @@
 	// An edit gives the test case a new date. The old texts stay until the new ones arrive, which keeps
 	// the scroll position.
 	let loadKey = $derived(`${testCase.id} ${testCase.updatedAt}`);
+	let loadedKey = $state('');
 
 	async function load() {
 		const request = Symbol();
 		latestRequest = request;
 		hasFailed = false;
+		const key = loadKey;
 		const result = await getTestCase(testCase.id);
 		if (latestRequest !== request) return;
 		full = result.ok ? result.data : null;
 		hasFailed = !result.ok;
+		loadedKey = key;
 	}
 
 	$effect(() => {
@@ -133,6 +136,7 @@
 		<footer class="flex shrink-0 justify-end border-t border-line-subtle px-5 py-3">
 			<Button
 				onclick={(event) => onOpenInPlayground(loaded, event.currentTarget)}
+				disabled={loadedKey !== loadKey}
 				class="h-11 w-full md:h-9 md:w-auto"
 			>
 				Open in Playground

@@ -12,10 +12,10 @@
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import { showToast } from '$lib/components/ui/toast';
 	import { createProject, deleteProject, renameProject } from '$lib/services/projects';
+	import { listRuns } from '$lib/services/runs';
 	import { getConversations, isProjectBusy } from '$lib/state/chatStore.svelte';
 	import { getDatasets, getDatasetsStatus } from '$lib/state/datasets.svelte';
 	import { getPrompts, getPromptsStatus } from '$lib/state/prompts.svelte';
-	import { getRuns, getRunsStatus, loadRuns } from '$lib/state/runs.svelte';
 	import NameForm from './NameForm.svelte';
 	import type { Project } from '$lib/types/database';
 	import { formatErrorForUi, type ApiClientError } from '$lib/utils/apiClient';
@@ -43,16 +43,25 @@
 
 	async function askToDelete() {
 		const { id } = project;
-		// The list may still show a run as active that has ended.
-		await loadRuns(id);
+		// Not the list in state, which can be old and stays when a reload fails.
+		const runs = await listRuns(id);
 		if (project.id !== id || dialog) return;
+		if (!runs.ok) {
+			showToast("Couldn't check this project's runs. Try again.", 'error');
+			return;
+		}
+		// The user can send a message during the wait.
+		if (deleteBlockedReason) {
+			showToast(deleteBlockedReason, 'error');
+			return;
+		}
 		deleteMessage = getDeleteMessage({
 			name: project.name,
 			chatCount: getConversations().length,
 			promptCount: getPromptsStatus() === 'ready' ? getPrompts().length : null,
 			datasetCount: getDatasetsStatus() === 'ready' ? getDatasets().length : null,
-			runCount: getRunsStatus() === 'ready' ? getRuns().length : null,
-			hasActiveRun: getRuns().some(({ status }) => status === 'running')
+			runCount: runs.data.length,
+			hasActiveRun: runs.data.some(({ status }) => status === 'running')
 		});
 		open('delete');
 	}
@@ -92,6 +101,7 @@
 	}
 
 	async function remove(): Promise<string | null> {
+		if (deleteBlockedReason) return deleteBlockedReason;
 		const result = await deleteProject(targetId);
 		if (!result.ok) return describe(result.error);
 		await goto(resolve('/projects/[projectId]', { projectId: result.data.nextProjectId }), {
